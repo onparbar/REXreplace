@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# On Par Reservations (REX replacement)
 
-## Getting Started
+Karaoke and VIP booking for **On Par Entertainment**, with a staff timeline calendar, live updates via Supabase, and **Singa** room activation at check-in.
 
-First, run the development server:
+## Quick start (demo — no database)
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Home: http://localhost:3000  
+- Staff calendar: http://localhost:3000/dashboard (includes sample Disco Inferno booking)  
+- Public booking: http://localhost:3000/book  
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Supabase (live sync across devices)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Create a project at [supabase.com](https://supabase.com).
+2. Run `supabase/migrations/001_reservations.sql` in the SQL Editor.
+3. In **Database → Replication**, confirm `reservations` is on the realtime publication.
+4. Copy `.env.example` → `.env.local` and set URL + anon key (and service role key for API routes).
 
-## Learn More
+## Features (MVP)
 
-To learn more about Next.js, take a look at the following resources:
+| Area | Status |
+|------|--------|
+| Host timeline (REX-style by room) | Done |
+| Filters: Karaoke / VIP, payment, search | Done |
+| Public booking (karaoke + VIP rooms) | Done |
+| Singa: code + activate room duration | Done (karaoke rooms) |
+| GoTab checkout webhooks | Planned |
+| Staff login | Not yet (dashboard is open) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Rooms (from REX)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Karaoke: Disco Inferno, Gem, Ocean, Prime, Royal.  
+VIP: VIP Large, VIP Small.
 
-## Deploy on Vercel
+## Security note
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+There is **no staff login** yet. Do not deploy the dashboard to a public URL until you add PIN or auth (see Facilities Checklist pattern).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## GoTab sync
+
+See **[docs/GOTAB_SETUP.md](docs/GOTAB_SETUP.md)** — only API keys needed; **product/spot map is auto-discovered** from GoTab.
+
+- **Inspect map:** `GET /api/gotab/catalog`
+- **Webhook:** `POST /api/webhooks/gotab`
+- **Manual sync:** Staff calendar → **Sync GoTab for this day**

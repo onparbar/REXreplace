@@ -1,0 +1,48 @@
+export type BookingType = "karaoke" | "vip";
+
+export type ReservationStatus =
+  | "pending_payment"
+  | "confirmed"
+  | "checked_in"
+  | "completed"
+  | "cancelled"
+  | "no_show";
+
+export type PaymentStatus = "pending" | "paid" | "venue_pending";
+
+export type Reservation = {
+  id: string;
+  confirmationCode: string;
+  resourceCode: string;
+  resourceName: string;
+  bookingType: BookingType;
+  guestName: string;
+  guestEmail: string | null;
+  guestPhone: string | null;
+  partySize: number;
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  priceCents: number;
+  paymentStatus: PaymentStatus;
+  status: ReservationStatus;
+  notes: string | null;
+  gotabReference: string | null;
+  reservationToken: string | null;
+  gotabTabUuid: string | null;
+  gotabDepositTabUuid: string | null;
+  gotabLastSyncAt: string | null;
+  gotabSyncStatus: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SingaSession = {
+  id: string;
+  reservationId: string;
+  sessionCode: string;
+  durationMinutes: number;
+  activatedAt: string;
+  expiresAt: string;
+  createdAt: string;
+};

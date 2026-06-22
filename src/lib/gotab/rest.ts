@@ -1,0 +1,154 @@
+import { format } from "date-fns";
+import type { Reservation } from "@/lib/types/reservation";
+import { resourceByCode } from "@/lib/constants";
+import { gotabRest } from "./client";
+import { getGoTabConfig } from "./config";
+import { resolveGoTabMap } from "./map-resolver";
+import { reservationToken } from "./match";
+
+function formatGoTabDateTime(iso: string): string {
+  return format(new Date(iso), "MM/dd/yyyy h:mm a");
+}
+
+export type CreateTabResult = {
+  tabUuid?: string;
+  tabId?: string;
+  href?: string;
+  balanceDue?: number;
+  raw: unknown;
+};
+
+function unwrapTabResponse(raw: unknown): CreateTabResult {
+  const body = raw as {
+    data?: {
+      tabUuid?: string;
+      tabId?: string;
+      href?: string;
+      balanceDue?: number;
+    };
+    tabUuid?: string;
+    tabId?: string;
+    href?: string;
+  };
+  const tab = body.data ?? body;
+  return {
+    tabUuid: tab.tabUuid,
+    tabId: tab.tabId,
+    href: tab.href,
+    balanceDue: (tab as { balanceDue?: number }).balanceDue,
+    raw,
+  };
+}
+
+export async function createDepositTab(
+  reservation: Reservation,
+  depositCents: number,
+  phoneNumber?: string,
+): Promise<CreateTabResult> {
+  const cfg = getGoTabConfig();
+  const resolved = await resolveGoTabMap();
+  const resource = resourceByCode(reservation.resourceCode);
+  const mapping = resolved.productMap[reservation.resourceCode];
+  const depositProductUuid =
+    mapping?.depositProductUuid ?? mapping?.productUuid;
+  const spotUuid = resolved.depositSpotUuid || mapping?.spotUuid;
+
+  if (!depositProductUuid) {
+    throw new Error(
+      `No deposit product found for room ${reservation.resourceCode}. Check GoTab catalog or set GOTAB_PRODUCT_MAP_JSON override.`,
+    );
+  }
+  if (!spotUuid) {
+    throw new Error(
+      "No deposit spot found in GoTab catalog. Set GOTAB_DEPOSIT_SPOT_UUID to override.",
+    );
+  }
+  if (!phoneNumber && !reservation.guestPhone) {
+    throw new Error("Guest phone required for GoTab tab (phoneNumber)");
+  }
+
+  const token = reservationToken(reservation);
+  const body = {
+    openTab: true,
+    phoneNumber: phoneNumber || reservation.guestPhone,
+    spotUuid,
+    name: `${reservation.guestName} · ${resource?.name ?? reservation.resourceCode}`,
+    items: [
+      {
+        product: { productUuid: depositProductUuid },
+        quantity: 1,
+        name: `${resource?.name ?? reservation.resourceCode} · ${formatGoTabDateTime(reservation.startsAt)}`,
+        unitPrice: depositCents,
+        notes: {
+          [cfg.notesPlatformKey]: {
+            reservation_token: token,
+            customer_name: reservation.guestName,
+            customer_handle: reservation.guestEmail || reservation.guestPhone,
+            reservation_date: format(new Date(reservation.startsAt), "yyyy-MM-dd"),
+            reservation_start: formatGoTabDateTime(reservation.startsAt),
+            reservation_end: formatGoTabDateTime(reservation.endsAt),
+          },
+        },
+      },
+    ],
+  };
+
+  const raw = await gotabRest<unknown>(
+    `/loc/${cfg.locationUuid}/tabs`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+
+  return unwrapTabResponse(raw);
+}
+
+export async function createDayOfTab(
+  reservation: Reservation,
+  phoneNumber?: string,
+): Promise<CreateTabResult> {
+  const cfg = getGoTabConfig();
+  const resolved = await resolveGoTabMap();
+  const mapping = resolved.productMap[reservation.resourceCode];
+
+  if (!mapping?.productUuid) {
+    throw new Error(
+      `No GoTab product auto-matched for room ${reservation.resourceCode}. Visit /api/gotab/catalog to debug.`,
+    );
+  }
+  if (!mapping.spotUuid) {
+    throw new Error(
+      `No GoTab spot auto-matched for room ${reservation.resourceCode}. Visit /api/gotab/catalog to debug.`,
+    );
+  }
+
+  const token = reservationToken(reservation);
+  const body: Record<string, unknown> = {
+    openTab: true,
+    spotUuid: mapping.spotUuid,
+    name: `${reservation.guestName} · ${formatGoTabDateTime(reservation.startsAt)}`,
+    items: [
+      {
+        product: { productUuid: mapping.productUuid },
+        quantity: 1,
+        notes: {
+          [cfg.notesPlatformKey]: {
+            reservation_token: token,
+          },
+        },
+      },
+    ],
+    orderDetails: {
+      phoneNumber: phoneNumber || reservation.guestPhone || undefined,
+    },
+  };
+
+  if (reservation.gotabDepositTabUuid) {
+    body.preauthSourceTab = { tabUuid: reservation.gotabDepositTabUuid };
+  }
+
+  const raw = await gotabRest<unknown>(
+    `/loc/${cfg.locationUuid}/tabs`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+
+  return unwrapTabResponse(raw);
+}
