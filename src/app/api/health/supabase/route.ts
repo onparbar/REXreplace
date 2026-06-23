@@ -13,9 +13,7 @@ export async function GET() {
 
   try {
     const supabase = createAdminClient();
-    const { count, error } = await supabase
-      .from("reservations")
-      .select("*", { count: "exact", head: true });
+    const { error } = await supabase.from("reservations").select("id").limit(1);
 
     if (error) {
       return NextResponse.json({
@@ -25,8 +23,10 @@ export async function GET() {
         error: error.message,
         hint:
           error.message.includes("relation") ||
+          error.message.includes("schema cache") ||
+          error.message.includes("Could not find the table") ||
           ("code" in error && error.code === "42P01")
-            ? "Run supabase/migrations/*.sql in the Supabase SQL editor"
+            ? "Run supabase/setup-all.sql in the Supabase SQL editor"
             : undefined,
       });
     }
@@ -35,7 +35,7 @@ export async function GET() {
       configured: true,
       connected: true,
       url: getSupabaseUrl(),
-      reservationCount: count ?? 0,
+      tablesReady: true,
     });
   } catch (e) {
     return NextResponse.json({

@@ -390,6 +390,7 @@ export function CustomerBookingPage() {
       {step === "details" && selectedResource && (
         <div className="customer-shell-main">
         <CustomerRoomDetails
+          key={`${selectedResource.code}-${date}`}
           resource={selectedResource}
           date={date}
           guests={guests}

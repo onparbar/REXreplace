@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { format, parseISO } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ResourceDef } from "@/lib/constants";
 import { resourcePublicName } from "@/lib/constants";
@@ -59,7 +58,8 @@ export function CustomerRoomDetails({
   const [slotPage, setSlotPage] = useState(0);
   const [showContact, setShowContact] = useState(false);
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
-  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsLoading, setSlotsLoading] = useState(true);
+  const [slotsError, setSlotsError] = useState<string | null>(null);
 
   const durationOptions = useMemo(() => {
     const options: number[] = [];
@@ -71,35 +71,51 @@ export function CustomerRoomDetails({
   }, [resource]);
 
   useEffect(() => {
-    setDurationHours(resource.minHours);
-    setVipAddon(null);
-    setSelectedStartsAt(null);
-    setShowContact(false);
-    setSlotPage(0);
-  }, [resource.code, resource.minHours]);
+    let requestId = 0;
 
-  useEffect(() => {
-    let cancelled = false;
     async function load() {
+      const id = ++requestId;
       setSlotsLoading(true);
-      const res = await fetch(
-        `/api/availability?resourceCode=${resource.code}&date=${date}&durationMinutes=${Math.round(durationHours * 60)}`,
-      );
-      const body = (await res.json()) as { slots?: AvailableSlot[] };
-      if (cancelled) return;
-      setSlots(body.slots ?? []);
-      setSelectedStartsAt((current) => {
-        if (current && body.slots?.some((s) => s.startsAt === current)) {
-          return current;
+      setSlotsError(null);
+      try {
+        const res = await fetch(
+          `/api/availability?resourceCode=${resource.code}&date=${date}&durationMinutes=${Math.round(durationHours * 60)}`,
+        );
+        const body = (await res.json()) as {
+          slots?: AvailableSlot[];
+          error?: string;
+        };
+        if (id !== requestId) return;
+        if (!res.ok) {
+          setSlots([]);
+          setSlotsError(
+            body.error?.includes("reservations")
+              ? "Booking system is still being set up. Please try again in a few minutes or call us to book."
+              : (body.error ?? "Could not load available times"),
+          );
+          return;
         }
-        return body.slots?.[0]?.startsAt ?? null;
-      });
-      setSlotPage(0);
-      setSlotsLoading(false);
+        const nextSlots = body.slots ?? [];
+        setSlots(nextSlots);
+        setSelectedStartsAt((current) => {
+          if (current && nextSlots.some((s) => s.startsAt === current)) {
+            return current;
+          }
+          return nextSlots[0]?.startsAt ?? null;
+        });
+        setSlotPage(0);
+      } catch {
+        if (id !== requestId) return;
+        setSlots([]);
+        setSlotsError("Could not load available times. Please try again.");
+      } finally {
+        if (id === requestId) setSlotsLoading(false);
+      }
     }
+
     void load();
     return () => {
-      cancelled = true;
+      requestId += 1;
     };
   }, [resource.code, date, durationHours]);
 
@@ -152,7 +168,7 @@ export function CustomerRoomDetails({
       <div className="customer-details-selects">
         <label>
           <span>Select Date</span>
-          <strong>{formatDateLabel(date)}</strong>
+          <strong suppressHydrationWarning>{formatDateLabel(date)}</strong>
           <input
             type="date"
             value={date}
@@ -210,6 +226,8 @@ export function CustomerRoomDetails({
       <h2 className="customer-details-subhead">Select Time</h2>
       {slotsLoading ? (
         <p className="section-note">Loading available times…</p>
+      ) : slotsError ? (
+        <p className="form-error">{slotsError}</p>
       ) : slots.length === 0 ? (
         <p className="form-error">No times available for this date and duration.</p>
       ) : (

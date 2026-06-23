@@ -193,7 +193,7 @@ export async function syncGoTabPendingPayments(
   const fiscalDays = new Set<string>([todayInVenue()]);
   if (calendarDayIso) fiscalDays.add(calendarDayIso);
 
-  let tabs: GoTabTabNode[] = [];
+  const tabs: GoTabTabNode[] = [];
   try {
     const seen = new Set<string>();
     for (const day of fiscalDays) {

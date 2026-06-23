@@ -37,6 +37,17 @@ function matchesFilters(
   return true;
 }
 
+function formatDbError(message: string | null): string | null {
+  if (!message) return null;
+  if (
+    message.includes("schema cache") ||
+    message.includes("Could not find the table")
+  ) {
+    return "Database tables are missing. In Supabase open SQL Editor, paste and run supabase/setup-all.sql from this project, then refresh.";
+  }
+  return message;
+}
+
 export default function StaffSchedulePage() {
   const [staffTab, setStaffTab] = useState<"schedule" | "history">("schedule");
   const [day, setDay] = useState(() => new Date());
@@ -88,7 +99,7 @@ export default function StaffSchedulePage() {
           className="create-link"
           onClick={() => setBookingOpen(true)}
         >
-          <Plus size={16} /> Walk-in booking
+          <Plus size={18} /> New walk-in
         </button>
       </nav>
 
@@ -120,7 +131,7 @@ export default function StaffSchedulePage() {
             demoMode={demoMode}
           />
 
-          {error && <p className="form-error">{error}</p>}
+          {error && <p className="form-error">{formatDbError(error)}</p>}
 
           <RoomLiveTimers
             dayIso={dayIso}
