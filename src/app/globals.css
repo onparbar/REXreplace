@@ -1013,16 +1013,31 @@ code {
 
 /* ——— Customer booking (REX-style) ——— */
 
+html:has(.customer-shell),
 body:has(.customer-shell) {
-  background: #fff;
+  background: #fff !important;
+}
+
+body:has(.customer-shell) {
+  display: block;
+  min-height: 100vh;
 }
 
 .customer-shell {
-  max-width: 480px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
   min-height: 100vh;
   background: #fff;
   color: #111;
+}
+
+.customer-desktop-intro {
+  display: none;
+}
+
+.customer-shell-main {
+  width: 100%;
 }
 
 .customer-loading {
@@ -1713,4 +1728,146 @@ body:has(.customer-shell) {
 .customer-details-rex .customer-cta {
   margin: 1rem;
   width: calc(100% - 2rem);
+}
+
+@media (min-width: 768px) {
+  .customer-shell-main {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 0 1.5rem 3rem;
+  }
+
+  .customer-hero {
+    display: none;
+  }
+
+  .customer-desktop-intro {
+    display: block;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 0.5rem;
+  }
+
+  .customer-desktop-intro h2 {
+    font-size: 2rem;
+    font-weight: 700;
+    margin: 0 0 0.75rem;
+  }
+
+  .customer-desktop-intro p {
+    font-size: 0.95rem;
+    line-height: 1.55;
+    color: #444;
+    margin: 0 0 0.5rem;
+  }
+
+  .customer-tabs {
+    max-width: 920px;
+    margin: 1.25rem auto 0;
+    border: 1px solid #e5e5e5;
+    border-radius: 12px 12px 0 0;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .customer-date-row {
+    width: 100%;
+    margin: 0;
+    border-radius: 0 0 12px 12px;
+    border: 1px solid #e5e5e5;
+    border-top: none;
+  }
+
+  .customer-date-block {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+  }
+
+  .customer-section-title {
+    padding: 1.5rem 0 0.75rem;
+    font-size: 1.5rem;
+  }
+
+  .customer-filters {
+    padding: 0 0 1.25rem;
+  }
+
+  .customer-packages {
+    padding: 0;
+    gap: 1rem;
+  }
+
+  .customer-package-card {
+    border-radius: 14px;
+  }
+
+  .customer-package-image {
+    width: 180px;
+    min-height: 140px;
+  }
+
+  .customer-package-body h3 {
+    font-size: 1.15rem;
+  }
+
+  .customer-about {
+    margin: 2.5rem 0 0;
+    padding-top: 1.5rem;
+    display: none;
+  }
+
+  .customer-inquiry {
+    padding: 1.5rem 0 3rem;
+  }
+
+  .customer-details-rex {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 0 1.5rem 2rem;
+  }
+
+  .customer-details-header {
+    padding: 1.25rem 0;
+  }
+
+  .customer-details-header-image {
+    width: 120px;
+    height: 120px;
+  }
+
+  .customer-details-selects {
+    padding: 1rem 0;
+  }
+
+  .customer-vip-addons,
+  .customer-vip-note,
+  .customer-details-rex .customer-details-subhead,
+  .customer-contact-block {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .customer-time-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .customer-details-rex .customer-cta {
+    margin: 1rem 0 0;
+    width: 100%;
+  }
+}
+
+@media (min-width: 1200px) {
+  .customer-shell-main,
+  .customer-desktop-intro,
+  .customer-tabs,
+  .customer-date-block,
+  .customer-details-rex {
+    max-width: 1040px;
+  }
+
+  .customer-time-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }

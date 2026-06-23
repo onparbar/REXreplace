@@ -230,6 +230,13 @@ export function CustomerBookingPage() {
             style={{ backgroundImage: `url(${VENUE_HERO_URL})` }}
           />
 
+          <section className="customer-desktop-intro">
+            <h2>Plan Your Visit</h2>
+            <p>{VENUE_ABOUT}</p>
+            <p>{VENUE_ABOUT_NOTE}</p>
+          </section>
+
+          <div className="customer-shell-main">
           <div className="customer-tabs">
             <button
               type="button"
@@ -376,10 +383,12 @@ export function CustomerBookingPage() {
               </footer>
             </>
           )}
+          </div>
         </>
       )}
 
       {step === "details" && selectedResource && (
+        <div className="customer-shell-main">
         <CustomerRoomDetails
           resource={selectedResource}
           date={date}
@@ -403,6 +412,7 @@ export function CustomerBookingPage() {
           onSubmit={submitBooking}
           formatDateLabel={formatDateLabel}
         />
+        </div>
       )}
     </div>
   );
