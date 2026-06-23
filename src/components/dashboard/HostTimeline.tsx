@@ -12,6 +12,7 @@ import {
 } from "date-fns";
 import { Monitor, Users } from "lucide-react";
 import { RESOURCES } from "@/lib/constants";
+import { vipAddonShortLabel } from "@/lib/vip-addons";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
 
@@ -117,6 +118,11 @@ export function HostTimeline({
                       title={`${ev.guestName} · ${ev.confirmationCode}`}
                     >
                       <span className="booking-name">{ev.guestName}</span>
+                      {isVip && ev.vipAddon && (
+                        <span className="booking-addon">
+                          {vipAddonShortLabel(ev.vipAddon)}
+                        </span>
+                      )}
                       <span className="booking-meta">
                         {ev.bookingType === "karaoke" && (
                           <Monitor size={12} aria-hidden />

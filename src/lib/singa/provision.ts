@@ -1,19 +1,11 @@
 import { addMinutes } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { demoActivateSinga } from "@/lib/reservations/demo-store";
 import { rowToSinga, type SingaRow } from "@/lib/reservations/map";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
-import { createClient } from "@supabase/supabase-js";
 import { createSingaCodes } from "./client";
 import { isSingaConfigured } from "./config";
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
 
 export type ProvisionSingaResult = {
   session: SingaSession;
@@ -47,7 +39,7 @@ export async function provisionSingaForReservation(
     return { session, configured: true };
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("singa_sessions")
     .insert({

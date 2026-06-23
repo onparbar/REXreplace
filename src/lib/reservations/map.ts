@@ -28,6 +28,8 @@ export type ReservationRow = {
   gotab_deposit_tab_uuid: string | null;
   gotab_last_sync_at: string | null;
   gotab_sync_status: string | null;
+  vip_addon?: string | null;
+  vip_booking_kind?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -67,6 +69,9 @@ export function rowToReservation(row: ReservationRow): Reservation {
     gotabDepositTabUuid: row.gotab_deposit_tab_uuid,
     gotabLastSyncAt: row.gotab_last_sync_at,
     gotabSyncStatus: row.gotab_sync_status,
+    vipAddon: (row.vip_addon as Reservation["vipAddon"]) ?? null,
+    vipBookingKind:
+      (row.vip_booking_kind as Reservation["vipBookingKind"]) ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

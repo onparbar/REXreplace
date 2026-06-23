@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
+  filterRowsByVenueDay,
+  venueDayQueryBounds,
+} from "@/lib/supabase/reservation-queries";
+import {
   rowToReservation,
   sortReservations,
   type ReservationRow,
@@ -38,14 +42,13 @@ export function useReservations(dayIso: string) {
 
     setDemoMode(false);
     const supabase = createClient();
-    const dayStart = `${dayIso}T00:00:00.000Z`;
-    const dayEnd = `${dayIso}T23:59:59.999Z`;
+    const { start, end } = venueDayQueryBounds(dayIso);
 
     const { data, error: fetchError } = await supabase
       .from("reservations")
       .select("*")
-      .gte("starts_at", dayStart)
-      .lte("starts_at", dayEnd)
+      .gte("starts_at", start)
+      .lte("starts_at", end)
       .order("starts_at", { ascending: true });
 
     if (fetchError) {
@@ -54,7 +57,7 @@ export function useReservations(dayIso: string) {
       return;
     }
 
-    applyRows((data ?? []) as ReservationRow[]);
+    applyRows(filterRowsByVenueDay((data ?? []) as ReservationRow[], dayIso));
     setLoading(false);
   }, [applyRows, dayIso]);
 
@@ -70,10 +73,17 @@ export function useReservations(dayIso: string) {
 
     const supabase = createClient();
     const channel = supabase
-      .channel("reservations-realtime")
+      .channel(`reservations-realtime-${dayIso}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "reservations" },
+        () => {
+          fetchReservations();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "singa_sessions" },
         () => {
           fetchReservations();
         },
@@ -83,7 +93,7 @@ export function useReservations(dayIso: string) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [fetchReservations]);
+  }, [fetchReservations, dayIso]);
 
   return {
     reservations,

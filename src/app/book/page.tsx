@@ -1,14 +1,16 @@
-import Link from "next/link";
-import { BookingForm } from "@/components/book/BookingForm";
+import { redirect } from "next/navigation";
 
-export default function BookPage() {
-  return (
-    <div className="page-shell">
-      <nav className="top-nav">
-        <Link href="/">← Home</Link>
-        <Link href="/dashboard">Staff calendar</Link>
-      </nav>
-      <BookingForm />
-    </div>
-  );
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function BookRedirectPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") qs.set(key, value);
+    else if (Array.isArray(value) && value[0]) qs.set(key, value[0]);
+  }
+  const query = qs.toString();
+  redirect(query ? `/?${query}` : "/");
 }

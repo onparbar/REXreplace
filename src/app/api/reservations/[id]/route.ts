@@ -1,19 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   demoGetReservation,
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { createClient } from "@supabase/supabase-js";
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
 
 export async function PATCH(
   req: NextRequest,
@@ -52,7 +44,7 @@ export async function PATCH(
   if (body.status) patch.status = body.status;
   if (body.paymentStatus) patch.payment_status = body.paymentStatus;
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("reservations")
     .update(patch)
@@ -81,7 +73,7 @@ export async function GET(
     return NextResponse.json({ reservation: r });
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("reservations")
     .select("*")

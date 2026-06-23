@@ -1,4 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Reservation } from "@/lib/types/reservation";
 import {
   demoListAllReservations,
@@ -7,7 +8,10 @@ import {
 } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { reservationDayInVenue, todayInVenue } from "@/lib/venue-time";
-import { createClient } from "@supabase/supabase-js";
+import {
+  filterRowsByVenueDay,
+  venueDayQueryBounds,
+} from "@/lib/supabase/reservation-queries";
 import { isGoTabConfigured } from "./config";
 import {
   fetchTabsForFiscalDay,
@@ -27,28 +31,21 @@ export type SyncResult = {
   errors: string[];
 };
 
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
-
 async function loadReservationsForDay(dayIso: string): Promise<Reservation[]> {
   if (!isSupabaseConfigured()) {
     return demoListReservations(dayIso);
   }
-  const supabase = adminClient();
+  const supabase = createAdminClient();
+  const { start, end } = venueDayQueryBounds(dayIso);
   const { data, error } = await supabase
     .from("reservations")
     .select("*")
-    .gte("starts_at", `${dayIso}T00:00:00.000Z`)
-    .lte("starts_at", `${dayIso}T23:59:59.999Z`);
+    .gte("starts_at", start)
+    .lte("starts_at", end);
   if (error) throw new Error(error.message);
-  return (data ?? [])
-    .map((row) => rowToReservation(row as ReservationRow))
-    .filter((r) => reservationDayInVenue(r.startsAt) === dayIso);
+  return filterRowsByVenueDay((data ?? []) as ReservationRow[], dayIso).map(
+    (row) => rowToReservation(row),
+  );
 }
 
 async function loadReservationsForMatching(): Promise<Reservation[]> {
@@ -60,7 +57,7 @@ async function loadReservationsForMatching(): Promise<Reservation[]> {
         r.status === "pending_payment",
     );
   }
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("reservations")
     .select("*")
@@ -104,7 +101,7 @@ async function applyGoTabUpdate(
     return true;
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { error } = await supabase
     .from("reservations")
     .update({

@@ -4,21 +4,13 @@ import { createDayOfTab, createDepositTab } from "@/lib/gotab/rest";
 import { demoGetReservation, demoUpdateReservation } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { createClient } from "@supabase/supabase-js";
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
+import { createAdminClient } from "@/lib/supabase/admin";
 
 async function loadReservation(id: string) {
   if (!isSupabaseConfigured()) {
     return demoGetReservation(id);
   }
-  const { data, error } = await adminClient()
+  const { data, error } = await createAdminClient()
     .from("reservations")
     .select("*")
     .eq("id", id)
@@ -41,7 +33,7 @@ async function saveGotabIds(
     });
     return;
   }
-  await adminClient()
+  await createAdminClient()
     .from("reservations")
     .update({
       gotab_deposit_tab_uuid: patch.gotabDepositTabUuid,

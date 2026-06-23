@@ -1,24 +1,16 @@
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { demoListReservations, demoUpdateReservation } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { createClient } from "@supabase/supabase-js";
 import type { GoTabWebhookPayload } from "./webhook";
 import { syncGoTabForDay } from "./sync";
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
 
 async function findReservationByTabUuid(tabUuid: string) {
   if (!isSupabaseConfigured()) {
     const all = demoListReservations();
     return all.find((r) => r.gotabTabUuid === tabUuid) ?? null;
   }
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data } = await supabase
     .from("reservations")
     .select("*")
@@ -47,7 +39,7 @@ async function markPaidByTabUuid(tabUuid: string) {
     return { ok: true, reservationId: reservation.id };
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   await supabase
     .from("reservations")
     .update({

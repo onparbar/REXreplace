@@ -1,0 +1,257 @@
+import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  demoActivateSinga,
+  demoEndSingaSession,
+  demoGetReservation,
+  demoListActiveRoomSessions,
+  demoUpdateReservation,
+} from "@/lib/reservations/demo-store";
+import { singaRemainingMinutes } from "@/lib/reservations/codes";
+import { rowToSinga, rowToReservation, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
+import type { Reservation, SingaSession } from "@/lib/types/reservation";
+import { createSingaCodes } from "./client";
+import { isSingaConfigured } from "./config";
+import { isSessionLive } from "./session-utils";
+
+export type RoomLiveSession = {
+  resourceCode: string;
+  resourceName: string;
+  reservationId: string;
+  guestName: string;
+  sessionId: string;
+  sessionCode: string;
+  expiresAt: string;
+  remainingSeconds: number;
+};
+
+export function sessionRemainingSeconds(
+  expiresAt: string,
+  now = new Date(),
+): number {
+  return Math.max(0, differenceInMinutes(parseISO(expiresAt), now) * 60);
+}
+
+export { isSessionLive } from "./session-utils";
+
+async function saveSession(
+  reservationId: string,
+  code: string,
+  durationMinutes: number,
+  expiresAt: string,
+  demo: boolean,
+): Promise<SingaSession> {
+  const now = new Date().toISOString();
+
+  if (demo) {
+    return demoActivateSinga(reservationId, durationMinutes, code);
+  }
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("singa_sessions")
+    .insert({
+      reservation_id: reservationId,
+      session_code: code,
+      duration_minutes: durationMinutes,
+      activated_at: now,
+      expires_at: expiresAt,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+  return rowToSinga(data as SingaRow);
+}
+
+async function markCheckedIn(
+  reservationId: string,
+  demo: boolean,
+): Promise<void> {
+  if (demo) {
+    demoUpdateReservation(reservationId, { status: "checked_in" });
+    return;
+  }
+
+  const supabase = createAdminClient();
+  await supabase
+    .from("reservations")
+    .update({ status: "checked_in" })
+    .eq("id", reservationId);
+}
+
+/** Create a Singa code for remaining booking time and check the guest in. */
+export async function checkInWithSinga(
+  reservation: Reservation,
+  demo: boolean,
+): Promise<{ session: SingaSession; remainingMinutes: number }> {
+  if (reservation.bookingType !== "karaoke") {
+    throw new Error("Singa check-in is only for karaoke rooms");
+  }
+
+  if (!isSingaConfigured()) {
+    throw new Error(
+      "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
+    );
+  }
+
+  const remainingMinutes = singaRemainingMinutes(reservation.endsAt);
+  if (remainingMinutes < 5) {
+    throw new Error(
+      "Less than 5 minutes remain on this booking — extend the reservation or mark no-show",
+    );
+  }
+
+  const records = await createSingaCodes(remainingMinutes, 1);
+  const code = records[0].code.toUpperCase();
+  const now = new Date();
+  const expiresAt = addMinutes(now, remainingMinutes).toISOString();
+
+  const session = await saveSession(
+    reservation.id,
+    code,
+    remainingMinutes,
+    expiresAt,
+    demo,
+  );
+  await markCheckedIn(reservation.id, demo);
+
+  return { session, remainingMinutes };
+}
+
+/** Issue a new Singa code with adjusted remaining time (add or subtract minutes). */
+export async function adjustSingaSession(
+  reservation: Reservation,
+  session: SingaSession,
+  adjustMinutes: number,
+  demo: boolean,
+): Promise<SingaSession> {
+  if (!isSingaConfigured()) {
+    throw new Error("Singa is not configured");
+  }
+
+  const currentRemaining = singaRemainingMinutes(session.expiresAt);
+  const nextRemaining = Math.max(5, Math.min(480, currentRemaining + adjustMinutes));
+
+  if (nextRemaining === currentRemaining && adjustMinutes !== 0) {
+    throw new Error("Cannot adjust below 5 minutes");
+  }
+
+  const records = await createSingaCodes(nextRemaining, 1);
+  const code = records[0].code.toUpperCase();
+  const now = new Date();
+  const expiresAt = addMinutes(now, nextRemaining).toISOString();
+
+  return saveSession(reservation.id, code, nextRemaining, expiresAt, demo);
+}
+
+/** End the active session early and mark the reservation completed. */
+export async function endSingaSession(
+  reservation: Reservation,
+  session: SingaSession,
+  demo: boolean,
+): Promise<SingaSession> {
+  const now = new Date().toISOString();
+
+  if (demo) {
+    const ended = demoEndSingaSession(session.id, reservation.id);
+    demoUpdateReservation(reservation.id, { status: "completed" });
+    return ended;
+  }
+
+  const supabase = createAdminClient();
+  await supabase
+    .from("singa_sessions")
+    .update({
+      expires_at: now,
+      session_code: "ENDED",
+      duration_minutes: Math.max(
+        1,
+        differenceInMinutes(new Date(now), parseISO(session.activatedAt)),
+      ),
+    })
+    .eq("id", session.id);
+
+  await supabase
+    .from("reservations")
+    .update({ status: "completed" })
+    .eq("id", reservation.id);
+
+  return {
+    ...session,
+    sessionCode: "ENDED",
+    expiresAt: now,
+  };
+}
+
+export async function listLiveRoomSessions(
+  dayIso: string,
+): Promise<RoomLiveSession[]> {
+  if (!isSupabaseConfigured()) {
+    return demoListActiveRoomSessions(dayIso);
+  }
+
+  const supabase = createAdminClient();
+  const dayStart = `${dayIso}T00:00:00.000Z`;
+  const dayEnd = `${dayIso}T23:59:59.999Z`;
+
+  const { data: reservations, error } = await supabase
+    .from("reservations")
+    .select("id, resource_code, guest_name, status, starts_at")
+    .eq("booking_type", "karaoke")
+    .gte("starts_at", dayStart)
+    .lte("starts_at", dayEnd);
+
+  if (error) throw new Error(error.message);
+
+  const now = new Date();
+  const rooms: RoomLiveSession[] = [];
+
+  for (const row of reservations ?? []) {
+    const { data: sessions } = await supabase
+      .from("singa_sessions")
+      .select("*")
+      .eq("reservation_id", row.id)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    const latest = sessions?.[0] as SingaRow | undefined;
+    if (!latest) continue;
+
+    const session = rowToSinga(latest);
+    if (!isSessionLive(session, now)) continue;
+    if (row.status !== "checked_in") continue;
+
+    const { resourceByCode } = await import("@/lib/constants");
+    const resource = resourceByCode(row.resource_code);
+
+    rooms.push({
+      resourceCode: row.resource_code,
+      resourceName: resource?.name ?? row.resource_code,
+      reservationId: row.id,
+      guestName: row.guest_name,
+      sessionId: session.id,
+      sessionCode: session.sessionCode,
+      expiresAt: session.expiresAt,
+      remainingSeconds: sessionRemainingSeconds(session.expiresAt, now),
+    });
+  }
+
+  return rooms.sort((a, b) => a.resourceCode.localeCompare(b.resourceCode));
+}
+
+export async function getReservationForSession(
+  id: string,
+  demo: boolean,
+): Promise<Reservation | null> {
+  if (demo) return demoGetReservation(id);
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  return rowToReservation(data as ReservationRow);
+}

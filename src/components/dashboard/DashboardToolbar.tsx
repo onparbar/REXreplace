@@ -65,10 +65,12 @@ export function DashboardToolbar({
         </div>
 
         <div className="toolbar-actions">
-          {demoMode && (
+          {demoMode ? (
             <span className="demo-badge">
               Demo mode — bookings saved locally. Use date arrows to your booking day.
             </span>
+          ) : (
+            <span className="live-badge">Live — synced globally via Supabase</span>
           )}
           <button
             type="button"

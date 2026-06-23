@@ -1,28 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addMinutes } from "date-fns";
 import { RESOURCES, resourceByCode } from "@/lib/constants";
-import { bookWithCheckout } from "@/lib/booking/checkout";
+import { bookWithCheckout, type BookCheckoutInput } from "@/lib/booking/checkout";
+import { createStaffWalkIn, type StaffWalkInInput } from "@/lib/booking/staff-walkin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  fetchReservationsForVenueDay,
+  fetchReservationsForVenueRange,
+  venueDayQueryBounds,
+} from "@/lib/supabase/reservation-queries";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import {
   demoCreateReservation,
   demoListReservations,
+  demoListReservationsInRange,
 } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { createClient } from "@supabase/supabase-js";
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
 
 export async function GET(req: NextRequest) {
   const day = req.nextUrl.searchParams.get("day");
+  const from = req.nextUrl.searchParams.get("from")?.slice(0, 10);
+  const to = req.nextUrl.searchParams.get("to")?.slice(0, 10);
   const dayIso = day ?? new Date().toISOString().slice(0, 10);
+
+  if (from && to) {
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json({
+        demo: true,
+        reservations: demoListReservationsInRange(from, to),
+      });
+    }
+
+    try {
+      const reservations = await fetchReservationsForVenueRange(from, to);
+      return NextResponse.json({ demo: false, reservations });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Query failed" },
+        { status: 500 },
+      );
+    }
+  }
 
   if (!isSupabaseConfigured()) {
     return NextResponse.json({
@@ -31,24 +51,15 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const supabase = adminClient();
-  const { data, error } = await supabase
-    .from("reservations")
-    .select("*")
-    .gte("starts_at", `${dayIso}T00:00:00.000Z`)
-    .lte("starts_at", `${dayIso}T23:59:59.999Z`)
-    .order("starts_at", { ascending: true });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  try {
+    const reservations = await fetchReservationsForVenueDay(dayIso);
+    return NextResponse.json({ demo: false, reservations });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Query failed" },
+      { status: 500 },
+    );
   }
-
-  return NextResponse.json({
-    demo: false,
-    reservations: (data ?? []).map((row) =>
-      rowToReservation(row as ReservationRow),
-    ),
-  });
 }
 
 export async function POST(req: NextRequest) {
@@ -62,9 +73,50 @@ export async function POST(req: NextRequest) {
     durationMinutes?: number;
     markPaid?: boolean;
     checkout?: boolean;
+    staffWalkIn?: boolean;
+    payAtVenue?: boolean;
+    vipAddon?: string;
+    vipBookingKind?: string;
   };
 
-  // Public booking flow: create reservation + GoTab pay link + Singa code + email
+  if (body.staffWalkIn === true) {
+    const resourceCode = body.resourceCode?.trim();
+    const guestName = body.guestName?.trim();
+    const startsAt = body.startsAt;
+    const durationMinutes = Number(body.durationMinutes);
+    const partySize = Number(body.partySize) || 1;
+
+    if (!resourceCode || !guestName || !durationMinutes) {
+      return NextResponse.json(
+        { error: "Room, guest name, and duration are required" },
+        { status: 400 },
+      );
+    }
+
+    try {
+      const result = await createStaffWalkIn({
+        resourceCode,
+        guestName,
+        guestEmail: body.guestEmail?.trim(),
+        guestPhone: body.guestPhone?.trim(),
+        partySize,
+        startsAt,
+        durationMinutes,
+        markPaid: body.markPaid,
+        payAtVenue: body.payAtVenue,
+        vipBookingKind: body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
+        vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
+      });
+      return NextResponse.json(result);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : "Walk-in booking failed" },
+        { status: 400 },
+      );
+    }
+  }
+
+  // Public booking flow: create reservation + GoTab pay link + email
   if (body.checkout === true) {
     const resourceCode = body.resourceCode?.trim();
     const guestName = body.guestName?.trim();
@@ -89,6 +141,14 @@ export async function POST(req: NextRequest) {
     }
 
     try {
+      const resource = resourceByCode(resourceCode);
+      if (resource?.bookingType === "vip" && !body.vipAddon) {
+        return NextResponse.json(
+          { error: "VIP bookings require an add-on choice" },
+          { status: 400 },
+        );
+      }
+
       const result = await bookWithCheckout({
         resourceCode,
         guestName,
@@ -97,6 +157,7 @@ export async function POST(req: NextRequest) {
         partySize,
         startsAt,
         durationMinutes,
+        vipAddon: body.vipAddon as BookCheckoutInput["vipAddon"],
       });
       return NextResponse.json({
         reservation: result.reservation,
@@ -176,13 +237,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ reservation: created, demo: true });
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
+  const { start, end } = venueDayQueryBounds(startsAt.slice(0, 10));
   const { data: existingRows } = await supabase
     .from("reservations")
     .select("*")
     .eq("resource_code", resourceCode)
-    .gte("starts_at", `${startsAt.slice(0, 10)}T00:00:00.000Z`)
-    .lte("starts_at", `${startsAt.slice(0, 10)}T23:59:59.999Z`);
+    .gte("starts_at", start)
+    .lte("starts_at", end);
 
   const existing = (existingRows ?? []).map((row) =>
     rowToReservation(row as ReservationRow),

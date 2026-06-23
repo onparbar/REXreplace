@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "On Par Reservations",
-  description: "Karaoke and VIP reservations for On Par Entertainment",
+  title: "Make a Reservation",
+  description: "Book karaoke and VIP rooms at On Par Entertainment",
 };
 
 export default function RootLayout({

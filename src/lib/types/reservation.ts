@@ -1,5 +1,9 @@
 export type BookingType = "karaoke" | "vip";
 
+export type VipAddonCode = "drink_card" | "mini_golf_tokens";
+
+export type VipBookingKind = "online" | "walk_in" | "event";
+
 export type ReservationStatus =
   | "pending_payment"
   | "confirmed"
@@ -33,6 +37,8 @@ export type Reservation = {
   gotabDepositTabUuid: string | null;
   gotabLastSyncAt: string | null;
   gotabSyncStatus: string | null;
+  vipAddon: VipAddonCode | null;
+  vipBookingKind: VipBookingKind | null;
   createdAt: string;
   updatedAt: string;
 };

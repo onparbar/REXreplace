@@ -120,9 +120,10 @@ Each task has success criteria the Executor can verify before asking Derek to co
 - [x] Phase 2 — Staff dashboard (timeline, filters, Singa panel) — **needs Derek manual test**
 - [x] Phase 3 — Public booking (`/book` → GoTab pay redirect → email with Singa code)
 - [x] Phase 4 — GoTab (auto-map, deposit tabs, sync, webhooks)
-- [ ] Phase 5 — Polish & launch (Supabase prod, Resend live, staff auth, Vercel)
+- [x] Phase 5 partial — **Supabase wired globally** (2026-06-23): env resolution, shared admin client, venue-timezone queries, realtime on reservations + singa_sessions, health check at `/api/health/supabase`. Connected to `ghqwwpgcxlbbezfrtzgn` — 0 reservations in DB.
+- [ ] Phase 5 — Polish & launch (service role key optional, Resend live, staff auth, Vercel)
 
-**Current focus (2026-06-19):** Demo mode persists bookings to `.data/`; calendar uses venue timezone; GoTab sync matches payments from today. Dev emails at `/dev/emails`. `$1` test mode via `BOOKING_TEST_AMOUNT_CENTS=100`.
+**Current focus (2026-06-22):** Customer booking UI redesigned to match REX package page — no "Book a room" landing; direct package selection at `/` with `?venue=...&date=...&guests=...#Karaoke%20Rooms` URL pattern. Staff at `/staff`.
 
 **GitHub:** `Derekonpar/REXreplace` (private recommended until staff auth added)
 
@@ -135,7 +136,10 @@ Each task has success criteria the Executor can verify before asking Derek to co
 3. **GoTab $1 tests:** Real charges to On Par merchant account; void unused tabs in GoTab Manager.
 4. **Env:** See `.env.example` — Singa + GoTab configured; Resend placeholder → use `EMAIL_DEV_OUTBOX=true`.
 5. **Security:** No staff login — keep repo private / do not deploy dashboard publicly until PIN added.
-6. **Next:** Connect Supabase for multi-device realtime; real Resend key for live emails; remove `BOOKING_TEST_AMOUNT_CENTS`.
+6. **Customer UI (2026-06-22):** `/` shows REX-style package picker. `/book` redirects to `/`.
+7. **Singa check-in (2026-06-22):** Codes generated at staff check-in for **remaining booking time** (late arrival = shorter code). Not emailed at booking. Staff `/staff` has **Live rooms** panel with ticking countdown, ±15 min, and Turn off. Reservation panel has same controls.
+8. **Supabase (2026-06-23):** `.env` fixed — `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` from publishable key. Health: `GET /api/health/supabase` → `connected: true`. Staff toolbar shows **Live — synced globally via Supabase** when configured. Run `003_realtime_singa.sql` in Supabase SQL editor if live room timers don't update across devices. Optional: add real `SUPABASE_SERVICE_ROLE_KEY` from dashboard Settings → API.
+9. **Next:** Derek manual test on `/staff` + customer booking; real Resend key; remove `BOOKING_TEST_AMOUNT_CENTS`.
 
 ---
 
@@ -145,11 +149,13 @@ Each task has success criteria the Executor can verify before asking Derek to co
 - Reuse Connectsalessupa `lib/gotab/` for OAuth/GraphQL when wiring payments.
 - Do not clone Rex UI/content; build narrower On Par–specific flows.
 - Include debug-friendly status labels in UI (payment state, hold expiry, last webhook).
-- **Singa codes** are created via Singa Admin API (`POST api.singa.com/v1.4/pro/timer/codes/batch/` with `{ duration, count }`). iPad expects **4 characters**.
+- **Singa codes** are created at **staff check-in** via API (`POST api.singa.com/v1.4/pro/timer/codes/batch/`) for **minutes remaining until booking end** — not at online booking. iPad expects **4 characters**.
+- Adjusting time (+/- 15 min) issues a **new** Singa code; guest re-enters on iPad. Turn off marks session ended in app; may still need Singa Admin stop on iPad.
 - Demo mode must persist to disk (`.data/`) or bookings vanish on server restart.
 - GoTab payment happens on **today's fiscal day** — sync must match pending reservations against today's tabs, not only booking date.
 - Calendar day filter must use **America/New_York** venue timezone, not UTC date slice.
 - `RESEND_API_KEY=re_...` placeholder is invalid — use `EMAIL_DEV_OUTBOX=true` for local email testing.
+- Supabase env aliases: `SUPABASE_PROJECT_ID` + `SUPABASE_PUBLISHABLE_KEY` work if `NEXT_PUBLIC_*` vars missing. Never put project URL in `SUPABASE_SERVICE_ROLE_KEY`.
 
 ---
 

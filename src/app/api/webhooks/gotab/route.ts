@@ -6,17 +6,9 @@ import {
   type GoTabWebhookPayload,
 } from "@/lib/gotab/webhook";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
 
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
@@ -43,7 +35,7 @@ export async function POST(req: NextRequest) {
 
   let webhookId: string | null = null;
   if (isSupabaseConfigured()) {
-    const supabase = adminClient();
+    const supabase = createAdminClient();
     const { data } = await supabase
       .from("gotab_webhook_events")
       .insert({
@@ -70,7 +62,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : "process failed";
     if (webhookId && isSupabaseConfigured()) {
-      await adminClient()
+      await createAdminClient()
         .from("gotab_webhook_events")
         .update({ processing_error: msg })
         .eq("id", webhookId);
@@ -79,7 +71,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (webhookId && isSupabaseConfigured()) {
-    await adminClient()
+    await createAdminClient()
       .from("gotab_webhook_events")
       .update({
         processed_at: new Date().toISOString(),

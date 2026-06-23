@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { addMinutes } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeSingaCode, SINGA_CODE_LENGTH } from "@/lib/reservations/codes";
 import {
   demoActivateSinga,
@@ -8,15 +8,33 @@ import {
   demoListSinga,
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
-import { rowToSinga, type SingaRow } from "@/lib/reservations/map";
-import { createClient } from "@supabase/supabase-js";
+import { rowToReservation, rowToSinga, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
+import {
+  adjustSingaSession,
+  checkInWithSinga,
+  endSingaSession,
+} from "@/lib/singa/session";
+import { isSessionLive } from "@/lib/singa/session-utils";
 
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
+async function loadReservation(id: string) {
+  const demo = !isSupabaseConfigured();
+  if (demo) {
+    return { reservation: demoGetReservation(id), demo: true };
+  }
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) return { reservation: null, demo: false, error: error.message };
+  if (!data) return { reservation: null, demo: false };
+  return {
+    reservation: rowToReservation(data as ReservationRow),
+    demo: false,
+  };
 }
 
 export async function GET(
@@ -29,7 +47,7 @@ export async function GET(
     return NextResponse.json({ sessions: demoListSinga(id) });
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("singa_sessions")
     .select("*")
@@ -51,11 +69,36 @@ export async function POST(
 ) {
   const { id } = await ctx.params;
   const body = (await req.json()) as {
+    autoGenerate?: boolean;
     durationMinutes?: number;
     sessionCode?: string;
     checkIn?: boolean;
     staffActivated?: boolean;
   };
+
+  const loaded = await loadReservation(id);
+  if (loaded.error) {
+    return NextResponse.json({ error: loaded.error }, { status: 500 });
+  }
+  if (!loaded.reservation) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  if (body.autoGenerate) {
+    try {
+      const result = await checkInWithSinga(loaded.reservation, loaded.demo);
+      return NextResponse.json({
+        session: result.session,
+        remainingMinutes: result.remainingMinutes,
+        demo: loaded.demo,
+      });
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : "Check-in failed" },
+        { status: 400 },
+      );
+    }
+  }
 
   const durationMinutes = Number(body.durationMinutes);
   if (!durationMinutes || durationMinutes < 5) {
@@ -80,14 +123,8 @@ export async function POST(
     }
     code = normalized;
   }
-  const now = new Date();
-  const expiresAt = addMinutes(now, durationMinutes).toISOString();
 
-  if (!isSupabaseConfigured()) {
-    const reservation = demoGetReservation(id);
-    if (!reservation) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
+  if (loaded.demo) {
     if (body.checkIn) {
       demoUpdateReservation(id, { status: "checked_in" });
     }
@@ -95,7 +132,7 @@ export async function POST(
     return NextResponse.json({ session, demo: true });
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
 
   if (body.checkIn) {
     await supabase
@@ -104,13 +141,17 @@ export async function POST(
       .eq("id", id);
   }
 
+  const now = new Date();
   const { data, error } = await supabase
     .from("singa_sessions")
     .insert({
       reservation_id: id,
       session_code: code,
       duration_minutes: durationMinutes,
-      expires_at: expiresAt,
+      activated_at: now.toISOString(),
+      expires_at: new Date(
+        now.getTime() + durationMinutes * 60_000,
+      ).toISOString(),
     })
     .select("*")
     .single();
@@ -120,4 +161,74 @@ export async function POST(
   }
 
   return NextResponse.json({ session: rowToSinga(data as SingaRow) });
+}
+
+export async function PATCH(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const { id } = await ctx.params;
+  const body = (await req.json()) as {
+    sessionId?: string;
+    adjustMinutes?: number;
+    endSession?: boolean;
+  };
+
+  const loaded = await loadReservation(id);
+  if (!loaded.reservation) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const sessions = loaded.demo
+    ? demoListSinga(id)
+    : (
+        await createAdminClient()
+          .from("singa_sessions")
+          .select("*")
+          .eq("reservation_id", id)
+          .order("created_at", { ascending: false })
+      ).data?.map((row) => rowToSinga(row as SingaRow)) ?? [];
+
+  const session =
+    sessions.find((s) => s.id === body.sessionId) ?? sessions[0] ?? null;
+
+  if (!session) {
+    return NextResponse.json({ error: "No active session" }, { status: 404 });
+  }
+
+  if (!isSessionLive(session)) {
+    return NextResponse.json({ error: "Session already ended" }, { status: 400 });
+  }
+
+  try {
+    if (body.endSession) {
+      const ended = await endSingaSession(
+        loaded.reservation,
+        session,
+        loaded.demo,
+      );
+      return NextResponse.json({ session: ended, demo: loaded.demo });
+    }
+
+    const adjustMinutes = Number(body.adjustMinutes);
+    if (!adjustMinutes || Number.isNaN(adjustMinutes)) {
+      return NextResponse.json(
+        { error: "adjustMinutes or endSession required" },
+        { status: 400 },
+      );
+    }
+
+    const updated = await adjustSingaSession(
+      loaded.reservation,
+      session,
+      adjustMinutes,
+      loaded.demo,
+    );
+    return NextResponse.json({ session: updated, demo: loaded.demo });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Update failed" },
+      { status: 400 },
+    );
+  }
 }

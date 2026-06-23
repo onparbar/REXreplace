@@ -1,4 +1,4 @@
-import { addMinutes } from "date-fns";
+import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
 import { RESOURCES } from "@/lib/constants";
 import { generateConfirmationCode, normalizeSingaCode } from "@/lib/reservations/codes";
 import { loadDemoSnapshot, saveDemoSnapshot } from "@/lib/reservations/demo-persist";
@@ -18,7 +18,9 @@ function seedDemo() {
 
   const saved = loadDemoSnapshot();
   if (saved?.reservations.length) {
-    for (const r of saved.reservations) reservations.set(r.id, r);
+    for (const r of saved.reservations) {
+      reservations.set(r.id, normalizeReservation(r));
+    }
     for (const [id, sessions] of Object.entries(saved.singa)) {
       singaByReservation.set(id, sessions);
     }
@@ -52,6 +54,8 @@ function seedDemo() {
     gotabDepositTabUuid: null,
     gotabLastSyncAt: null,
     gotabSyncStatus: null,
+    vipAddon: null,
+    vipBookingKind: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
@@ -59,6 +63,29 @@ function seedDemo() {
 }
 
 seedDemo();
+
+function normalizeReservation(r: Reservation): Reservation {
+  return {
+    ...r,
+    vipAddon: r.vipAddon ?? null,
+    vipBookingKind: r.vipBookingKind ?? null,
+  };
+}
+
+export function demoListReservationsInRange(
+  fromIso: string,
+  toIso: string,
+): Reservation[] {
+  seedDemo();
+  const from = fromIso.slice(0, 10);
+  const to = toIso.slice(0, 10);
+  return [...reservations.values()]
+    .filter((r) => {
+      const day = reservationDayInVenue(r.startsAt);
+      return day >= from && day <= to;
+    })
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
 
 export function demoListAllReservations(): Reservation[] {
   seedDemo();
@@ -90,6 +117,11 @@ export function demoCreateReservation(input: {
   startsAt: string;
   durationMinutes: number;
   markPaid?: boolean;
+  status?: Reservation["status"];
+  paymentStatus?: Reservation["paymentStatus"];
+  notes?: string | null;
+  vipAddon?: Reservation["vipAddon"];
+  vipBookingKind?: Reservation["vipBookingKind"];
 }): Reservation {
   const resource = RESOURCES.find((r) => r.code === input.resourceCode);
   if (!resource) throw new Error("Unknown room");
@@ -117,9 +149,13 @@ export function demoCreateReservation(input: {
     endsAt: ends.toISOString(),
     durationMinutes: input.durationMinutes,
     priceCents,
-    paymentStatus: input.markPaid ? "paid" : "pending",
-    status: input.markPaid ? "confirmed" : "pending_payment",
-    notes: null,
+    paymentStatus:
+      input.paymentStatus ?? (input.markPaid ? "paid" : "pending"),
+    status:
+      input.status ?? (input.markPaid ? "confirmed" : "pending_payment"),
+    notes: input.notes ?? null,
+    vipAddon: input.vipAddon ?? null,
+    vipBookingKind: input.vipBookingKind ?? null,
     gotabReference: null,
     gotabTabUuid: null,
     gotabDepositTabUuid: null,
@@ -147,6 +183,60 @@ export function demoUpdateReservation(
 
 export function demoListSinga(reservationId: string): SingaSession[] {
   return singaByReservation.get(reservationId) ?? [];
+}
+
+export function demoEndSingaSession(
+  sessionId: string,
+  reservationId: string,
+): SingaSession {
+  const list = singaByReservation.get(reservationId) ?? [];
+  const idx = list.findIndex((s) => s.id === sessionId);
+  if (idx === -1) throw new Error("Session not found");
+  const now = new Date().toISOString();
+  const ended: SingaSession = {
+    ...list[idx],
+    sessionCode: "ENDED",
+    expiresAt: now,
+  };
+  list[idx] = ended;
+  singaByReservation.set(reservationId, list);
+  persistDemo();
+  return ended;
+}
+
+export function demoListActiveRoomSessions(dayIso: string): import("@/lib/singa/session").RoomLiveSession[] {
+  seedDemo();
+  const now = new Date();
+  const day = dayIso.slice(0, 10);
+  const rooms: import("@/lib/singa/session").RoomLiveSession[] = [];
+
+  for (const reservation of reservations.values()) {
+    if (reservation.bookingType !== "karaoke") continue;
+    if (reservationDayInVenue(reservation.startsAt) !== day) continue;
+    if (reservation.status !== "checked_in") continue;
+
+    const sessions = singaByReservation.get(reservation.id) ?? [];
+    const latest = sessions[0];
+    if (!latest) continue;
+    if (latest.sessionCode === "ENDED") continue;
+    if (parseISO(latest.expiresAt).getTime() <= now.getTime()) continue;
+
+    rooms.push({
+      resourceCode: reservation.resourceCode,
+      resourceName: reservation.resourceName,
+      reservationId: reservation.id,
+      guestName: reservation.guestName,
+      sessionId: latest.id,
+      sessionCode: latest.sessionCode,
+      expiresAt: latest.expiresAt,
+      remainingSeconds: Math.max(
+        0,
+        differenceInMinutes(parseISO(latest.expiresAt), now) * 60,
+      ),
+    });
+  }
+
+  return rooms.sort((a, b) => a.resourceCode.localeCompare(b.resourceCode));
 }
 
 export function demoActivateSinga(

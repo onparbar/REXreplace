@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
             "Open payUrl in a browser (or send to guest phone)",
             "Complete payment with card or wallet",
             "Run POST /api/gotab/sync?day=YYYY-MM-DD or wait for webhook",
-            "Reservation should show Paid on /dashboard",
+            "Reservation should show Paid on /staff",
           ]
         : [
             "Tab created but no pay URL returned — check GoTab manager → Tabs",

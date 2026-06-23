@@ -2,20 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { differenceInMinutes, format, parseISO } from "date-fns";
-import { Copy, ExternalLink, X } from "lucide-react";
+import { Copy, ExternalLink, Minus, Plus, Power, X } from "lucide-react";
 import {
   normalizeSingaCode,
   SINGA_ADMIN_URL,
   SINGA_CODE_LENGTH,
-  singaDurationFromReservation,
+  singaRemainingMinutes,
 } from "@/lib/reservations/codes";
+import { isSessionLive } from "@/lib/singa/session-utils";
 import { SingaPinInput } from "@/components/dashboard/SingaPinInput";
 import {
+  formatCountdown,
   formatMoney,
   formatTimeRange,
   statusLabel,
 } from "@/lib/format";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
+import { vipAddonLabel } from "@/lib/vip-addons";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -30,39 +33,52 @@ export function ReservationPanel({
   onUpdated,
 }: Props) {
   const [sessions, setSessions] = useState<SingaSession[]>([]);
-  const [durationHours, setDurationHours] = useState(2);
   const [customCode, setCustomCode] = useState("");
+  const [showManual, setShowManual] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [latestCode, setLatestCode] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadSinga = useCallback(async () => {
     if (!reservation) return;
     const res = await fetch(`/api/reservations/${reservation.id}/singa`);
     const body = (await res.json()) as { sessions: SingaSession[] };
     setSessions(body.sessions ?? []);
-    if (body.sessions?.[0]) {
-      const code = body.sessions[0].sessionCode;
-      setLatestCode(code === "STAFF" ? null : code);
+    const latest = body.sessions?.[0];
+    if (latest && latest.sessionCode !== "STAFF" && latest.sessionCode !== "ENDED") {
+      setLatestCode(latest.sessionCode);
+    } else {
+      setLatestCode(null);
     }
   }, [reservation]);
 
   useEffect(() => {
-    loadSinga();
+    void loadSinga();
     setMessage(null);
     setCustomCode("");
-    if (reservation) {
-      const mins = singaDurationFromReservation(
-        reservation.startsAt,
-        reservation.endsAt,
-      );
-      setDurationHours(Math.round((mins / 60) * 2) / 2);
-    }
-  }, [loadSinga, reservation?.id, reservation?.startsAt, reservation?.endsAt]);
+    setShowManual(false);
+  }, [loadSinga, reservation?.id]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   if (!reservation) return null;
 
   const reservationId = reservation.id;
+  const isKaraoke = reservation.bookingType === "karaoke";
+  const activeSession = sessions.find((session) => isSessionLive(session, new Date(nowMs))) ?? null;
+  const remainingAtCheckIn = singaRemainingMinutes(reservation.endsAt, new Date(nowMs));
+  const liveRemainingSeconds = activeSession
+    ? Math.max(
+        0,
+        Math.floor(
+          (parseISO(activeSession.expiresAt).getTime() - nowMs) / 1000,
+        ),
+      )
+    : 0;
 
   async function patchReservation(patch: {
     status?: string;
@@ -85,30 +101,48 @@ export function ReservationPanel({
     setMessage("Saved");
   }
 
-  async function activateRoom(checkIn: boolean) {
+  async function checkInWithCode() {
+    setBusy(true);
+    setMessage(null);
+    const res = await fetch(`/api/reservations/${reservationId}/singa`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ autoGenerate: true }),
+    });
+    const body = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setMessage(body.error ?? "Check-in failed");
+      return;
+    }
+    setLatestCode(body.session.sessionCode);
+    await loadSinga();
+    onUpdated();
+    setMessage(
+      `Checked in — ${body.remainingMinutes} min code ${body.session.sessionCode} (guest enters on iPad)`,
+    );
+  }
+
+  async function manualActivate() {
     const normalized = normalizeSingaCode(customCode);
     if (!normalized) {
       setMessage(
-        `Enter the ${SINGA_CODE_LENGTH}-character code from Singa Admin (Codes tab)`,
+        `Enter the ${SINGA_CODE_LENGTH}-character code from Singa Admin`,
       );
       return;
     }
 
     setBusy(true);
     setMessage(null);
-    const durationMinutes = Math.round(durationHours * 60);
-    const res = await fetch(
-      `/api/reservations/${reservationId}/singa`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          durationMinutes,
-          sessionCode: normalized,
-          checkIn,
-        }),
-      },
-    );
+    const res = await fetch(`/api/reservations/${reservationId}/singa`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        durationMinutes: remainingAtCheckIn,
+        sessionCode: normalized,
+        checkIn: true,
+      }),
+    });
     const body = await res.json();
     setBusy(false);
     if (!res.ok) {
@@ -118,25 +152,20 @@ export function ReservationPanel({
     setLatestCode(body.session.sessionCode);
     await loadSinga();
     onUpdated();
-    setMessage(
-      checkIn
-        ? "Checked in — guest can enter this code on the room iPad"
-        : "Code saved — guest enters it on the room iPad to start",
-    );
+    setMessage("Manual code saved and guest checked in");
   }
 
-  async function staffActivatedInAdmin() {
+  async function sessionAction(payload: {
+    adjustMinutes?: number;
+    endSession?: boolean;
+  }) {
+    if (!activeSession) return;
     setBusy(true);
     setMessage(null);
-    const durationMinutes = Math.round(durationHours * 60);
     const res = await fetch(`/api/reservations/${reservationId}/singa`, {
-      method: "POST",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        durationMinutes,
-        staffActivated: true,
-        checkIn: true,
-      }),
+      body: JSON.stringify({ sessionId: activeSession.id, ...payload }),
     });
     const body = await res.json();
     setBusy(false);
@@ -146,7 +175,12 @@ export function ReservationPanel({
     }
     await loadSinga();
     onUpdated();
-    setMessage("Checked in — session started from Singa Admin");
+    if (payload.endSession) {
+      setMessage("Room turned off — stop timer in Singa Admin if iPad is still running");
+      return;
+    }
+    setLatestCode(body.session.sessionCode);
+    setMessage(`New code: ${body.session.sessionCode}`);
   }
 
   function copyCode() {
@@ -154,21 +188,6 @@ export function ReservationPanel({
     void navigator.clipboard.writeText(latestCode);
     setMessage("Code copied");
   }
-
-  const isKaraoke = reservation.bookingType === "karaoke";
-  const activeSession = sessions[0];
-  const bookingMinutes = differenceInMinutes(
-    parseISO(reservation.endsAt),
-    parseISO(reservation.startsAt),
-  );
-  const durationPresets = [
-    { label: "1 hr", hours: 1 },
-    { label: "2 hr", hours: 2 },
-    {
-      label: `Booking (${Math.round(bookingMinutes / 60)} hr)`,
-      hours: Math.round((bookingMinutes / 60) * 2) / 2,
-    },
-  ];
 
   return (
     <aside className={cn("reservation-panel", reservation && "open")}>
@@ -205,6 +224,22 @@ export function ReservationPanel({
             {statusLabel(reservation.status)}
           </span>
         </dd>
+        {reservation.bookingType === "vip" && (
+          <>
+            <dt>VIP add-on</dt>
+            <dd>
+              {reservation.vipAddon ? (
+                <span className="addon-badge">
+                  {vipAddonLabel(reservation.vipAddon)}
+                </span>
+              ) : reservation.vipBookingKind === "event" ? (
+                <span className="addon-badge muted">Event (no add-on)</span>
+              ) : (
+                "—"
+              )}
+            </dd>
+          </>
+        )}
       </dl>
 
       {(reservation.gotabTabUuid || reservation.gotabSyncStatus) && (
@@ -220,7 +255,6 @@ export function ReservationPanel({
         <h3>GoTab</h3>
         <p className="section-note">
           Sync pulls today&apos;s tabs from GoTab and marks matching reservations paid.
-          Create tabs when GoTab product/spot UUIDs are configured.
         </p>
         <div className="panel-actions">
           <button
@@ -293,124 +327,136 @@ export function ReservationPanel({
         >
           Pay at venue
         </button>
-        {reservation.status === "confirmed" && (
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy}
-            onClick={() => patchReservation({ status: "checked_in" })}
-          >
-            Check in only
-          </button>
-        )}
       </div>
 
       {isKaraoke && (
         <section className="singa-section">
           <h3>Singa · {reservation.resourceName}</h3>
-          <p className="section-note singa-warning">
-            Codes must come from{" "}
-            <a href={SINGA_ADMIN_URL} target="_blank" rel="noreferrer">
-              Singa Admin
-            </a>
-            {" "}(Karaoke Box → Codes → Generate). This app cannot create iPad PINs.
+          <p className="section-note">
+            Code is generated at check-in for the time left until{" "}
+            {format(parseISO(reservation.endsAt), "h:mm a")}. Late arrivals get
+            a shorter code automatically.
           </p>
 
-          <ol className="singa-steps">
-            <li>
-              Open Singa Admin → <strong>Codes</strong> → generate a code for{" "}
-              <strong>{Math.round(durationHours * 60)} minutes</strong>.
-            </li>
-            <li>Enter that {SINGA_CODE_LENGTH}-character code below.</li>
-            <li>Guest types the same code on the room iPad PIN screen.</li>
-          </ol>
-
-          <a
-            href={SINGA_ADMIN_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="btn secondary full singa-admin-link"
-          >
-            <ExternalLink size={16} />
-            Open Singa Admin
-          </a>
-
-          {latestCode && latestCode !== "STAFF" && (
-            <div className="singa-code-display">
-              <span className="singa-code">{latestCode}</span>
-              <button type="button" className="icon-btn" onClick={copyCode} aria-label="Copy code">
-                <Copy size={18} />
-              </button>
+          {!activeSession && (
+            <div className="checkin-remaining-box">
+              <p className="checkin-remaining-label">Time available at check-in</p>
+              <p className="checkin-remaining-value">
+                {remainingAtCheckIn >= 5
+                  ? `${remainingAtCheckIn} min`
+                  : "Booking ended or under 5 min left"}
+              </p>
+              {differenceInMinutes(new Date(nowMs), parseISO(reservation.startsAt)) >
+                0 && (
+                <p className="section-note">
+                  Guest is{" "}
+                  {differenceInMinutes(
+                    new Date(nowMs),
+                    parseISO(reservation.startsAt),
+                  )}{" "}
+                  min late
+                </p>
+              )}
             </div>
           )}
 
           {activeSession && (
-            <p className="section-note">
-              {activeSession.sessionCode === "STAFF"
-                ? "Staff activated in Singa Admin · "
-                : "Code issued · "}
-              {activeSession.durationMinutes} min session
-              {activeSession.sessionCode !== "STAFF" && (
-                <>
-                  {" "}
-                  · until {format(parseISO(activeSession.expiresAt), "h:mm a")}
-                </>
+            <div className="session-live-box">
+              <p className="session-live-label">Time remaining</p>
+              <p className="session-live-countdown" aria-live="polite">
+                {formatCountdown(liveRemainingSeconds)}
+              </p>
+              {latestCode && (
+                <div className="singa-code-display">
+                  <span className="singa-code">{latestCode}</span>
+                  <button type="button" className="icon-btn" onClick={copyCode} aria-label="Copy code">
+                    <Copy size={18} />
+                  </button>
+                </div>
               )}
-            </p>
+              <div className="room-live-actions">
+                <button
+                  type="button"
+                  className="btn secondary compact"
+                  disabled={busy}
+                  onClick={() => sessionAction({ adjustMinutes: -15 })}
+                >
+                  <Minus size={14} /> 15m
+                </button>
+                <button
+                  type="button"
+                  className="btn secondary compact"
+                  disabled={busy}
+                  onClick={() => sessionAction({ adjustMinutes: 15 })}
+                >
+                  <Plus size={14} /> 15m
+                </button>
+                <button
+                  type="button"
+                  className="btn danger compact"
+                  disabled={busy}
+                  onClick={() => sessionAction({ endSession: true })}
+                >
+                  <Power size={14} /> Turn off
+                </button>
+              </div>
+            </div>
           )}
 
-          <p className="field-label">Singa Admin code ({SINGA_CODE_LENGTH} characters)</p>
-          <SingaPinInput
-            value={customCode}
-            onChange={setCustomCode}
-            disabled={busy}
-          />
-
-          <p className="field-label">Code duration in Singa Admin</p>
-          <div className="duration-presets">
-            {durationPresets.map((preset) => (
+          {!activeSession && (
+            <>
               <button
-                key={preset.label}
                 type="button"
-                className={cn(
-                  "chip",
-                  durationHours === preset.hours && "active",
-                )}
-                onClick={() => setDurationHours(preset.hours)}
+                className="btn primary full"
+                disabled={busy || remainingAtCheckIn < 5}
+                onClick={checkInWithCode}
               >
-                {preset.label}
+                Check in + generate code
               </button>
-            ))}
-          </div>
+              <button
+                type="button"
+                className="btn secondary full"
+                disabled={busy}
+                onClick={() => setShowManual((open) => !open)}
+              >
+                {showManual ? "Hide manual code entry" : "Enter code from Singa Admin"}
+              </button>
+            </>
+          )}
 
-          <label className="field">
-            <span>Hours (match Singa code duration)</span>
-            <input
-              type="number"
-              min={0.5}
-              max={8}
-              step={0.5}
-              value={durationHours}
-              onChange={(e) => setDurationHours(Number(e.target.value))}
-            />
-          </label>
-
-          <button
-            type="button"
-            className="btn primary full"
-            disabled={busy || customCode.length < SINGA_CODE_LENGTH}
-            onClick={() => activateRoom(true)}
-          >
-            Check in + save code for guest
-          </button>
-          <button
-            type="button"
-            className="btn secondary full"
-            disabled={busy}
-            onClick={staffActivatedInAdmin}
-          >
-            Already activated in Singa Admin
-          </button>
+          {showManual && !activeSession && (
+            <>
+              <a
+                href={SINGA_ADMIN_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="btn secondary full singa-admin-link"
+              >
+                <ExternalLink size={16} />
+                Open Singa Admin
+              </a>
+              <p className="field-label">
+                Manual code ({SINGA_CODE_LENGTH} characters) for {remainingAtCheckIn} min
+              </p>
+              <SingaPinInput
+                value={customCode}
+                onChange={setCustomCode}
+                disabled={busy}
+              />
+              <button
+                type="button"
+                className="btn secondary full"
+                disabled={
+                  busy ||
+                  customCode.length < SINGA_CODE_LENGTH ||
+                  remainingAtCheckIn < 5
+                }
+                onClick={manualActivate}
+              >
+                Check in with manual code
+              </button>
+            </>
+          )}
         </section>
       )}
 

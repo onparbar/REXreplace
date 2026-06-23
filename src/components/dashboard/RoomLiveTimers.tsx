@@ -1,0 +1,198 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Minus, Plus, Power } from "lucide-react";
+import { formatCountdown } from "@/lib/format";
+import type { RoomLiveSession } from "@/lib/singa/session";
+import { cn } from "@/lib/utils";
+
+type RoomRow = {
+  resourceCode: string;
+  resourceName: string;
+  active: RoomLiveSession | null;
+};
+
+type Props = {
+  dayIso: string;
+  onSelectReservation?: (id: string) => void;
+  onUpdated?: () => void;
+};
+
+export function RoomLiveTimers({
+  dayIso,
+  onSelectReservation,
+  onUpdated,
+}: Props) {
+  const [rooms, setRooms] = useState<RoomRow[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const loadRooms = useCallback(async () => {
+    const res = await fetch(`/api/singa/rooms?day=${dayIso}`);
+    const body = (await res.json()) as { rooms?: RoomRow[]; error?: string };
+    if (!res.ok) {
+      setMessage(body.error ?? "Could not load room timers");
+      return;
+    }
+    setRooms(body.rooms ?? []);
+  }, [dayIso]);
+
+  useEffect(() => {
+    void loadRooms();
+    const refresh = window.setInterval(() => void loadRooms(), 10_000);
+    return () => window.clearInterval(refresh);
+  }, [loadRooms]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  async function sessionAction(
+    reservationId: string,
+    sessionId: string,
+    payload: { adjustMinutes?: number; endSession?: boolean },
+    key: string,
+  ) {
+    setBusyKey(key);
+    setMessage(null);
+    const res = await fetch(`/api/reservations/${reservationId}/singa`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, ...payload }),
+    });
+    const body = await res.json();
+    setBusyKey(null);
+    if (!res.ok) {
+      setMessage(body.error ?? "Update failed");
+      return;
+    }
+    await loadRooms();
+    onUpdated?.();
+    if (payload.endSession) {
+      setMessage("Room turned off");
+      return;
+    }
+    setMessage(
+      payload.adjustMinutes && payload.adjustMinutes > 0
+        ? `Added ${payload.adjustMinutes} min — new code: ${body.session.sessionCode}`
+        : `Updated — new code: ${body.session.sessionCode}`,
+    );
+  }
+
+  const karaokeRooms = rooms.filter((room) => room.resourceCode);
+  if (!karaokeRooms.length) return null;
+
+  return (
+    <section className="room-live-panel">
+      <div className="room-live-header">
+        <h2>Live rooms</h2>
+        <p>Active karaoke sessions — time adjusts when guests check in late.</p>
+      </div>
+
+      <div className="room-live-grid">
+        {karaokeRooms.map((room) => {
+          const active = room.active;
+          const liveRemaining = active
+            ? Math.max(
+                0,
+                Math.floor(
+                  (new Date(active.expiresAt).getTime() - nowMs) / 1000,
+                ),
+              )
+            : 0;
+
+          return (
+            <article
+              key={room.resourceCode}
+              className={cn("room-live-card", active && "active")}
+            >
+              <div className="room-live-card-top">
+                <div>
+                  <p className="room-live-code">{room.resourceCode}</p>
+                  <h3>{room.resourceName}</h3>
+                </div>
+                {active ? (
+                  <p className="room-live-countdown" aria-live="polite">
+                    {formatCountdown(liveRemaining)}
+                  </p>
+                ) : (
+                  <p className="room-live-idle">Off</p>
+                )}
+              </div>
+
+              {active ? (
+                <>
+                  <button
+                    type="button"
+                    className="room-live-guest"
+                    onClick={() => onSelectReservation?.(active.reservationId)}
+                  >
+                    {active.guestName}
+                  </button>
+                  <p className="room-live-pin">
+                    Code <strong>{active.sessionCode}</strong>
+                  </p>
+                  <div className="room-live-actions">
+                    <button
+                      type="button"
+                      className="btn secondary compact"
+                      disabled={busyKey !== null}
+                      onClick={() =>
+                        sessionAction(
+                          active.reservationId,
+                          active.sessionId,
+                          { adjustMinutes: -15 },
+                          `${room.resourceCode}-minus`,
+                        )
+                      }
+                      aria-label="Subtract 15 minutes"
+                    >
+                      <Minus size={14} /> 15m
+                    </button>
+                    <button
+                      type="button"
+                      className="btn secondary compact"
+                      disabled={busyKey !== null}
+                      onClick={() =>
+                        sessionAction(
+                          active.reservationId,
+                          active.sessionId,
+                          { adjustMinutes: 15 },
+                          `${room.resourceCode}-plus`,
+                        )
+                      }
+                      aria-label="Add 15 minutes"
+                    >
+                      <Plus size={14} /> 15m
+                    </button>
+                    <button
+                      type="button"
+                      className="btn danger compact"
+                      disabled={busyKey !== null}
+                      onClick={() =>
+                        sessionAction(
+                          active.reservationId,
+                          active.sessionId,
+                          { endSession: true },
+                          `${room.resourceCode}-end`,
+                        )
+                      }
+                    >
+                      <Power size={14} /> Off
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="room-live-empty">No active session</p>
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      {message && <p className="room-live-message">{message}</p>}
+    </section>
+  );
+}

@@ -1,3 +1,5 @@
+import { differenceInMinutes, parseISO } from "date-fns";
+
 export function generateConfirmationCode(resourceCode: string): string {
   const n = Math.floor(1000000 + Math.random() * 9000000);
   return `${resourceCode}-${n}`;
@@ -18,13 +20,23 @@ export function normalizeSingaCode(raw: string): string | null {
   return code;
 }
 
+/** Minutes left until booking ends (for late check-in Singa codes). */
+export function singaRemainingMinutes(
+  endsAt: string,
+  now = new Date(),
+): number {
+  const remaining = differenceInMinutes(parseISO(endsAt), now);
+  return Math.max(0, Math.min(480, remaining));
+}
+
 /** Match reservation length to Singa activation (min 30 min, max 8 h). */
 export function singaDurationFromReservation(
   startsAt: string,
   endsAt: string,
+  now = new Date(),
 ): number {
-  const start = new Date(startsAt).getTime();
-  const end = new Date(endsAt).getTime();
-  const minutes = Math.max(30, Math.round((end - start) / 60_000));
+  const booked = differenceInMinutes(parseISO(endsAt), parseISO(startsAt));
+  const remaining = singaRemainingMinutes(endsAt, now);
+  const minutes = remaining > 0 ? remaining : Math.max(30, booked);
   return Math.min(480, minutes);
 }

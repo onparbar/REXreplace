@@ -11,10 +11,8 @@ import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Reservation } from "@/lib/types/reservation";
-import { provisionSingaForReservation } from "@/lib/singa/provision";
-import { isSingaConfigured } from "@/lib/singa/config";
-import { createClient } from "@supabase/supabase-js";
 
 export type BookCheckoutInput = {
   resourceCode: string;
@@ -24,6 +22,7 @@ export type BookCheckoutInput = {
   partySize: number;
   startsAt: string;
   durationMinutes: number;
+  vipAddon?: Reservation["vipAddon"];
 };
 
 export type BookCheckoutResult = {
@@ -33,14 +32,6 @@ export type BookCheckoutResult = {
   emailSent: boolean;
   demo: boolean;
 };
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-  return createClient(url, key);
-}
 
 function resolvePriceCents(
   resource: NonNullable<ReturnType<typeof resourceByCode>>,
@@ -86,6 +77,8 @@ async function persistReservation(
       startsAt: input.startsAt,
       durationMinutes: input.durationMinutes,
       markPaid: false,
+      vipAddon: input.vipAddon ?? null,
+      vipBookingKind: resource.bookingType === "vip" ? "online" : null,
     });
     reservation.priceCents = priceCents;
     reservation.paymentStatus = "pending";
@@ -93,7 +86,7 @@ async function persistReservation(
     return { reservation, demo: true };
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data: existingRows } = await supabase
     .from("reservations")
     .select("*")
@@ -133,6 +126,8 @@ async function persistReservation(
       price_cents: priceCents,
       payment_status: "pending",
       status: "pending_payment",
+      vip_addon: input.vipAddon ?? null,
+      vip_booking_kind: resource.bookingType === "vip" ? "online" : null,
     })
     .select("*")
     .single();
@@ -175,7 +170,7 @@ async function attachGoTabCheckout(
     return { payUrl: tab.href, reservation: updated ?? reservation };
   }
 
-  const supabase = adminClient();
+  const supabase = createAdminClient();
   const { data } = await supabase
     .from("reservations")
     .update({
@@ -202,12 +197,6 @@ export async function bookWithCheckout(
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new Error("Unknown room");
 
-  if (resource.bookingType === "karaoke" && !isSingaConfigured()) {
-    throw new Error(
-      "Karaoke bookings require Singa credentials (SINGA_USERNAME, SINGA_PASSWORD)",
-    );
-  }
-
   if (!isGoTabConfigured()) {
     throw new Error("Online payment is not configured yet");
   }
@@ -223,22 +212,15 @@ export async function bookWithCheckout(
     demo,
   );
 
-  let singaCode: string | null = null;
-  if (resource.bookingType === "karaoke") {
-    const singa = await provisionSingaForReservation(withTab);
-    singaCode = singa?.session.sessionCode ?? null;
-  }
-
   const emailResult = await sendBookingConfirmationEmail({
     reservation: withTab,
     payUrl: payUrl ?? undefined,
-    singaCode,
   });
 
   return {
     reservation: withTab,
     payUrl,
-    singaCode,
+    singaCode: null,
     emailSent: emailResult.sent,
     demo,
   };

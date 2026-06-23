@@ -19,10 +19,9 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
   const time = formatTimeRange(reservation.startsAt, reservation.endsAt);
   const subject = `Your ${reservation.resourceName} booking · ${reservation.confirmationCode}`;
 
-  const singaBlock = singaCode
-    ? `Your karaoke room code: ${singaCode}\nEnter this 4-character code on the iPad when you arrive to start your session.\n`
-    : reservation.bookingType === "karaoke"
-      ? "Your karaoke room code will be sent in a follow-up email before your visit.\n"
+  const singaBlock =
+    reservation.bookingType === "karaoke"
+      ? "Your karaoke room code will be provided when you check in at the front desk.\n"
       : "";
 
   const payBlock = payUrl
@@ -62,12 +61,8 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
           : ""
       }
       ${
-        singaCode
-          ? `<div style="margin:24px 0;padding:20px;background:#f0f9ff;border-radius:12px;text-align:center;">
-              <p style="margin:0 0 8px;font-size:0.9rem;color:#5c6570;">Karaoke room code</p>
-              <p style="margin:0;font-size:2rem;font-weight:700;letter-spacing:0.35em;font-family:monospace;">${singaCode}</p>
-              <p style="margin:12px 0 0;font-size:0.85rem;color:#5c6570;">Enter this on the room iPad when you arrive.</p>
-            </div>`
+        reservation.bookingType === "karaoke"
+          ? `<p style="margin:16px 0;padding:16px;background:#f8fafc;border-radius:12px;font-size:0.9rem;color:#5c6570;">Your karaoke room code will be provided at check-in. Enter it on the room iPad to start your session.</p>`
           : ""
       }
       <p style="font-size:0.85rem;color:#5c6570;">${VENUE_ADDRESS}<br>${VENUE_PHONE}</p>
