@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import { CalendarDays, History, Plus } from "lucide-react";
@@ -88,7 +89,15 @@ export default function StaffSchedulePage() {
     <div className="dashboard-page staff-dashboard-page">
       <nav className="top-nav staff-top-nav">
         <div className="staff-brand">
-          <div className="staff-brand-mark">OP</div>
+          <div className="staff-brand-logo">
+            <Image
+              src="/images/on-par-tap-logo.png"
+              alt="On Par"
+              width={80}
+              height={40}
+              priority
+            />
+          </div>
           <div>
             <p>On Par</p>
             <strong>Karaoke Studio Board</strong>

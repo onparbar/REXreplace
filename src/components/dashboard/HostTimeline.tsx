@@ -19,7 +19,7 @@ import {
   venueDateTimeToUtc,
 } from "@/lib/venue-time";
 
-const DAY_START_HOUR = 12;
+const DAY_START_HOUR = 11;
 const DAY_END_HOUR = 24;
 const TOTAL_MINUTES = (DAY_END_HOUR - DAY_START_HOUR) * 60;
 

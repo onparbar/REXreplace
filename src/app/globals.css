@@ -249,7 +249,7 @@ code {
 
 .timeline-hours {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(13, 1fr);
   border-bottom: 1px solid var(--border);
   padding: 0.25rem 0;
   font-size: 0.7rem;
@@ -300,9 +300,9 @@ code {
   background: repeating-linear-gradient(
     to right,
     transparent,
-    transparent calc(100% / 48 - 1px),
-    var(--border) calc(100% / 48 - 1px),
-    var(--border) calc(100% / 48)
+    transparent calc(100% / 52 - 1px),
+    var(--border) calc(100% / 52 - 1px),
+    var(--border) calc(100% / 52)
   );
 }
 
@@ -2135,6 +2135,25 @@ body:has(.staff-dashboard-page) {
   box-shadow: inset 0 -3px 0 rgb(255 255 255 / 0.16);
 }
 
+.staff-brand-logo {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+  box-shadow: inset 0 -3px 0 rgb(255 255 255 / 0.16);
+}
+
+.staff-brand-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
 .staff-brand p {
   margin: 0;
   color: var(--staff-muted);
@@ -2432,6 +2451,39 @@ body:has(.staff-dashboard-page) {
   font-size: 0.72rem;
 }
 
+.room-live-start-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.room-start-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 30px;
+  padding: 0.28rem 0.35rem;
+  border: 1px solid #3f556b;
+  border-radius: 6px;
+  background: #29384a;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.room-start-button:hover:not(:disabled) {
+  border-color: var(--staff-coral);
+  background: #34475e;
+}
+
+.room-start-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .staff-dashboard-page .dashboard-main {
   gap: 0.65rem;
   padding: 0 0.9rem 0.9rem;
@@ -2549,9 +2601,9 @@ body:has(.staff-dashboard-page) {
     repeating-linear-gradient(
       to right,
       transparent,
-      transparent calc(100% / 48 - 1px),
-      rgb(217 230 236 / 0.75) calc(100% / 48 - 1px),
-      rgb(217 230 236 / 0.75) calc(100% / 48)
+      transparent calc(100% / 52 - 1px),
+      rgb(217 230 236 / 0.75) calc(100% / 52 - 1px),
+      rgb(217 230 236 / 0.75) calc(100% / 52)
     ),
     #ffffff;
 }

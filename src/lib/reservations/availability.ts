@@ -44,7 +44,7 @@ export function overlapsExisting(
 
 export function timeSlotsForDay(
   dayIso: string,
-  openHour = 12,
+  openHour = 11,
   closeHour = 23,
   stepMinutes = 10,
 ): Date[] {
@@ -71,7 +71,7 @@ export function availableSlotsForResource(
   existing: Reservation[],
   options?: { openHour?: number; closeHour?: number; stepMinutes?: number },
 ): AvailableSlot[] {
-  const openHour = options?.openHour ?? 12;
+  const openHour = options?.openHour ?? 11;
   const closeHour = options?.closeHour ?? 23;
   const stepMinutes = options?.stepMinutes ?? 10;
   const slots = timeSlotsForDay(dayIso, openHour, closeHour, stepMinutes);

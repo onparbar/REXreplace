@@ -90,6 +90,7 @@ async function markCheckedIn(
 export async function checkInWithSinga(
   reservation: Reservation,
   demo: boolean,
+  durationOverrideMinutes?: number,
 ): Promise<{ session: SingaSession; remainingMinutes: number }> {
   if (reservation.bookingType !== "karaoke") {
     throw new Error("Singa check-in is only for karaoke rooms");
@@ -105,10 +106,13 @@ export async function checkInWithSinga(
     );
   }
 
-  const remainingMinutes = singaDurationFromReservation(
-    reservation.startsAt,
-    reservation.endsAt,
-  );
+  const remainingMinutes =
+    durationOverrideMinutes !== undefined
+      ? Math.max(0, Math.min(480, Math.floor(durationOverrideMinutes)))
+      : singaDurationFromReservation(
+          reservation.startsAt,
+          reservation.endsAt,
+        );
   if (remainingMinutes < 5) {
     throw new Error(
       "Less than 5 minutes remain on this booking — extend the reservation or mark no-show",

@@ -1,20 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
+import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { normalizeSingaCode, SINGA_CODE_LENGTH } from "@/lib/reservations/codes";
+import {
+  normalizeSingaCode,
+  SINGA_CODE_LENGTH,
+  singaRemainingMinutes,
+} from "@/lib/reservations/codes";
+import { overlapsExisting } from "@/lib/reservations/availability";
 import {
   demoActivateSinga,
   demoGetReservation,
+  demoListReservations,
   demoListSinga,
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import { rowToReservation, rowToSinga, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
+import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import {
   adjustSingaSession,
   checkInWithSinga,
   endSingaSession,
 } from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
+import type { Reservation } from "@/lib/types/reservation";
+import { reservationDayInVenue } from "@/lib/venue-time";
 
 async function loadReservation(id: string) {
   const demo = !isSupabaseConfigured();
@@ -35,6 +45,83 @@ async function loadReservation(id: string) {
     reservation: rowToReservation(data as ReservationRow),
     demo: false,
   };
+}
+
+async function ensureReservationCanEndAt(
+  reservation: Reservation,
+  endsAt: string,
+  demo: boolean,
+) {
+  if (parseISO(endsAt) <= parseISO(reservation.endsAt)) return;
+
+  const dayIso = reservationDayInVenue(reservation.startsAt);
+  const { start, end } = venueDayQueryBounds(dayIso);
+  let existing: Reservation[];
+
+  if (demo) {
+    existing = demoListReservations(dayIso);
+  } else {
+    const { data, error } = await createAdminClient()
+      .from("reservations")
+      .select("*")
+      .eq("resource_code", reservation.resourceCode)
+      .gte("starts_at", start)
+      .lte("starts_at", end);
+
+    if (error) throw new Error(error.message);
+    existing = (data ?? []).map((row) =>
+      rowToReservation(row as ReservationRow),
+    );
+  }
+
+  if (
+    overlapsExisting(
+      existing,
+      reservation.resourceCode,
+      reservation.startsAt,
+      endsAt,
+      reservation.id,
+    )
+  ) {
+    throw new Error(
+      "Cannot add time because it would overlap another booking or its 20-minute reset",
+    );
+  }
+}
+
+async function extendReservationEnd(
+  reservation: Reservation,
+  endsAt: string,
+  demo: boolean,
+) {
+  if (parseISO(endsAt) <= parseISO(reservation.endsAt)) return reservation;
+
+  const durationMinutes = differenceInMinutes(
+    parseISO(endsAt),
+    parseISO(reservation.startsAt),
+  );
+
+  if (demo) {
+    return (
+      demoUpdateReservation(reservation.id, {
+        endsAt,
+        durationMinutes,
+      }) ?? reservation
+    );
+  }
+
+  const { data, error } = await createAdminClient()
+    .from("reservations")
+    .update({
+      ends_at: endsAt,
+      duration_minutes: durationMinutes,
+    })
+    .eq("id", reservation.id)
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+  return rowToReservation(data as ReservationRow);
 }
 
 export async function GET(
@@ -182,6 +269,9 @@ export async function PATCH(
   };
 
   const loaded = await loadReservation(id);
+  if (loaded.error) {
+    return NextResponse.json({ error: loaded.error }, { status: 500 });
+  }
   if (!loaded.reservation) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -225,13 +315,39 @@ export async function PATCH(
       );
     }
 
+    if (adjustMinutes > 0) {
+      const currentRemaining = singaRemainingMinutes(session.expiresAt);
+      const nextRemaining = Math.max(
+        5,
+        Math.min(480, currentRemaining + adjustMinutes),
+      );
+      const proposedEndsAt = addMinutes(new Date(), nextRemaining).toISOString();
+      await ensureReservationCanEndAt(
+        loaded.reservation,
+        proposedEndsAt,
+        loaded.demo,
+      );
+    }
+
     const updated = await adjustSingaSession(
       loaded.reservation,
       session,
       adjustMinutes,
       loaded.demo,
     );
-    return NextResponse.json({ session: updated, demo: loaded.demo });
+    const reservation =
+      adjustMinutes > 0
+        ? await extendReservationEnd(
+            loaded.reservation,
+            updated.expiresAt,
+            loaded.demo,
+          )
+        : loaded.reservation;
+    return NextResponse.json({
+      session: updated,
+      reservation,
+      demo: loaded.demo,
+    });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Update failed" },

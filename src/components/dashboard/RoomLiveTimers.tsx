@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Minus, Plus, Power } from "lucide-react";
+import { Minus, Play, Plus, Power } from "lucide-react";
 import { formatCountdown } from "@/lib/format";
 import type { RoomLiveSession } from "@/lib/singa/session";
+import { todayInVenue } from "@/lib/venue-time";
 import { cn } from "@/lib/utils";
 
 type RoomRow = {
@@ -18,6 +19,13 @@ type Props = {
   onUpdated?: () => void;
 };
 
+const START_OPTIONS = [
+  { label: "1h", minutes: 60 },
+  { label: "90m", minutes: 90 },
+  { label: "2h", minutes: 120 },
+  { label: "3h", minutes: 180 },
+];
+
 export function RoomLiveTimers({
   dayIso,
   onSelectReservation,
@@ -27,6 +35,7 @@ export function RoomLiveTimers({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const isToday = todayInVenue() === dayIso;
 
   const loadRooms = useCallback(async () => {
     const res = await fetch(`/api/singa/rooms?day=${dayIso}`);
@@ -53,6 +62,43 @@ export function RoomLiveTimers({
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  async function startRoom(
+    resourceCode: string,
+    resourceName: string,
+    durationMinutes: number,
+  ) {
+    if (!isToday) {
+      setMessage("Switch to today to start a live room");
+      return;
+    }
+
+    setBusyKey(`${resourceCode}-start-${durationMinutes}`);
+    setMessage(null);
+    const res = await fetch("/api/singa/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resourceCode, durationMinutes }),
+    });
+    const body = await res.json();
+    setBusyKey(null);
+    if (!res.ok) {
+      setMessage(body.error ?? "Could not start room");
+      return;
+    }
+
+    await loadRooms();
+    onUpdated?.();
+
+    if (body.singaError) {
+      setMessage(`${resourceName} saved, but Singa code failed: ${body.singaError}`);
+      return;
+    }
+
+    setMessage(
+      `${resourceName} started for ${durationMinutes} min - code ${body.singaCode}`,
+    );
+  }
 
   async function sessionAction(
     reservationId: string,
@@ -191,7 +237,32 @@ export function RoomLiveTimers({
                   </div>
                 </>
               ) : (
-                <p className="room-live-empty">No active session</p>
+                <>
+                  <p className="room-live-empty">
+                    {isToday ? "Start a Singa code" : "Today only"}
+                  </p>
+                  <div className="room-live-start-grid">
+                    {START_OPTIONS.map((option) => (
+                      <button
+                        key={option.minutes}
+                        type="button"
+                        className="room-start-button"
+                        disabled={busyKey !== null || !isToday}
+                        onClick={() =>
+                          startRoom(
+                            room.resourceCode,
+                            room.resourceName,
+                            option.minutes,
+                          )
+                        }
+                        aria-label={`Start ${room.resourceName} for ${option.label}`}
+                      >
+                        <Play size={12} aria-hidden />
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </article>
           );

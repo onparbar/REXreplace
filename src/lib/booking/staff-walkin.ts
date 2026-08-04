@@ -200,7 +200,11 @@ export async function createStaffWalkIn(
   }
 
   try {
-    const { session } = await checkInWithSinga(reservation, demo);
+    const { session } = await checkInWithSinga(
+      reservation,
+      demo,
+      durationMinutes,
+    );
     const updated =
       demoUpdateReservation(reservation.id, { status: "checked_in" }) ??
       reservation;

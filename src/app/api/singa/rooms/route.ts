@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { RESOURCES } from "@/lib/constants";
+import { RESOURCES, resourceByCode } from "@/lib/constants";
+import { createStaffWalkIn } from "@/lib/booking/staff-walkin";
 import { listLiveRoomSessions } from "@/lib/singa/session";
 
 export async function GET(req: NextRequest) {
@@ -23,6 +24,56 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Failed to load rooms" },
       { status: 500 },
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const body = (await req.json()) as {
+    resourceCode?: string;
+    durationMinutes?: number;
+  };
+  const resourceCode = body.resourceCode?.trim();
+  const durationMinutes = Number(body.durationMinutes);
+
+  if (!resourceCode || !durationMinutes) {
+    return NextResponse.json(
+      { error: "Room and duration are required" },
+      { status: 400 },
+    );
+  }
+
+  const resource = resourceByCode(resourceCode);
+  if (!resource || resource.bookingType !== "karaoke") {
+    return NextResponse.json(
+      { error: "Choose a karaoke room" },
+      { status: 400 },
+    );
+  }
+
+  if (durationMinutes < 60 || durationMinutes > 480) {
+    return NextResponse.json(
+      { error: "Duration must be between 60 and 480 minutes" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const result = await createStaffWalkIn({
+      resourceCode,
+      guestName: `Room Deck - ${resource.name}`,
+      partySize: resource.capacityMin,
+      startsAt: new Date().toISOString(),
+      durationMinutes,
+      markPaid: true,
+      payAtVenue: false,
+    });
+
+    return NextResponse.json(result);
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Could not start room" },
+      { status: 400 },
     );
   }
 }
