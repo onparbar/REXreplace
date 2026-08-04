@@ -1,7 +1,11 @@
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { demoListReservations, demoUpdateReservation } from "@/lib/reservations/demo-store";
+import { demoListReservations } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import {
+  markReservationPaid,
+  notifyBookingPaid,
+} from "@/lib/booking/fulfill-paid";
 import type { GoTabWebhookPayload } from "./webhook";
 import { syncGoTabForDay } from "./sync";
 
@@ -23,33 +27,15 @@ async function markPaidByTabUuid(tabUuid: string) {
   const reservation = await findReservationByTabUuid(tabUuid);
   if (!reservation) return { ok: false, reason: "no_linked_reservation" };
 
-  const patch = {
-    paymentStatus: "paid" as const,
-    status:
-      reservation.status === "pending_payment"
-        ? ("confirmed" as const)
-        : reservation.status,
+  const wasPaid = reservation.paymentStatus === "paid";
+  const updated = await markReservationPaid(reservation.id, {
     gotabTabUuid: tabUuid,
     gotabSyncStatus: "webhook_paid",
-    gotabLastSyncAt: new Date().toISOString(),
-  };
+  });
 
-  if (!isSupabaseConfigured()) {
-    demoUpdateReservation(reservation.id, patch);
-    return { ok: true, reservationId: reservation.id };
+  if (!wasPaid && updated) {
+    await notifyBookingPaid(updated.id);
   }
-
-  const supabase = createAdminClient();
-  await supabase
-    .from("reservations")
-    .update({
-      payment_status: "paid",
-      status: patch.status,
-      gotab_tab_uuid: tabUuid,
-      gotab_sync_status: patch.gotabSyncStatus,
-      gotab_last_sync_at: patch.gotabLastSyncAt,
-    })
-    .eq("id", reservation.id);
 
   return { ok: true, reservationId: reservation.id };
 }

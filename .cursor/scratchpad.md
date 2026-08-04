@@ -32,7 +32,7 @@ REX is buggy and hard to use—especially **filtering what guests selected** (e.
 | Double booking | REX bugs often around inventory | Deterministic holds + state machine (`draft` → `pending_payment` → `confirmed`); DB constraints on resource + time overlap |
 | VIP add-ons | Hard to see mini golf vs drink card in REX | Structured `addons` catalog + `reservation_items`; dashboard **filter chips** by `booking_type` and `addon_code` |
 | GoTab | API/webhook details not fully verified in rex-agent research | Payment **adapter interface**; fake adapter for dev; production GoTab behind env flag; webhook store + idempotency |
-| Singa | Karaoke Box codes via Singa Admin API | **Auto-generated** at booking via `POST /v1.4/pro/timer/codes/batch/` (4-char PIN for iPad) |
+| Singa | No supported public API for Karaoke Box timers | Kiosk/staff check-in creates or records a 4-char Singa code for remaining reservation time; app stores the session timer locally |
 | Scope | Full Rex clone is too large | MVP: calendar + booking + check-in + codes + GoTab path + filters; defer marketing, loyalty, multi-franchise |
 
 ### What REX does (from research — not copying UI)
@@ -67,7 +67,7 @@ Each task has success criteria the Executor can verify before asking Derek to co
 | Topic | Decision |
 |-------|----------|
 | VIP add-ons | **No separate VIP add-on choices** for MVP — VIP is room + time only |
-| Singa | **Auto** at booking + email; staff can re-enter code from Singa Admin if needed |
+| Singa | **Code at check-in only**; guest checks in by email at the karaoke desk kiosk, and staff can enter a code from Singa Admin if automation is unavailable |
 | GoTab | Guests can pay **both** at online booking and at venue |
 | Staff auth | **None for now** — dashboard is open (add PIN/auth before public URL) |
 
@@ -118,7 +118,7 @@ Each task has success criteria the Executor can verify before asking Derek to co
 - [x] Phase 0 — Discovery & setup (except GoTab SKU mapping)
 - [x] Phase 1 — Data model (SQL migration + demo store; auth skipped per Derek)
 - [x] Phase 2 — Staff dashboard (timeline, filters, Singa panel) — **needs Derek manual test**
-- [x] Phase 3 — Public booking (`/book` → GoTab pay redirect → email with Singa code)
+- [x] Phase 3 — Public booking (`/book` → GoTab pay redirect → email/text check-in instructions; no Singa code until check-in)
 - [x] Phase 4 — GoTab (auto-map, deposit tabs, sync, webhooks)
 - [x] Phase 5 partial — **Supabase wired globally** (2026-06-23): env resolution, shared admin client, venue-timezone queries, realtime on reservations + singa_sessions, health check at `/api/health/supabase`. Connected to `ghqwwpgcxlbbezfrtzgn` — 0 reservations in DB.
 - [ ] Phase 5 — Polish & launch (service role key optional, Resend live, staff auth, Vercel)
@@ -131,13 +131,13 @@ Each task has success criteria the Executor can verify before asking Derek to co
 
 ## Executor's Feedback or Assistance Requests
 
-1. **Book flow:** `/book` → Book & pay ($1 test) → GoTab redirect → Singa code + email (outbox at `/dev/emails`).
+1. **Book flow:** `/book` → Book & pay ($1 test) → GoTab redirect → receipt + kiosk check-in instructions (outbox at `/dev/emails`).
 2. **Calendar:** Navigate to **booking date** (not always today). Demo bookings persist in `.data/demo-reservations.json`.
 3. **GoTab $1 tests:** Real charges to On Par merchant account; void unused tabs in GoTab Manager.
 4. **Env:** See `.env.example` — Singa + GoTab configured; Resend placeholder → use `EMAIL_DEV_OUTBOX=true`.
 5. **Security:** No staff login — keep repo private / do not deploy dashboard publicly until PIN added.
 6. **Customer UI (2026-06-22):** `/` shows REX-style package picker. `/book` redirects to `/`.
-7. **Singa check-in (2026-06-22):** Codes generated at staff check-in for **remaining booking time** (late arrival = shorter code). Not emailed at booking. Staff `/staff` has **Live rooms** panel with ticking countdown, ±15 min, and Turn off. Reservation panel has same controls.
+7. **Singa check-in (2026-06-22):** Codes generated at staff/check-in kiosk for **remaining booking time** (late arrival = shorter code). Not emailed at booking. Staff `/staff` has **Live rooms** panel with ticking countdown, ±15 min, and Turn off. Reservation panel has same controls.
 8. **Supabase (2026-06-23):** `.env` fixed — `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` from publishable key. Health: `GET /api/health/supabase` → `connected: true`. Staff toolbar shows **Live — synced globally via Supabase** when configured. Run `003_realtime_singa.sql` in Supabase SQL editor if live room timers don't update across devices. Optional: add real `SUPABASE_SERVICE_ROLE_KEY` from dashboard Settings → API.
 9. **Next:** Derek manual test on `/staff` + customer booking; real Resend key; remove `BOOKING_TEST_AMOUNT_CENTS`.
 
@@ -149,7 +149,8 @@ Each task has success criteria the Executor can verify before asking Derek to co
 - Reuse Connectsalessupa `lib/gotab/` for OAuth/GraphQL when wiring payments.
 - Do not clone Rex UI/content; build narrower On Par–specific flows.
 - Include debug-friendly status labels in UI (payment state, hold expiry, last webhook).
-- **Singa codes** are created at **staff check-in** via API (`POST api.singa.com/v1.4/pro/timer/codes/batch/`) for **minutes remaining until booking end** — not at online booking. iPad expects **4 characters**.
+- **Singa codes** are created at **check-in** for **minutes remaining until booking end** — not at online booking. iPad expects **4 characters**. Treat Singa code creation as an Admin/workaround path, not a supported public API contract.
+- **Kiosk flow:** guest enters email at the karaoke desk. If a paid matching karaoke booking is inside the check-in window, the kiosk starts it and shows/texts the iPad code. If no current booking exists, the kiosk sends them into booking with their email prefilled; payment must complete before a code can be generated.
 - Adjusting time (+/- 15 min) issues a **new** Singa code; guest re-enters on iPad. Turn off marks session ended in app; may still need Singa Admin stop on iPad.
 - Demo mode must persist to disk (`.data/`) or bookings vanish on server restart.
 - GoTab payment happens on **today's fiscal day** — sync must match pending reservations against today's tabs, not only booking date.

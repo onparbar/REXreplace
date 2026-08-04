@@ -1,0 +1,351 @@
+import { addMinutes, format, parseISO } from "date-fns";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  demoGetReservation,
+  demoListAllReservations,
+  demoListSinga,
+} from "@/lib/reservations/demo-store";
+import { singaRemainingMinutes } from "@/lib/reservations/codes";
+import {
+  rowToReservation,
+  rowToSinga,
+  type ReservationRow,
+  type SingaRow,
+} from "@/lib/reservations/map";
+import { checkInWithSinga } from "@/lib/singa/session";
+import { isSessionLive } from "@/lib/singa/session-utils";
+import type {
+  PaymentStatus,
+  Reservation,
+  ReservationStatus,
+} from "@/lib/types/reservation";
+import { phonesMatch } from "@/lib/phone";
+
+const EARLY_CHECKIN_MINUTES = 15;
+const LOOKUP_PAST_HOURS = 12;
+const LOOKUP_FUTURE_DAYS = 7;
+
+export type KioskReservationMatch = {
+  id: string;
+  resourceName: string;
+  guestName: string;
+  startsAt: string;
+  endsAt: string;
+  status: ReservationStatus;
+  paymentStatus: PaymentStatus;
+  remainingMinutes: number;
+  canCheckIn: boolean;
+  reason: string;
+};
+
+export type GuestLookupResult = {
+  email: string;
+  matches: KioskReservationMatch[];
+  demo: boolean;
+};
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function matchesCheckInCode(
+  reservation: Reservation,
+  input: string,
+): boolean {
+  const clean = input.replace(/\s/g, "").toUpperCase();
+  const code = reservation.confirmationCode.toUpperCase();
+  if (clean === code) return true;
+
+  const numeric = code.split("-")[1];
+  if (!numeric) return false;
+  if (clean === numeric) return true;
+  if (clean.length === 4 && numeric.endsWith(clean)) return true;
+  return false;
+}
+
+export function matchesCheckInEmail(
+  reservation: Reservation,
+  input: string,
+): boolean {
+  if (!reservation.guestEmail) return false;
+  return normalizeEmail(reservation.guestEmail) === normalizeEmail(input);
+}
+
+async function listAllReservations(): Promise<Reservation[]> {
+  if (!isSupabaseConfigured()) {
+    return demoListAllReservations();
+  }
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("reservations")
+    .select("*")
+    .in("status", ["confirmed", "checked_in", "pending_payment"])
+    .order("starts_at", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => rowToReservation(row as ReservationRow));
+}
+
+function isInKioskLookupWindow(
+  reservation: Reservation,
+  now = new Date(),
+): boolean {
+  const starts = parseISO(reservation.startsAt).getTime();
+  const ends = parseISO(reservation.endsAt).getTime();
+  const earliest = now.getTime() - LOOKUP_PAST_HOURS * 60 * 60_000;
+  const latest = now.getTime() + LOOKUP_FUTURE_DAYS * 24 * 60 * 60_000;
+  return starts <= latest && ends >= earliest;
+}
+
+function kioskCheckInState(
+  reservation: Reservation,
+  now = new Date(),
+): Pick<KioskReservationMatch, "canCheckIn" | "reason" | "remainingMinutes"> {
+  if (reservation.bookingType !== "karaoke") {
+    return {
+      canCheckIn: false,
+      reason: "VIP bookings check in with staff",
+      remainingMinutes: 0,
+    };
+  }
+
+  const remainingMinutes = singaRemainingMinutes(reservation.endsAt, now);
+
+  if (reservation.paymentStatus !== "paid") {
+    return {
+      canCheckIn: false,
+      reason: "Payment is not complete yet",
+      remainingMinutes,
+    };
+  }
+
+  if (!["confirmed", "checked_in"].includes(reservation.status)) {
+    return {
+      canCheckIn: false,
+      reason: "This booking is not active",
+      remainingMinutes,
+    };
+  }
+
+  const earliest = addMinutes(
+    parseISO(reservation.startsAt),
+    -EARLY_CHECKIN_MINUTES,
+  );
+  if (now < earliest) {
+    return {
+      canCheckIn: false,
+      reason: `Check in from ${format(earliest, "h:mm a")}`,
+      remainingMinutes,
+    };
+  }
+
+  if (remainingMinutes < 5) {
+    return {
+      canCheckIn: false,
+      reason: "Booking window ended or has less than 5 minutes left",
+      remainingMinutes,
+    };
+  }
+
+  return {
+    canCheckIn: true,
+    reason:
+      reservation.status === "checked_in"
+        ? "Already checked in — show active code"
+        : "Ready to start",
+    remainingMinutes,
+  };
+}
+
+function toKioskMatch(
+  reservation: Reservation,
+  now = new Date(),
+): KioskReservationMatch {
+  const state = kioskCheckInState(reservation, now);
+  return {
+    id: reservation.id,
+    resourceName: reservation.resourceName,
+    guestName: reservation.guestName,
+    startsAt: reservation.startsAt,
+    endsAt: reservation.endsAt,
+    status: reservation.status,
+    paymentStatus: reservation.paymentStatus,
+    remainingMinutes: state.remainingMinutes,
+    canCheckIn: state.canCheckIn,
+    reason: state.reason,
+  };
+}
+
+export async function lookupGuestByEmail(
+  email: string,
+): Promise<GuestLookupResult> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) throw new Error("Enter the email on your booking");
+
+  const demo = !isSupabaseConfigured();
+  const now = new Date();
+  const reservations = await listAllReservations();
+  const matches = reservations
+    .filter((r) => matchesCheckInEmail(r, normalized))
+    .filter((r) => isInKioskLookupWindow(r, now))
+    .sort(
+      (a, b) =>
+        Math.abs(parseISO(a.startsAt).getTime() - now.getTime()) -
+        Math.abs(parseISO(b.startsAt).getTime() - now.getTime()),
+    )
+    .slice(0, 6)
+    .map((r) => toKioskMatch(r, now));
+
+  return { email: normalized, matches, demo };
+}
+
+export type GuestCheckInResult = {
+  reservation: Reservation;
+  sessionCode: string;
+  remainingMinutes: number;
+  demo: boolean;
+  alreadyCheckedIn: boolean;
+};
+
+export async function guestCheckIn(input: {
+  code: string;
+  phone?: string;
+}): Promise<GuestCheckInResult> {
+  const code = input.code?.trim();
+  if (!code) throw new Error("Enter your confirmation code");
+
+  const demo = !isSupabaseConfigured();
+  const reservations = await listAllReservations();
+  const matches = reservations.filter((r) => matchesCheckInCode(r, code));
+
+  if (input.phone?.trim()) {
+    const byPhone = matches.filter(
+      (r) => r.guestPhone && phonesMatch(r.guestPhone, input.phone!),
+    );
+    if (byPhone.length === 1) {
+      return performCheckIn(byPhone[0], demo);
+    }
+    if (byPhone.length > 1) {
+      throw new Error(
+        "Multiple bookings match — use your full confirmation code",
+      );
+    }
+  }
+
+  if (matches.length === 0) {
+    throw new Error("No booking found for that code");
+  }
+  if (matches.length > 1) {
+    throw new Error(
+      "Multiple bookings match — add the phone number on your booking",
+    );
+  }
+
+  return performCheckIn(matches[0], demo);
+}
+
+export async function guestCheckInByEmail(input: {
+  email: string;
+  reservationId: string;
+}): Promise<GuestCheckInResult> {
+  const email = normalizeEmail(input.email);
+  if (!email) throw new Error("Enter the email on your booking");
+  if (!input.reservationId) throw new Error("Choose a booking to check in");
+
+  const demo = !isSupabaseConfigured();
+  const reservation = await getReservationById(input.reservationId, demo);
+  if (!reservation || !matchesCheckInEmail(reservation, email)) {
+    throw new Error("No booking found for that email");
+  }
+
+  return performCheckIn(reservation, demo);
+}
+
+async function performCheckIn(
+  reservation: Reservation,
+  demo: boolean,
+): Promise<GuestCheckInResult> {
+  if (reservation.bookingType !== "karaoke") {
+    throw new Error("VIP bookings check in with staff at the front desk");
+  }
+
+  if (reservation.paymentStatus !== "paid") {
+    throw new Error("Payment is not complete yet — finish paying online first");
+  }
+
+  if (!["confirmed", "checked_in"].includes(reservation.status)) {
+    throw new Error("This booking is not active");
+  }
+
+  const now = new Date();
+  const earliest = addMinutes(
+    parseISO(reservation.startsAt),
+    -EARLY_CHECKIN_MINUTES,
+  );
+  if (now < earliest) {
+    throw new Error(
+      `Too early — check in from ${format(earliest, "h:mm a")} (${EARLY_CHECKIN_MINUTES} min before your slot)`,
+    );
+  }
+
+  const remainingMinutes = singaRemainingMinutes(reservation.endsAt, now);
+  if (remainingMinutes < 5) {
+    throw new Error(
+      "Your booking window has ended or has less than 5 minutes left",
+    );
+  }
+
+  if (reservation.status === "checked_in") {
+    const sessions = demo
+      ? demoListSinga(reservation.id)
+      : await loadLatestSinga(reservation.id);
+    const live = sessions.find((s) => isSessionLive(s, now));
+    if (live) {
+      return {
+        reservation,
+        sessionCode: live.sessionCode,
+        remainingMinutes: singaRemainingMinutes(live.expiresAt, now),
+        demo,
+        alreadyCheckedIn: true,
+      };
+    }
+  }
+
+  const { session, remainingMinutes: minutes } = await checkInWithSinga(
+    reservation,
+    demo,
+  );
+
+  return {
+    reservation,
+    sessionCode: session.sessionCode,
+    remainingMinutes: minutes,
+    demo,
+    alreadyCheckedIn: false,
+  };
+}
+
+async function loadLatestSinga(reservationId: string) {
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from("singa_sessions")
+    .select("*")
+    .eq("reservation_id", reservationId)
+    .order("created_at", { ascending: false });
+  return (data ?? []).map((row) => rowToSinga(row as SingaRow));
+}
+
+export async function getReservationById(
+  id: string,
+  demo: boolean,
+): Promise<Reservation | null> {
+  if (demo) return demoGetReservation(id);
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  return data ? rowToReservation(data as ReservationRow) : null;
+}

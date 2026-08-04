@@ -333,9 +333,10 @@ export function ReservationPanel({
         <section className="singa-section">
           <h3>Singa · {reservation.resourceName}</h3>
           <p className="section-note">
-            Code is generated at check-in for the time left until{" "}
-            {format(parseISO(reservation.endsAt), "h:mm a")}. Late arrivals get
-            a shorter code automatically.
+            Guests can self check-in at <strong>/checkin</strong> on the lobby
+            tablet. The Singa code is created for the time left until{" "}
+            {format(parseISO(reservation.endsAt), "h:mm a")} — a 4–5pm slot
+            checked in at 4:30 gets 30 minutes, not a full hour.
           </p>
 
           {!activeSession && (

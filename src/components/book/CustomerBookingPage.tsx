@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { format, isToday, parseISO } from "date-fns";
 import {
   Calendar,
@@ -59,16 +59,20 @@ export function CustomerBookingPage() {
     Number(searchParams.get("guests")) || 1,
   );
   const initialRoom = searchParams.get("room") ?? "";
+  const initialEmail =
+    searchParams.get("email") ?? searchParams.get("guestEmail") ?? "";
 
   const [step, setStep] = useState<Step>(initialRoom ? "details" : "packages");
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(() =>
+    typeof window === "undefined" ? "all" : hashToFilter(window.location.hash),
+  );
   const [date, setDate] = useState(initialDate);
   const [guests, setGuests] = useState(initialGuests);
   const [selectedResource, setSelectedResource] = useState<ResourceDef | null>(
     () => RESOURCES.find((r) => r.code === initialRoom) ?? null,
   );
   const [guestName, setGuestName] = useState("");
-  const [guestEmail, setGuestEmail] = useState("");
+  const [guestEmail, setGuestEmail] = useState(initialEmail);
   const [guestPhone, setGuestPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,10 +97,6 @@ export function CustomerBookingPage() {
     },
     [router, searchParams],
   );
-
-  useLayoutEffect(() => {
-    setTypeFilter(hashToFilter(window.location.hash));
-  }, []);
 
   useEffect(() => {
     function onHashChange() {

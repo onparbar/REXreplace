@@ -1900,3 +1900,169 @@ body:has(.customer-shell) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
+
+/* ——— Karaoke self check-in kiosk (/checkin) ——— */
+
+.checkin-page {
+  min-height: 100vh;
+  background: #0a0a0a;
+  color: #fff;
+  padding: 2rem 1.25rem 3rem;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.checkin-header {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.checkin-logo {
+  height: 56px;
+  width: auto;
+  margin: 0 auto 1rem;
+  display: block;
+}
+
+.checkin-header h1 {
+  font-size: 1.75rem;
+  margin: 0 0 0.5rem;
+}
+
+.checkin-header p {
+  color: #aaa;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.checkin-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  color: #ccc;
+}
+
+.checkin-form input {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #111;
+  color: #fff;
+  font-size: 1.1rem;
+}
+
+.checkin-note {
+  margin-top: 1.25rem;
+  font-size: 0.85rem;
+  color: #888;
+  line-height: 1.5;
+}
+
+.checkin-matches {
+  margin-top: 2rem;
+}
+
+.checkin-matches h2,
+.checkin-empty h2 {
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.checkin-match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.checkin-match-card,
+.checkin-empty {
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  background: #111;
+  padding: 1rem;
+}
+
+.checkin-match-card h3 {
+  font-size: 1.15rem;
+  margin: 0 0 0.25rem;
+}
+
+.checkin-match-time,
+.checkin-match-status,
+.checkin-empty p {
+  color: #bdbdbd;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.checkin-match-status {
+  margin-top: 0.9rem;
+  font-weight: 600;
+}
+
+.checkin-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.checkin-link-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  margin-top: 0;
+}
+
+.checkin-secondary {
+  width: 100%;
+  border: 1px solid #333;
+  border-radius: 8px;
+  color: #fff;
+  background: transparent;
+  padding: 0.85rem 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.checkin-success {
+  text-align: center;
+}
+
+.checkin-guest {
+  color: #aaa;
+  margin: 0 0 0.25rem;
+}
+
+.checkin-success h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+
+.checkin-remaining {
+  color: #86efac;
+  margin: 0 0 1.5rem;
+  font-weight: 600;
+}
+
+.checkin-code-display {
+  font-size: 3.5rem;
+  font-weight: 800;
+  letter-spacing: 0.35em;
+  padding: 1.5rem;
+  margin: 0 0 1.25rem;
+  background: #fff;
+  color: #111;
+  border-radius: 16px;
+}
+
+.checkin-instruction {
+  color: #ccc;
+  line-height: 1.55;
+  margin-bottom: 1.5rem;
+}
