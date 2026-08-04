@@ -7,7 +7,7 @@ import {
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { reservationDayInVenue, todayInVenue } from "@/lib/venue-time";
+import { todayInVenue } from "@/lib/venue-time";
 import {
   filterRowsByVenueDay,
   venueDayQueryBounds,

@@ -1,4 +1,5 @@
 import { format, parseISO } from "date-fns";
+import { formatVenueTime } from "@/lib/venue-time";
 
 export function formatMoney(cents: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -8,9 +9,7 @@ export function formatMoney(cents: number): string {
 }
 
 export function formatTimeRange(startsAt: string, endsAt: string): string {
-  const s = parseISO(startsAt);
-  const e = parseISO(endsAt);
-  return `${format(s, "h:mm a")} – ${format(e, "h:mm a")}`;
+  return `${formatVenueTime(startsAt)} – ${formatVenueTime(endsAt)}`;
 }
 
 export function formatDateLabel(iso: string): string {

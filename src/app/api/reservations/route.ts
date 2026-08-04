@@ -18,6 +18,7 @@ import {
 } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import { reservationDayInVenue } from "@/lib/venue-time";
 
 export async function GET(req: NextRequest) {
   const day = req.nextUrl.searchParams.get("day");
@@ -213,14 +214,18 @@ export async function POST(req: NextRequest) {
   const priceCents = Math.round(
     (resource.hourlyRateCents * durationMinutes) / 60,
   );
+  const venueDay = reservationDayInVenue(startsAt);
 
   if (!isSupabaseConfigured()) {
-    const existing = demoListReservations(startsAt.slice(0, 10));
+    const existing = demoListReservations(venueDay);
     if (
       overlapsExisting(existing, resourceCode, startsAt, endsAt)
     ) {
       return NextResponse.json(
-        { error: "That time is no longer available" },
+        {
+          error:
+            "That time is no longer available, including the 20-minute room reset",
+        },
         { status: 409 },
       );
     }
@@ -238,7 +243,7 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = createAdminClient();
-  const { start, end } = venueDayQueryBounds(startsAt.slice(0, 10));
+  const { start, end } = venueDayQueryBounds(venueDay);
   const { data: existingRows } = await supabase
     .from("reservations")
     .select("*")
@@ -251,7 +256,10 @@ export async function POST(req: NextRequest) {
   );
   if (overlapsExisting(existing, resourceCode, startsAt, endsAt)) {
     return NextResponse.json(
-      { error: "That time is no longer available" },
+      {
+        error:
+          "That time is no longer available, including the 20-minute room reset",
+      },
       { status: 409 },
     );
   }

@@ -1,24 +1,24 @@
 "use client";
 
-import { useMemo } from "react";
 import {
   addMinutes,
   differenceInMinutes,
   format,
-  isSameDay,
   parseISO,
-  setHours,
-  setMinutes,
 } from "date-fns";
 import { Monitor, Users } from "lucide-react";
 import { RESOURCES } from "@/lib/constants";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
+import {
+  formatVenueTime,
+  reservationDayInVenue,
+  venueDateTimeToUtc,
+} from "@/lib/venue-time";
 
 const DAY_START_HOUR = 12;
 const DAY_END_HOUR = 24;
-const SLOT_MINUTES = 15;
 const TOTAL_MINUTES = (DAY_END_HOUR - DAY_START_HOUR) * 60;
 
 type Props = {
@@ -28,8 +28,8 @@ type Props = {
   onSelect: (id: string) => void;
 };
 
-function dayAnchor(day: Date): Date {
-  return setMinutes(setHours(day, DAY_START_HOUR), 0);
+function dayAnchor(dayIso: string): Date {
+  return venueDateTimeToUtc(dayIso, DAY_START_HOUR);
 }
 
 function offsetPercent(startsAt: string, anchor: Date): number {
@@ -49,26 +49,21 @@ export function HostTimeline({
   selectedId,
   onSelect,
 }: Props) {
-  const anchor = dayAnchor(day);
-  const hours = useMemo(() => {
-    const list: Date[] = [];
-    for (let h = DAY_START_HOUR; h < DAY_END_HOUR; h++) {
-      list.push(setMinutes(setHours(day, h), 0));
-    }
-    return list;
-  }, [day]);
+  const dayIso = format(day, "yyyy-MM-dd");
+  const anchor = dayAnchor(dayIso);
+  const hours: Date[] = [];
+  for (let h = DAY_START_HOUR; h < DAY_END_HOUR; h++) {
+    hours.push(venueDateTimeToUtc(dayIso, h));
+  }
 
-  const byResource = useMemo(() => {
-    const map = new Map<string, Reservation[]>();
-    for (const r of RESOURCES) map.set(r.code, []);
-    for (const res of reservations) {
-      if (!isSameDay(parseISO(res.startsAt), day)) continue;
-      const list = map.get(res.resourceCode) ?? [];
-      list.push(res);
-      map.set(res.resourceCode, list);
-    }
-    return map;
-  }, [reservations, day]);
+  const byResource = new Map<string, Reservation[]>();
+  for (const r of RESOURCES) byResource.set(r.code, []);
+  for (const res of reservations) {
+    if (reservationDayInVenue(res.startsAt) !== dayIso) continue;
+    const list = byResource.get(res.resourceCode) ?? [];
+    list.push(res);
+    byResource.set(res.resourceCode, list);
+  }
 
   return (
     <div className="timeline-wrap">
@@ -77,7 +72,7 @@ export function HostTimeline({
         <div className="timeline-hours">
           {hours.map((h) => (
             <span key={h.toISOString()} className="hour-label">
-              {format(h, "h a")}
+              {formatVenueTime(h)}
             </span>
           ))}
         </div>
@@ -140,8 +135,8 @@ export function HostTimeline({
       </div>
 
       <p className="timeline-hint">
-        Tap a booking for check-in, Singa code, and payment details. Grid runs{" "}
-        {format(anchor, "h:mm a")}–{format(addMinutes(anchor, TOTAL_MINUTES), "h:mm a")}.
+        Tap a paid booking for check-in, Singa code, and payment details. Grid runs{" "}
+        {formatVenueTime(anchor)}–{formatVenueTime(addMinutes(anchor, TOTAL_MINUTES))}.
       </p>
     </div>
   );

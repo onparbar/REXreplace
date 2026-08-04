@@ -39,9 +39,14 @@ export function RoomLiveTimers({
   }, [dayIso]);
 
   useEffect(() => {
-    void loadRooms();
+    const initial = window.setTimeout(() => {
+      void loadRooms();
+    }, 0);
     const refresh = window.setInterval(() => void loadRooms(), 10_000);
-    return () => window.clearInterval(refresh);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(refresh);
+    };
   }, [loadRooms]);
 
   useEffect(() => {

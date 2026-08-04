@@ -62,10 +62,20 @@ export function useReservations(dayIso: string) {
   }, [applyRows, dayIso]);
 
   useEffect(() => {
-    fetchReservations();
-    void fetch(`/api/gotab/sync?day=${dayIso}`, { method: "POST" }).then(() =>
-      fetchReservations(),
-    );
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      void fetchReservations();
+      void fetch(`/api/gotab/sync?day=${dayIso}`, { method: "POST" }).then(
+        () => {
+          if (active) void fetchReservations();
+        },
+      );
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [fetchReservations, dayIso]);
 
   useEffect(() => {

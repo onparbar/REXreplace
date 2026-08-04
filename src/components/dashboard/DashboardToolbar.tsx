@@ -1,6 +1,6 @@
 "use client";
 
-import { format, addDays, subDays, isToday } from "date-fns";
+import { format, addDays, subDays } from "date-fns";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -102,8 +102,7 @@ export function DashboardToolbar({
         >
           <option value="all">All payments</option>
           <option value="paid">Paid</option>
-          <option value="pending">Pending (online)</option>
-          <option value="venue_pending">Pay at venue</option>
+          <option value="pending">Pending checkout</option>
         </select>
 
         <input

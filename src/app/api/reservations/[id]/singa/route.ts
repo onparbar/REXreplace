@@ -84,6 +84,13 @@ export async function POST(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  if (loaded.reservation.paymentStatus !== "paid") {
+    return NextResponse.json(
+      { error: "Payment must be complete before Singa check-in" },
+      { status: 400 },
+    );
+  }
+
   if (body.autoGenerate) {
     try {
       const result = await checkInWithSinga(loaded.reservation, loaded.demo);

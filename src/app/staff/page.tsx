@@ -72,9 +72,14 @@ export default function StaffSchedulePage() {
     [reservations, typeFilter, paymentFilter, search],
   );
 
+  const paidScheduleReservations = useMemo(
+    () => filtered.filter((r) => r.paymentStatus === "paid"),
+    [filtered],
+  );
+
   const selected =
     staffTab === "schedule"
-      ? (reservations.find((r) => r.id === selectedId) ?? null)
+      ? (paidScheduleReservations.find((r) => r.id === selectedId) ?? null)
       : historySelection;
 
   return (
@@ -145,7 +150,7 @@ export default function StaffSchedulePage() {
           <div className="dashboard-main">
             <HostTimeline
               day={day}
-              reservations={filtered}
+              reservations={paidScheduleReservations}
               selectedId={selectedId}
               onSelect={(id) => {
                 setSelectedId(id);

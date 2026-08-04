@@ -17,6 +17,8 @@ const ACTIVE_STATUSES = new Set([
   "checked_in",
 ]);
 
+export const CLEANING_BUFFER_MINUTES = 20;
+
 export function overlapsExisting(
   existing: Reservation[],
   resourceCode: string,
@@ -32,7 +34,10 @@ export function overlapsExisting(
     if (!ACTIVE_STATUSES.has(r.status)) return false;
     return areIntervalsOverlapping(
       { start, end },
-      { start: parseISO(r.startsAt), end: parseISO(r.endsAt) },
+      {
+        start: addMinutes(parseISO(r.startsAt), -CLEANING_BUFFER_MINUTES),
+        end: addMinutes(parseISO(r.endsAt), CLEANING_BUFFER_MINUTES),
+      },
     );
   });
 }

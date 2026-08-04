@@ -7,7 +7,7 @@ import {
   normalizeSingaCode,
   SINGA_ADMIN_URL,
   SINGA_CODE_LENGTH,
-  singaRemainingMinutes,
+  singaDurationFromReservation,
 } from "@/lib/reservations/codes";
 import { isSessionLive } from "@/lib/singa/session-utils";
 import { SingaPinInput } from "@/components/dashboard/SingaPinInput";
@@ -20,6 +20,7 @@ import {
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { vipAddonLabel } from "@/lib/vip-addons";
 import { cn } from "@/lib/utils";
+import { formatVenueTime, reservationDayInVenue } from "@/lib/venue-time";
 
 type Props = {
   reservation: Reservation | null;
@@ -54,10 +55,13 @@ export function ReservationPanel({
   }, [reservation]);
 
   useEffect(() => {
-    void loadSinga();
-    setMessage(null);
-    setCustomCode("");
-    setShowManual(false);
+    const timer = window.setTimeout(() => {
+      void loadSinga();
+      setMessage(null);
+      setCustomCode("");
+      setShowManual(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadSinga, reservation?.id]);
 
   useEffect(() => {
@@ -70,7 +74,11 @@ export function ReservationPanel({
   const reservationId = reservation.id;
   const isKaraoke = reservation.bookingType === "karaoke";
   const activeSession = sessions.find((session) => isSessionLive(session, new Date(nowMs))) ?? null;
-  const remainingAtCheckIn = singaRemainingMinutes(reservation.endsAt, new Date(nowMs));
+  const remainingAtCheckIn = singaDurationFromReservation(
+    reservation.startsAt,
+    reservation.endsAt,
+    new Date(nowMs),
+  );
   const liveRemainingSeconds = activeSession
     ? Math.max(
         0,
@@ -79,27 +87,6 @@ export function ReservationPanel({
         ),
       )
     : 0;
-
-  async function patchReservation(patch: {
-    status?: string;
-    paymentStatus?: string;
-  }) {
-    setBusy(true);
-    setMessage(null);
-    const res = await fetch(`/api/reservations/${reservationId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const body = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setMessage(body.error ?? "Update failed");
-      return;
-    }
-    onUpdated();
-    setMessage("Saved");
-  }
 
   async function checkInWithCode() {
     setBusy(true);
@@ -254,7 +241,7 @@ export function ReservationPanel({
       <section className="singa-section">
         <h3>GoTab</h3>
         <p className="section-note">
-          Sync pulls today&apos;s tabs from GoTab and marks matching reservations paid.
+          Sync is a backup for local testing or a missed webhook. Paid GoTab matches become visible on the schedule.
         </p>
         <div className="panel-actions">
           <button
@@ -263,7 +250,7 @@ export function ReservationPanel({
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              const day = reservation.startsAt.slice(0, 10);
+              const day = reservationDayInVenue(reservation.startsAt);
               const res = await fetch(`/api/gotab/sync?day=${day}`, {
                 method: "POST",
               });
@@ -279,64 +266,18 @@ export function ReservationPanel({
               onUpdated();
             }}
           >
-            Sync GoTab for this day
-          </button>
-          <button
-            type="button"
-            className="btn secondary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              const res = await fetch(
-                `/api/reservations/${reservationId}/gotab`,
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "day_of" }),
-                },
-              );
-              const body = await res.json();
-              setBusy(false);
-              if (!res.ok) {
-                setMessage(body.error ?? "Could not create GoTab tab");
-                return;
-              }
-              setMessage(`Day-of tab created: ${body.tabUuid ?? "ok"}`);
-              onUpdated();
-            }}
-          >
-            Create day-of tab
+            Sync paid GoTab tabs
           </button>
         </div>
       </section>
-
-      <div className="panel-actions">
-        <button
-          type="button"
-          className="btn secondary"
-          disabled={busy}
-          onClick={() => patchReservation({ paymentStatus: "paid" })}
-        >
-          Mark paid
-        </button>
-        <button
-          type="button"
-          className="btn secondary"
-          disabled={busy}
-          onClick={() => patchReservation({ paymentStatus: "venue_pending" })}
-        >
-          Pay at venue
-        </button>
-      </div>
 
       {isKaraoke && (
         <section className="singa-section">
           <h3>Singa · {reservation.resourceName}</h3>
           <p className="section-note">
             Guests can self check-in at <strong>/checkin</strong> on the lobby
-            tablet. The Singa code is created for the time left until{" "}
-            {format(parseISO(reservation.endsAt), "h:mm a")} — a 4–5pm slot
-            checked in at 4:30 gets 30 minutes, not a full hour.
+            tablet. Before the start time, the Singa code uses the booked duration;
+            after the start time, it counts down to {formatVenueTime(reservation.endsAt)}.
           </p>
 
           {!activeSession && (

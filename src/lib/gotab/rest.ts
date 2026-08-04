@@ -1,13 +1,14 @@
-import { format } from "date-fns";
 import type { Reservation } from "@/lib/types/reservation";
 import { resourceByCode } from "@/lib/constants";
+import { formatVenueTime, reservationDayInVenue } from "@/lib/venue-time";
 import { gotabRest } from "./client";
 import { getGoTabConfig } from "./config";
 import { resolveGoTabMap } from "./map-resolver";
 import { reservationToken } from "./match";
 
 function formatGoTabDateTime(iso: string): string {
-  return format(new Date(iso), "MM/dd/yyyy h:mm a");
+  const [year, month, day] = reservationDayInVenue(iso).split("-");
+  return `${month}/${day}/${year} ${formatVenueTime(iso)}`;
 }
 
 export type CreateTabResult = {
@@ -84,7 +85,7 @@ export async function createDepositTab(
             reservation_token: token,
             customer_name: reservation.guestName,
             customer_handle: reservation.guestEmail || reservation.guestPhone,
-            reservation_date: format(new Date(reservation.startsAt), "yyyy-MM-dd"),
+            reservation_date: reservationDayInVenue(reservation.startsAt),
             reservation_start: formatGoTabDateTime(reservation.startsAt),
             reservation_end: formatGoTabDateTime(reservation.endsAt),
           },

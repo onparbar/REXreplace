@@ -8,11 +8,13 @@ import {
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkInWithSinga } from "@/lib/singa/session";
 import { isSingaConfigured } from "@/lib/singa/config";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
+import { reservationDayInVenue } from "@/lib/venue-time";
 
 export type StaffWalkInInput = {
   resourceCode: string;
@@ -47,17 +49,15 @@ async function persistWalkInReservation(
   const priceCents = Math.round(
     (resource.hourlyRateCents * input.durationMinutes) / 60,
   );
-
-  const paymentStatus = input.payAtVenue
-    ? "venue_pending"
-    : input.markPaid === false
-      ? "pending"
-      : "paid";
+  const venueDay = reservationDayInVenue(startsAt);
+  const paymentStatus = "paid";
 
   if (!isSupabaseConfigured()) {
-    const existing = demoListReservations(startsAt.slice(0, 10));
+    const existing = demoListReservations(venueDay);
     if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
-      throw new Error("That room is already booked for this time");
+      throw new Error(
+        "That room is already booked for this time, including the 20-minute room reset",
+      );
     }
 
     const created = demoCreateReservation({
@@ -80,18 +80,21 @@ async function persistWalkInReservation(
   }
 
   const supabase = createAdminClient();
+  const { start, end } = venueDayQueryBounds(venueDay);
   const { data: existingRows } = await supabase
     .from("reservations")
     .select("*")
     .eq("resource_code", input.resourceCode)
-    .gte("starts_at", `${startsAt.slice(0, 10)}T00:00:00.000Z`)
-    .lte("starts_at", `${startsAt.slice(0, 10)}T23:59:59.999Z`);
+    .gte("starts_at", start)
+    .lte("starts_at", end);
 
   const existing = (existingRows ?? []).map((row) =>
     rowToReservation(row as ReservationRow),
   );
   if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
-    throw new Error("That room is already booked for this time");
+    throw new Error(
+      "That room is already booked for this time, including the 20-minute room reset",
+    );
   }
 
   const confirmationCode = generateConfirmationCode(input.resourceCode);
@@ -140,6 +143,9 @@ export async function createStaffWalkIn(
   }
   if (!durationMinutes) {
     throw new Error("Duration is required");
+  }
+  if (input.payAtVenue || input.markPaid === false) {
+    throw new Error("Staff bookings must be paid before they are added to the calendar");
   }
   if (partySize > resource.capacityMax || partySize < resource.capacityMin) {
     throw new Error(

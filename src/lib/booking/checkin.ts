@@ -1,4 +1,4 @@
-import { addMinutes, format, parseISO } from "date-fns";
+import { addMinutes, parseISO } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -6,7 +6,10 @@ import {
   demoListAllReservations,
   demoListSinga,
 } from "@/lib/reservations/demo-store";
-import { singaRemainingMinutes } from "@/lib/reservations/codes";
+import {
+  singaDurationFromReservation,
+  singaRemainingMinutes,
+} from "@/lib/reservations/codes";
 import {
   rowToReservation,
   rowToSinga,
@@ -21,6 +24,7 @@ import type {
   ReservationStatus,
 } from "@/lib/types/reservation";
 import { phonesMatch } from "@/lib/phone";
+import { formatVenueTime } from "@/lib/venue-time";
 
 const EARLY_CHECKIN_MINUTES = 15;
 const LOOKUP_PAST_HOURS = 12;
@@ -110,7 +114,11 @@ function kioskCheckInState(
     };
   }
 
-  const remainingMinutes = singaRemainingMinutes(reservation.endsAt, now);
+  const remainingMinutes = singaDurationFromReservation(
+    reservation.startsAt,
+    reservation.endsAt,
+    now,
+  );
 
   if (reservation.paymentStatus !== "paid") {
     return {
@@ -135,7 +143,7 @@ function kioskCheckInState(
   if (now < earliest) {
     return {
       canCheckIn: false,
-      reason: `Check in from ${format(earliest, "h:mm a")}`,
+      reason: `Check in from ${formatVenueTime(earliest)}`,
       remainingMinutes,
     };
   }
@@ -285,11 +293,15 @@ async function performCheckIn(
   );
   if (now < earliest) {
     throw new Error(
-      `Too early — check in from ${format(earliest, "h:mm a")} (${EARLY_CHECKIN_MINUTES} min before your slot)`,
+      `Too early — check in from ${formatVenueTime(earliest)} (${EARLY_CHECKIN_MINUTES} min before your slot)`,
     );
   }
 
-  const remainingMinutes = singaRemainingMinutes(reservation.endsAt, now);
+  const remainingMinutes = singaDurationFromReservation(
+    reservation.startsAt,
+    reservation.endsAt,
+    now,
+  );
   if (remainingMinutes < 5) {
     throw new Error(
       "Your booking window has ended or has less than 5 minutes left",

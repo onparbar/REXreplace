@@ -3,16 +3,15 @@ import { resourceByCode } from "@/lib/constants";
 import { sendBookingConfirmationEmail } from "@/lib/email/send";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
-import {
-  demoCreateReservation,
-  demoUpdateReservation,
-} from "@/lib/reservations/demo-store";
+import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import type { Reservation } from "@/lib/types/reservation";
+import { reservationDayInVenue } from "@/lib/venue-time";
 
 export type BookCheckoutInput = {
   resourceCode: string;
@@ -51,12 +50,13 @@ async function persistReservation(
     input.durationMinutes,
   ).toISOString();
   const priceCents = resolvePriceCents(resource, input.durationMinutes);
+  const venueDay = reservationDayInVenue(input.startsAt);
 
   if (!isSupabaseConfigured()) {
     const { demoListReservations, demoCreateReservation } = await import(
       "@/lib/reservations/demo-store"
     );
-    const dayReservations = demoListReservations(input.startsAt.slice(0, 10));
+    const dayReservations = demoListReservations(venueDay);
     if (
       overlapsExisting(
         dayReservations,
@@ -65,7 +65,7 @@ async function persistReservation(
         endsAt,
       )
     ) {
-      throw new Error("That time is no longer available");
+      throw new Error("That time is no longer available, including the 20-minute room reset");
     }
 
     const reservation = demoCreateReservation({
@@ -87,12 +87,13 @@ async function persistReservation(
   }
 
   const supabase = createAdminClient();
+  const { start, end } = venueDayQueryBounds(venueDay);
   const { data: existingRows } = await supabase
     .from("reservations")
     .select("*")
     .eq("resource_code", input.resourceCode)
-    .gte("starts_at", `${input.startsAt.slice(0, 10)}T00:00:00.000Z`)
-    .lte("starts_at", `${input.startsAt.slice(0, 10)}T23:59:59.999Z`);
+    .gte("starts_at", start)
+    .lte("starts_at", end);
 
   const existing = (existingRows ?? []).map((row) =>
     rowToReservation(row as ReservationRow),
@@ -105,7 +106,7 @@ async function persistReservation(
       endsAt,
     )
   ) {
-    throw new Error("That time is no longer available");
+    throw new Error("That time is no longer available, including the 20-minute room reset");
   }
 
   const confirmationCode = generateConfirmationCode(input.resourceCode);

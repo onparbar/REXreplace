@@ -19,8 +19,6 @@ type Props = {
   onCreated: (reservation: Reservation) => void;
 };
 
-type PaymentChoice = "paid" | "venue" | "pending";
-
 function roundToTenMinutes(date: Date): Date {
   const rounded = new Date(date);
   const mins = rounded.getMinutes();
@@ -52,7 +50,6 @@ export function StaffBookingModal({
   const [partySize, setPartySize] = useState(1);
   const [durationHours, setDurationHours] = useState(1);
   const [startIso, setStartIso] = useState(() => defaultStartForDay(day));
-  const [payment, setPayment] = useState<PaymentChoice>("paid");
   const [vipKind, setVipKind] = useState<"event" | "walk_in" | null>(null);
   const [vipAddon, setVipAddon] = useState<VipAddonCode | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -67,22 +64,28 @@ export function StaffBookingModal({
 
   useEffect(() => {
     if (!open) return;
-    setStartIso(defaultStartForDay(day));
-    setSuccess(null);
-    setError(null);
+    const timer = window.setTimeout(() => {
+      setStartIso(defaultStartForDay(day));
+      setSuccess(null);
+      setError(null);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [open, day]);
 
   useEffect(() => {
     if (!resource) return;
-    setDurationHours(resource.minHours);
-    setPartySize((current) =>
-      Math.min(Math.max(current, resource.capacityMin), resource.capacityMax),
-    );
-    if (resource.bookingType !== "vip") {
-      setVipKind(null);
-      setVipAddon(null);
-    }
-  }, [resource?.code, resource?.minHours, resource?.capacityMin, resource?.capacityMax, resource?.bookingType]);
+    const timer = window.setTimeout(() => {
+      setDurationHours(resource.minHours);
+      setPartySize((current) =>
+        Math.min(Math.max(current, resource.capacityMin), resource.capacityMax),
+      );
+      if (resource.bookingType !== "vip") {
+        setVipKind(null);
+        setVipAddon(null);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [resource]);
 
   const durationOptions = useMemo(() => {
     if (!resource) return [];
@@ -136,8 +139,8 @@ export function StaffBookingModal({
         partySize,
         startsAt: startIso,
         durationMinutes: Math.round(durationHours * 60),
-        markPaid: payment === "paid",
-        payAtVenue: payment === "venue",
+        markPaid: true,
+        payAtVenue: false,
         vipBookingKind: resource.bookingType === "vip" ? vipKind : undefined,
         vipAddon:
           resource.bookingType === "vip" && vipKind === "walk_in"
@@ -180,8 +183,8 @@ export function StaffBookingModal({
       >
         <div className="staff-modal-header">
           <div>
-            <h2 id="staff-booking-title">Walk-in booking</h2>
-            <p>Add a guest on the floor — shows on the calendar for everyone.</p>
+            <h2 id="staff-booking-title">Paid walk-in</h2>
+            <p>Add the booking after the guest has paid at the desk.</p>
           </div>
           <button type="button" className="icon-btn" onClick={closeModal} aria-label="Close">
             <X size={20} />
@@ -351,45 +354,13 @@ export function StaffBookingModal({
               />
             </label>
 
-            <fieldset className="staff-modal-payment">
-              <legend>Payment</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="payment"
-                  checked={payment === "paid"}
-                  onChange={() => setPayment("paid")}
-                />
-                Paid
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="payment"
-                  checked={payment === "venue"}
-                  onChange={() => setPayment("venue")}
-                />
-                Pay at venue
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="payment"
-                  checked={payment === "pending"}
-                  onChange={() => setPayment("pending")}
-                />
-                Pending
-              </label>
-            </fieldset>
-
             {estimatedTotal && (
               <p className="staff-modal-total">Estimated total · {estimatedTotal}</p>
             )}
 
             {resource?.bookingType === "karaoke" && (
               <p className="section-note">
-                Karaoke walk-ins get a Singa code immediately for the booked
-                duration.
+                Paid karaoke walk-ins get a Singa code immediately for the booked duration.
               </p>
             )}
 
@@ -401,7 +372,7 @@ export function StaffBookingModal({
               disabled={submitting}
               onClick={submit}
             >
-              {submitting ? "Saving…" : "Add to calendar"}
+              {submitting ? "Saving…" : "Add paid booking"}
             </button>
           </>
         )}

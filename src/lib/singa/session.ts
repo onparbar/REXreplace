@@ -1,6 +1,7 @@
 import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import {
   demoActivateSinga,
   demoEndSingaSession,
@@ -8,12 +9,16 @@ import {
   demoListActiveRoomSessions,
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
-import { singaRemainingMinutes } from "@/lib/reservations/codes";
+import {
+  singaDurationFromReservation,
+  singaRemainingMinutes,
+} from "@/lib/reservations/codes";
 import { rowToSinga, rowToReservation, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { createSingaCodes } from "./client";
 import { isSingaConfigured } from "./config";
 import { isSessionLive } from "./session-utils";
+import { reservationDayInVenue } from "@/lib/venue-time";
 
 export type RoomLiveSession = {
   resourceCode: string;
@@ -90,13 +95,20 @@ export async function checkInWithSinga(
     throw new Error("Singa check-in is only for karaoke rooms");
   }
 
+  if (reservation.paymentStatus !== "paid") {
+    throw new Error("Payment must be complete before Singa check-in");
+  }
+
   if (!isSingaConfigured()) {
     throw new Error(
       "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
     );
   }
 
-  const remainingMinutes = singaRemainingMinutes(reservation.endsAt);
+  const remainingMinutes = singaDurationFromReservation(
+    reservation.startsAt,
+    reservation.endsAt,
+  );
   if (remainingMinutes < 5) {
     throw new Error(
       "Less than 5 minutes remain on this booking — extend the reservation or mark no-show",
@@ -193,15 +205,14 @@ export async function listLiveRoomSessions(
   }
 
   const supabase = createAdminClient();
-  const dayStart = `${dayIso}T00:00:00.000Z`;
-  const dayEnd = `${dayIso}T23:59:59.999Z`;
+  const { start, end } = venueDayQueryBounds(dayIso);
 
   const { data: reservations, error } = await supabase
     .from("reservations")
     .select("id, resource_code, guest_name, status, starts_at")
     .eq("booking_type", "karaoke")
-    .gte("starts_at", dayStart)
-    .lte("starts_at", dayEnd);
+    .gte("starts_at", start)
+    .lte("starts_at", end);
 
   if (error) throw new Error(error.message);
 
@@ -209,6 +220,8 @@ export async function listLiveRoomSessions(
   const rooms: RoomLiveSession[] = [];
 
   for (const row of reservations ?? []) {
+    if (reservationDayInVenue(row.starts_at) !== dayIso) continue;
+
     const { data: sessions } = await supabase
       .from("singa_sessions")
       .select("*")

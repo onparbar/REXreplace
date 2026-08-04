@@ -29,14 +29,20 @@ export function singaRemainingMinutes(
   return Math.max(0, Math.min(480, remaining));
 }
 
-/** Match reservation length to Singa activation (min 30 min, max 8 h). */
+/** Match Singa activation to the booked window (max 8 h). */
 export function singaDurationFromReservation(
   startsAt: string,
   endsAt: string,
   now = new Date(),
 ): number {
-  const booked = differenceInMinutes(parseISO(endsAt), parseISO(startsAt));
-  const remaining = singaRemainingMinutes(endsAt, now);
-  const minutes = remaining > 0 ? remaining : Math.max(30, booked);
-  return Math.min(480, minutes);
+  const start = parseISO(startsAt);
+  const end = parseISO(endsAt);
+  const booked = Math.max(0, differenceInMinutes(end, start));
+
+  if (now < start) {
+    return Math.min(480, booked);
+  }
+
+  const remaining = differenceInMinutes(end, now);
+  return Math.max(0, Math.min(480, remaining));
 }
