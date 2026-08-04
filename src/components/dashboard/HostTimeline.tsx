@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   addMinutes,
   differenceInMinutes,
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import {
   formatVenueTime,
   reservationDayInVenue,
+  todayInVenue,
   venueDateTimeToUtc,
 } from "@/lib/venue-time";
 
@@ -43,14 +45,29 @@ function widthPercent(startsAt: string, endsAt: string): number {
   return Math.max(2, Math.min(100, (mins / TOTAL_MINUTES) * 100));
 }
 
+function isInsideBoard(date: Date, anchor: Date): boolean {
+  const end = addMinutes(anchor, TOTAL_MINUTES);
+  return date >= anchor && date <= end;
+}
+
 export function HostTimeline({
   day,
   reservations,
   selectedId,
   onSelect,
 }: Props) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const dayIso = format(day, "yyyy-MM-dd");
   const anchor = dayAnchor(dayIso);
+  const now = new Date(nowMs);
+  const showNow = todayInVenue() === dayIso && isInsideBoard(now, anchor);
+  const nowLeft = showNow ? offsetPercent(now.toISOString(), anchor) : null;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const hours: Date[] = [];
   for (let h = DAY_START_HOUR; h < DAY_END_HOUR; h++) {
     hours.push(venueDateTimeToUtc(dayIso, h));
@@ -70,6 +87,12 @@ export function HostTimeline({
       <div className="timeline-header">
         <div className="timeline-room-col" />
         <div className="timeline-hours">
+          {nowLeft !== null && (
+            <span
+              className="timeline-now-line timeline-now-line-header"
+              style={{ left: `${nowLeft}%` }}
+            />
+          )}
           {hours.map((h) => (
             <span key={h.toISOString()} className="hour-label">
               {formatVenueTime(h)}
@@ -82,9 +105,17 @@ export function HostTimeline({
         {RESOURCES.map((resource) => {
           const events = byResource.get(resource.code) ?? [];
           return (
-            <div key={resource.code} className="timeline-row">
+            <div
+              key={resource.code}
+              className={cn("timeline-row", events.length > 0 && "has-events")}
+            >
               <div className="timeline-room-col">
-                <span className="room-code">{resource.code}</span>
+                <div className="room-title-line">
+                  <span className="room-code">{resource.code}</span>
+                  <span className="room-count">
+                    {events.length > 0 ? events.length : "open"}
+                  </span>
+                </div>
                 <span className="room-name">{resource.name}</span>
                 <span
                   className={cn(
@@ -94,10 +125,24 @@ export function HostTimeline({
                 />
               </div>
               <div className="timeline-track">
+                {nowLeft !== null && (
+                  <span
+                    className="timeline-now-line"
+                    style={{ left: `${nowLeft}%` }}
+                  />
+                )}
                 {events.map((ev) => {
                   const left = offsetPercent(ev.startsAt, anchor);
                   const width = widthPercent(ev.startsAt, ev.endsAt);
                   const isVip = ev.bookingType === "vip";
+                  const starts = parseISO(ev.startsAt);
+                  const minsUntilStart = differenceInMinutes(starts, now);
+                  const status =
+                    ev.status === "checked_in"
+                      ? "Live"
+                      : minsUntilStart >= 0 && minsUntilStart <= 60
+                        ? "Soon"
+                        : "Paid";
                   return (
                     <button
                       key={ev.id}
@@ -105,14 +150,21 @@ export function HostTimeline({
                       className={cn(
                         "booking-block",
                         isVip && "vip",
+                        ev.status === "checked_in" && "live",
+                        status === "Soon" && "soon",
                         selectedId === ev.id && "selected",
-                        ev.paymentStatus !== "paid" && "unpaid",
                       )}
                       style={{ left: `${left}%`, width: `${width}%` }}
                       onClick={() => onSelect(ev.id)}
-                      title={`${ev.guestName} · ${ev.confirmationCode}`}
+                      title={`${ev.guestName} · ${formatVenueTime(ev.startsAt)}-${formatVenueTime(ev.endsAt)} · ${ev.confirmationCode}`}
                     >
-                      <span className="booking-name">{ev.guestName}</span>
+                      <span className="booking-main-line">
+                        <span className="booking-name">{ev.guestName}</span>
+                        <span className="booking-status">{status}</span>
+                      </span>
+                      <span className="booking-time">
+                        {formatVenueTime(ev.startsAt)}-{formatVenueTime(ev.endsAt)}
+                      </span>
                       {isVip && ev.vipAddon && (
                         <span className="booking-addon">
                           {vipAddonShortLabel(ev.vipAddon)}
@@ -135,8 +187,7 @@ export function HostTimeline({
       </div>
 
       <p className="timeline-hint">
-        Tap a paid booking for check-in, Singa code, and payment details. Grid runs{" "}
-        {formatVenueTime(anchor)}–{formatVenueTime(addMinutes(anchor, TOTAL_MINUTES))}.
+        Paid board · {formatVenueTime(anchor)}-{formatVenueTime(addMinutes(anchor, TOTAL_MINUTES))}
       </p>
     </div>
   );

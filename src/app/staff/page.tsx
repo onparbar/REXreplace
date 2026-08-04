@@ -2,16 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { CalendarDays, History, Plus } from "lucide-react";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
 import {
   DashboardToolbar,
-  type PaymentFilter,
   type TypeFilter,
 } from "@/components/dashboard/DashboardToolbar";
 import { HostTimeline } from "@/components/dashboard/HostTimeline";
 import { ReservationPanel } from "@/components/dashboard/ReservationPanel";
 import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
+import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
 import { StaffBookingModal } from "@/components/dashboard/StaffBookingModal";
 import { useReservations } from "@/hooks/useReservations";
 import type { Reservation } from "@/lib/types/reservation";
@@ -20,11 +20,9 @@ import { cn } from "@/lib/utils";
 function matchesFilters(
   r: Reservation,
   typeFilter: TypeFilter,
-  paymentFilter: PaymentFilter,
   search: string,
 ): boolean {
   if (typeFilter !== "all" && r.bookingType !== typeFilter) return false;
-  if (paymentFilter !== "all" && r.paymentStatus !== paymentFilter) return false;
   if (search.trim()) {
     const q = search.toLowerCase();
     if (
@@ -53,7 +51,6 @@ export default function StaffSchedulePage() {
   const [day, setDay] = useState(() => new Date());
   const dayIso = format(day, "yyyy-MM-dd");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [historySelection, setHistorySelection] = useState<Reservation | null>(
@@ -67,9 +64,14 @@ export default function StaffSchedulePage() {
   const filtered = useMemo(
     () =>
       reservations.filter((r) =>
-        matchesFilters(r, typeFilter, paymentFilter, search),
+        matchesFilters(r, typeFilter, search),
       ),
-    [reservations, typeFilter, paymentFilter, search],
+    [reservations, typeFilter, search],
+  );
+
+  const paidReservations = useMemo(
+    () => reservations.filter((r) => r.paymentStatus === "paid"),
+    [reservations],
   );
 
   const paidScheduleReservations = useMemo(
@@ -83,28 +85,39 @@ export default function StaffSchedulePage() {
       : historySelection;
 
   return (
-    <div className="dashboard-page">
-      <nav className="top-nav">
+    <div className="dashboard-page staff-dashboard-page">
+      <nav className="top-nav staff-top-nav">
+        <div className="staff-brand">
+          <div className="staff-brand-mark">OP</div>
+          <div>
+            <p>On Par</p>
+            <strong>Karaoke Studio Board</strong>
+          </div>
+        </div>
+        <div className="staff-nav-tabs" role="tablist" aria-label="Staff views">
+          <button
+            type="button"
+            className={cn("staff-nav-tab", staffTab === "schedule" && "active")}
+            onClick={() => setStaffTab("schedule")}
+          >
+            <CalendarDays size={16} />
+            Schedule
+          </button>
+          <button
+            type="button"
+            className={cn("staff-nav-tab", staffTab === "history" && "active")}
+            onClick={() => setStaffTab("history")}
+          >
+            <History size={16} />
+            Booking history
+          </button>
+        </div>
         <button
           type="button"
-          className={cn(staffTab === "schedule" && "active")}
-          onClick={() => setStaffTab("schedule")}
-        >
-          Schedule
-        </button>
-        <button
-          type="button"
-          className={cn(staffTab === "history" && "active")}
-          onClick={() => setStaffTab("history")}
-        >
-          Booking history
-        </button>
-        <button
-          type="button"
-          className="create-link"
+          className="create-link staff-create-link"
           onClick={() => setBookingOpen(true)}
         >
-          <Plus size={18} /> New walk-in
+          <Plus size={18} /> Paid walk-in
         </button>
       </nav>
 
@@ -127,8 +140,6 @@ export default function StaffSchedulePage() {
             onDayChange={setDay}
             typeFilter={typeFilter}
             onTypeFilter={setTypeFilter}
-            paymentFilter={paymentFilter}
-            onPaymentFilter={setPaymentFilter}
             search={search}
             onSearch={setSearch}
             onRefresh={refetch}
@@ -138,13 +149,9 @@ export default function StaffSchedulePage() {
 
           {error && <p className="form-error">{formatDbError(error)}</p>}
 
-          <RoomLiveTimers
+          <StaffBoardSummary
             dayIso={dayIso}
-            onSelectReservation={(id) => {
-              setSelectedId(id);
-              setHistorySelection(null);
-            }}
-            onUpdated={refetch}
+            reservations={paidReservations}
           />
 
           <div className="dashboard-main">
@@ -166,6 +173,15 @@ export default function StaffSchedulePage() {
               onUpdated={refetch}
             />
           </div>
+
+          <RoomLiveTimers
+            dayIso={dayIso}
+            onSelectReservation={(id) => {
+              setSelectedId(id);
+              setHistorySelection(null);
+            }}
+            onUpdated={refetch}
+          />
         </>
       )}
 

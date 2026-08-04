@@ -5,15 +5,12 @@ import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type TypeFilter = "all" | "karaoke" | "vip";
-export type PaymentFilter = "all" | "paid" | "pending" | "venue_pending";
 
 type Props = {
   day: Date;
   onDayChange: (d: Date) => void;
   typeFilter: TypeFilter;
   onTypeFilter: (t: TypeFilter) => void;
-  paymentFilter: PaymentFilter;
-  onPaymentFilter: (p: PaymentFilter) => void;
   search: string;
   onSearch: (s: string) => void;
   onRefresh: () => void;
@@ -26,8 +23,6 @@ export function DashboardToolbar({
   onDayChange,
   typeFilter,
   onTypeFilter,
-  paymentFilter,
-  onPaymentFilter,
   search,
   onSearch,
   onRefresh,
@@ -93,16 +88,6 @@ export function DashboardToolbar({
           <option value="all">All types</option>
           <option value="karaoke">Karaoke rooms</option>
           <option value="vip">VIP</option>
-        </select>
-
-        <select
-          value={paymentFilter}
-          onChange={(e) => onPaymentFilter(e.target.value as PaymentFilter)}
-          aria-label="Payment status"
-        >
-          <option value="all">All payments</option>
-          <option value="paid">Paid</option>
-          <option value="pending">Pending checkout</option>
         </select>
 
         <input

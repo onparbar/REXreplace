@@ -87,13 +87,14 @@ export function RoomLiveTimers({
   }
 
   const karaokeRooms = rooms.filter((room) => room.resourceCode);
+  const activeCount = karaokeRooms.filter((room) => room.active).length;
   if (!karaokeRooms.length) return null;
 
   return (
     <section className="room-live-panel">
       <div className="room-live-header">
-        <h2>Live rooms</h2>
-        <p>Active karaoke sessions — time adjusts when guests check in late.</p>
+        <h2>Room Deck</h2>
+        <p>{activeCount} live · {karaokeRooms.length - activeCount} standing by</p>
       </div>
 
       <div className="room-live-grid">
