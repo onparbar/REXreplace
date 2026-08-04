@@ -9,7 +9,7 @@ import {
   startOfWeek,
   subWeeks,
 } from "date-fns";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   formatTimeRange,
   statusLabel,
@@ -37,6 +37,9 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [expandedRooms, setExpandedRooms] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "karaoke" | "vip">("all");
@@ -85,6 +88,76 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       return true;
     });
   }, [reservations, typeFilter, addonFilter]);
+
+  const roomGroups = useMemo(() => {
+    const byRoom = new Map<
+      string,
+      {
+        resourceCode: string;
+        resourceName: string;
+        bookingType: Reservation["bookingType"];
+        reservations: Reservation[];
+      }
+    >();
+
+    for (const reservation of filtered) {
+      const existing = byRoom.get(reservation.resourceCode);
+      if (existing) {
+        existing.reservations.push(reservation);
+      } else {
+        byRoom.set(reservation.resourceCode, {
+          resourceCode: reservation.resourceCode,
+          resourceName: reservation.resourceName,
+          bookingType: reservation.bookingType,
+          reservations: [reservation],
+        });
+      }
+    }
+
+    return [...byRoom.values()]
+      .map((group) => ({
+        ...group,
+        reservations: group.reservations.sort((a, b) =>
+          a.startsAt.localeCompare(b.startsAt),
+        ),
+        totalGuests: group.reservations.reduce(
+          (sum, reservation) => sum + reservation.partySize,
+          0,
+        ),
+      }))
+      .sort((a, b) => {
+        const reservationDiff = b.reservations.length - a.reservations.length;
+        if (reservationDiff !== 0) return reservationDiff;
+        return a.resourceName.localeCompare(b.resourceName);
+      });
+  }, [filtered]);
+
+  const selectedRoomCode = useMemo(() => {
+    if (!selectedId) return null;
+    return (
+      roomGroups.find((group) =>
+        group.reservations.some((reservation) => reservation.id === selectedId),
+      )?.resourceCode ?? null
+    );
+  }, [roomGroups, selectedId]);
+
+  const visibleExpandedRooms = useMemo(() => {
+    const next = new Set(expandedRooms);
+    if (selectedRoomCode) next.add(selectedRoomCode);
+    return next;
+  }, [expandedRooms, selectedRoomCode]);
+
+  function toggleRoom(resourceCode: string) {
+    setExpandedRooms((current) => {
+      const next = new Set(current);
+      if (next.has(resourceCode)) {
+        next.delete(resourceCode);
+      } else {
+        next.add(resourceCode);
+      }
+      return next;
+    });
+  }
 
   return (
     <section className="booking-history">
@@ -185,61 +258,122 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       {loading && <p className="section-note">Loading bookings…</p>}
 
       {!loading && (
-        <div className="booking-history-table-wrap">
-          <table className="booking-history-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Time</th>
-                <th>Room</th>
-                <th>Guest</th>
-                <th>Type</th>
-                <th>VIP add-on</th>
-                <th>Payment</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="booking-history-empty">
-                    No bookings in this range
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((r) => (
-                  <tr
-                    key={r.id}
-                    className={cn(selectedId === r.id && "selected")}
-                    onClick={() => onSelect(r)}
+        <div className="booking-room-list">
+          {roomGroups.length === 0 ? (
+            <p className="booking-history-empty">No bookings in this range</p>
+          ) : (
+            roomGroups.map((group) => {
+              const expanded = visibleExpandedRooms.has(group.resourceCode);
+              const first = group.reservations[0];
+              const last = group.reservations[group.reservations.length - 1];
+
+              return (
+                <article key={group.resourceCode} className="booking-room-item">
+                  <button
+                    type="button"
+                    className="booking-room-row"
+                    aria-expanded={expanded}
+                    aria-controls={`room-bookings-${group.resourceCode}`}
+                    onClick={() => toggleRoom(group.resourceCode)}
                   >
-                    <td>{format(parseISO(r.startsAt), "EEE MMM d")}</td>
-                    <td>{formatTimeRange(r.startsAt, r.endsAt)}</td>
-                    <td>{r.resourceName}</td>
-                    <td>{r.guestName}</td>
-                    <td>{r.bookingType === "vip" ? "VIP" : "Karaoke"}</td>
-                    <td>
-                      {r.bookingType === "vip" ? (
-                        r.vipAddon ? (
-                          <span className="addon-badge">
-                            {vipAddonShortLabel(r.vipAddon)}
-                          </span>
-                        ) : (
-                          <span className="addon-badge muted">
-                            {r.vipBookingKind === "event" ? "Event" : "—"}
-                          </span>
-                        )
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>{r.paymentStatus.replace(/_/g, " ")}</td>
-                    <td>{statusLabel(r.status)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                    <span className="booking-room-name">
+                      {group.resourceName}
+                    </span>
+                    <span className="booking-room-summary">
+                      {group.reservations.length}{" "}
+                      {group.reservations.length === 1
+                        ? "reservation"
+                        : "reservations"}{" "}
+                      · {group.totalGuests} guests ·{" "}
+                      {group.bookingType === "vip" ? "VIP" : "Karaoke"}
+                    </span>
+                    <span className="booking-room-window">
+                      {first && last
+                        ? `${format(parseISO(first.startsAt), "MMM d")} - ${format(parseISO(last.startsAt), "MMM d")}`
+                        : ""}
+                    </span>
+                    <ChevronDown
+                      size={18}
+                      className={cn("booking-room-chevron", expanded && "open")}
+                      aria-hidden
+                    />
+                  </button>
+
+                  {expanded && (
+                    <div
+                      id={`room-bookings-${group.resourceCode}`}
+                      className="booking-room-details"
+                    >
+                      <table className="booking-room-table">
+                        <thead>
+                          <tr>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>Guest</th>
+                            <th>Type</th>
+                            <th>VIP add-on</th>
+                            <th>Payment</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.reservations.map((reservation) => (
+                            <tr
+                              key={reservation.id}
+                              className={cn(
+                                selectedId === reservation.id && "selected",
+                              )}
+                              onClick={() => onSelect(reservation)}
+                            >
+                              <td>
+                                {format(
+                                  parseISO(reservation.startsAt),
+                                  "EEE MMM d",
+                                )}
+                              </td>
+                              <td>
+                                {formatTimeRange(
+                                  reservation.startsAt,
+                                  reservation.endsAt,
+                                )}
+                              </td>
+                              <td>{reservation.guestName}</td>
+                              <td>
+                                {reservation.bookingType === "vip"
+                                  ? "VIP"
+                                  : "Karaoke"}
+                              </td>
+                              <td>
+                                {reservation.bookingType === "vip" ? (
+                                  reservation.vipAddon ? (
+                                    <span className="addon-badge">
+                                      {vipAddonShortLabel(reservation.vipAddon)}
+                                    </span>
+                                  ) : (
+                                    <span className="addon-badge muted">
+                                      {reservation.vipBookingKind === "event"
+                                        ? "Event"
+                                        : "—"}
+                                    </span>
+                                  )
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                              <td>
+                                {reservation.paymentStatus.replace(/_/g, " ")}
+                              </td>
+                              <td>{statusLabel(reservation.status)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )}
         </div>
       )}
     </section>

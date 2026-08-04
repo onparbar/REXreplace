@@ -118,7 +118,7 @@ export default function StaffSchedulePage() {
             onClick={() => setStaffTab("history")}
           >
             <History size={16} />
-            Booking history
+            Bookings
           </button>
         </div>
         <button
