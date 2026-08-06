@@ -16,7 +16,15 @@ import {
 } from "@/lib/reservations/codes";
 import { rowToSinga, rowToReservation, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
-import { createSingaCodes } from "./client";
+import {
+  createSingaCodes,
+  createSingaDeviceSession,
+  deleteSingaTimerSession,
+  listSingaTimerDevices,
+  updateSingaTimerSession,
+  type SingaTimerDevice,
+  type SingaTimerSession,
+} from "./client";
 import { isSingaConfigured } from "./config";
 import { isSessionLive } from "./session-utils";
 import { reservationDayInVenue } from "@/lib/venue-time";
@@ -35,15 +43,120 @@ export type RoomLiveSession = {
 
 export const STAFF_SESSION_CODE = "STAFF";
 const ROOM_DECK_GUEST_PREFIX = "Room Deck - ";
+const STAFF_SESSION_PREFIX = `${STAFF_SESSION_CODE}:`;
+
+const ROOM_DEVICE_ALIASES: Record<string, string[]> = {
+  DI: ["disco", "disco inferno"],
+  GR: ["gem room", "the gem room", "gem"],
+  OR: ["ocean room", "the ocean room", "ocean"],
+  P: ["prime", "the prime"],
+  RR: ["royal", "royal room"],
+};
 
 export function isStaffControlledSingaSession(
   reservation: Pick<Reservation, "guestName">,
   session: Pick<SingaSession, "sessionCode">,
 ): boolean {
   return (
-    session.sessionCode === STAFF_SESSION_CODE ||
+    isStaffSessionCode(session.sessionCode) ||
     reservation.guestName.startsWith(ROOM_DECK_GUEST_PREFIX)
   );
+}
+
+function isStaffSessionCode(code: string): boolean {
+  return code === STAFF_SESSION_CODE || code.startsWith(STAFF_SESSION_PREFIX);
+}
+
+function staffSessionCode(singaSessionId?: number | string | null): string {
+  return singaSessionId
+    ? `${STAFF_SESSION_PREFIX}${singaSessionId}`
+    : STAFF_SESSION_CODE;
+}
+
+function externalStaffSessionId(session: SingaSession): string | null {
+  if (!session.sessionCode.startsWith(STAFF_SESSION_PREFIX)) return null;
+  return session.sessionCode.slice(STAFF_SESSION_PREFIX.length) || null;
+}
+
+function normalizedDeviceName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function configuredDeviceId(resourceCode: string): string | null {
+  const direct = process.env[`SINGA_DEVICE_ID_${resourceCode}`]?.trim();
+  if (direct) return direct;
+
+  const json = process.env.SINGA_DEVICE_MAP_JSON?.trim();
+  if (!json) return null;
+
+  try {
+    const parsed = JSON.parse(json) as Record<string, unknown>;
+    const value = parsed[resourceCode];
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch {
+    throw new Error("SINGA_DEVICE_MAP_JSON must be valid JSON");
+  }
+}
+
+function deviceLastAccessMs(device: SingaTimerDevice): number {
+  return device.last_access ? Date.parse(device.last_access) || 0 : 0;
+}
+
+function activeDeviceSession(
+  device: SingaTimerDevice,
+  now = new Date(),
+): SingaTimerSession | null {
+  if (!device.session) return null;
+  if (device.session.is_active === false) return null;
+  return parseISO(device.session.expires_at).getTime() > now.getTime()
+    ? device.session
+    : null;
+}
+
+async function resolveSingaDeviceForRoom(
+  resourceCode: string,
+): Promise<SingaTimerDevice> {
+  const devices = await listSingaTimerDevices();
+  const configured = configuredDeviceId(resourceCode);
+  if (configured) {
+    const match = devices.find((device) => device.id === configured);
+    if (!match) {
+      throw new Error(`Singa device ${configured} was not found`);
+    }
+    return match;
+  }
+
+  const aliases = ROOM_DEVICE_ALIASES[resourceCode] ?? [resourceCode];
+  const normalizedAliases = aliases.map(normalizedDeviceName);
+  const scored = devices
+    .map((device) => {
+      const name = normalizedDeviceName(device.name);
+      const exactIndex = normalizedAliases.findIndex((alias) => name === alias);
+      if (exactIndex >= 0) return { device, score: exactIndex };
+
+      const fuzzyIndex = normalizedAliases.findIndex(
+        (alias) => name.includes(alias) || alias.includes(name),
+      );
+      if (fuzzyIndex >= 0) return { device, score: 100 + fuzzyIndex };
+
+      return null;
+    })
+    .filter((entry): entry is { device: SingaTimerDevice; score: number } =>
+      Boolean(entry),
+    )
+    .sort((a, b) => {
+      if (a.score !== b.score) return a.score - b.score;
+      return deviceLastAccessMs(b.device) - deviceLastAccessMs(a.device);
+    });
+
+  const match = scored[0]?.device;
+  if (!match) {
+    throw new Error(
+      `No Singa device matched room ${resourceCode}. Add SINGA_DEVICE_ID_${resourceCode} or SINGA_DEVICE_MAP_JSON.`,
+    );
+  }
+
+  return match;
 }
 
 export function sessionRemainingSeconds(
@@ -129,6 +242,66 @@ async function updateSession(
   return rowToSinga(data as SingaRow);
 }
 
+function minutesUntil(expiresAt: string, now = new Date()): number {
+  return Math.max(
+    1,
+    Math.ceil((parseISO(expiresAt).getTime() - now.getTime()) / 60_000),
+  );
+}
+
+async function activateOrSetSingaDevice(
+  resourceCode: string,
+  durationMinutes: number,
+): Promise<SingaTimerSession> {
+  const device = await resolveSingaDeviceForRoom(resourceCode);
+  const expiresAt = addMinutes(new Date(), durationMinutes).toISOString();
+  const active = activeDeviceSession(device);
+
+  if (active) {
+    return updateSingaTimerSession(active.id, expiresAt);
+  }
+
+  return createSingaDeviceSession(device.id, durationMinutes);
+}
+
+async function setStaffDeviceExpiration(
+  reservation: Reservation,
+  session: SingaSession,
+  expiresAt: string,
+): Promise<SingaTimerSession> {
+  const device = await resolveSingaDeviceForRoom(reservation.resourceCode);
+  const active = activeDeviceSession(device);
+  const externalId = externalStaffSessionId(session);
+  const sessionId = active?.id ?? externalId;
+
+  if (sessionId) {
+    try {
+      return await updateSingaTimerSession(sessionId, expiresAt);
+    } catch (e) {
+      if (active) throw e;
+    }
+  }
+
+  return createSingaDeviceSession(device.id, minutesUntil(expiresAt));
+}
+
+async function stopStaffDeviceSession(
+  reservation: Reservation,
+  session: SingaSession,
+): Promise<void> {
+  const device = await resolveSingaDeviceForRoom(reservation.resourceCode);
+  const active = activeDeviceSession(device);
+  const sessionId = active?.id ?? externalStaffSessionId(session);
+  if (!sessionId) return;
+
+  try {
+    await deleteSingaTimerSession(sessionId);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "";
+    if (!message.includes("(404 ")) throw e;
+  }
+}
+
 /** Start a staff-controlled room timer without creating a guest Singa code. */
 export async function startStaffSingaSession(
   reservation: Reservation,
@@ -143,6 +316,12 @@ export async function startStaffSingaSession(
     throw new Error("Payment must be complete before room start");
   }
 
+  if (!demo && !isSingaConfigured()) {
+    throw new Error(
+      "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
+    );
+  }
+
   const remainingMinutes = Math.max(
     0,
     Math.min(480, Math.floor(durationMinutes)),
@@ -151,12 +330,19 @@ export async function startStaffSingaSession(
     throw new Error("Room start requires at least 5 minutes");
   }
 
-  const now = new Date();
-  const expiresAt = addMinutes(now, remainingMinutes).toISOString();
+  const remoteSession = demo
+    ? null
+    : await activateOrSetSingaDevice(
+        reservation.resourceCode,
+        remainingMinutes,
+      );
+  const expiresAt =
+    remoteSession?.expires_at ??
+    addMinutes(new Date(), remainingMinutes).toISOString();
   const session = await saveSession(
     reservation.id,
-    STAFF_SESSION_CODE,
-    remainingMinutes,
+    staffSessionCode(remoteSession?.id),
+    minutesUntil(expiresAt),
     expiresAt,
     demo,
   );
@@ -217,6 +403,7 @@ export async function checkInWithSinga(
 
 /** Extend or reduce a staff-controlled room timer without creating a new code. */
 export async function adjustStaffSingaSession(
+  reservation: Reservation,
   session: SingaSession,
   adjustMinutes: number,
   demo: boolean,
@@ -229,6 +416,12 @@ export async function adjustStaffSingaSession(
     throw new Error("Cannot adjust below 5 minutes");
   }
 
+  if (!demo && !isSingaConfigured()) {
+    throw new Error(
+      "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
+    );
+  }
+
   const durationMinutes = Math.max(
     1,
     Math.round(
@@ -237,12 +430,24 @@ export async function adjustStaffSingaSession(
     ),
   );
 
+  const remoteSession =
+    demo
+      ? null
+      : await setStaffDeviceExpiration(
+          reservation,
+          session,
+          nextExpiresAt.toISOString(),
+        );
+  const expiresAt = remoteSession?.expires_at ?? nextExpiresAt.toISOString();
+
   return updateSession(
     session,
     {
-      sessionCode: STAFF_SESSION_CODE,
+      sessionCode: staffSessionCode(
+        remoteSession?.id ?? externalStaffSessionId(session),
+      ),
       durationMinutes,
-      expiresAt: nextExpiresAt.toISOString(),
+      expiresAt,
     },
     demo,
   );
@@ -281,11 +486,22 @@ export async function endSingaSession(
   demo: boolean,
 ): Promise<SingaSession> {
   const now = new Date().toISOString();
+  const staffControlled = isStaffControlledSingaSession(reservation, session);
 
   if (demo) {
     const ended = demoEndSingaSession(session.id, reservation.id);
     demoUpdateReservation(reservation.id, { status: "completed" });
     return ended;
+  }
+
+  if (staffControlled && !isSingaConfigured()) {
+    throw new Error(
+      "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
+    );
+  }
+
+  if (staffControlled) {
+    await stopStaffDeviceSession(reservation, session);
   }
 
   const supabase = createAdminClient();

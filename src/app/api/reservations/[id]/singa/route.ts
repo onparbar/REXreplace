@@ -309,18 +309,24 @@ export async function PATCH(
       return NextResponse.json({ session: ended, demo: loaded.demo });
     }
 
+    const staffStarted = isStaffControlledSingaSession(
+      loaded.reservation,
+      session,
+    );
+    const hasAdjustMinutes =
+      body.adjustMinutes !== undefined && body.adjustMinutes !== null;
     const adjustMinutes = Number(body.adjustMinutes);
-    if (!adjustMinutes || Number.isNaN(adjustMinutes)) {
+    if (
+      !hasAdjustMinutes ||
+      Number.isNaN(adjustMinutes) ||
+      (adjustMinutes === 0 && !staffStarted)
+    ) {
       return NextResponse.json(
         { error: "adjustMinutes or endSession required" },
         { status: 400 },
       );
     }
 
-    const staffStarted = isStaffControlledSingaSession(
-      loaded.reservation,
-      session,
-    );
     const proposedEndsAt =
       adjustMinutes > 0
         ? staffStarted
@@ -346,7 +352,12 @@ export async function PATCH(
     }
 
     const updated = staffStarted
-      ? await adjustStaffSingaSession(session, adjustMinutes, loaded.demo)
+      ? await adjustStaffSingaSession(
+          loaded.reservation,
+          session,
+          adjustMinutes,
+          loaded.demo,
+        )
       : await adjustSingaSession(
           loaded.reservation,
           session,

@@ -245,6 +245,7 @@ export function demoListActiveRoomSessions(dayIso: string): import("@/lib/singa/
       sessionCode: latest.sessionCode,
       staffStarted:
         latest.sessionCode === "STAFF" ||
+        latest.sessionCode.startsWith("STAFF:") ||
         reservation.guestName.startsWith("Room Deck - "),
       expiresAt: latest.expiresAt,
       remainingSeconds: Math.max(

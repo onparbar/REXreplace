@@ -124,7 +124,8 @@ export function RoomLiveTimers({
       return;
     }
     const staffStarted =
-      body.staffStarted === true || body.session?.sessionCode === "STAFF";
+      body.staffStarted === true ||
+      body.session?.sessionCode?.startsWith("STAFF");
     if (staffStarted) {
       setMessage(
         payload.adjustMinutes && payload.adjustMinutes > 0

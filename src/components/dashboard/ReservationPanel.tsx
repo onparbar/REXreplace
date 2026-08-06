@@ -28,6 +28,10 @@ type Props = {
   onUpdated: () => void;
 };
 
+function isStaffSessionCode(code?: string | null): boolean {
+  return code === "STAFF" || Boolean(code?.startsWith("STAFF:"));
+}
+
 export function ReservationPanel({
   reservation,
   onClose,
@@ -47,7 +51,11 @@ export function ReservationPanel({
     const body = (await res.json()) as { sessions: SingaSession[] };
     setSessions(body.sessions ?? []);
     const latest = body.sessions?.[0];
-    if (latest && latest.sessionCode !== "STAFF" && latest.sessionCode !== "ENDED") {
+    if (
+      latest &&
+      !isStaffSessionCode(latest.sessionCode) &&
+      latest.sessionCode !== "ENDED"
+    ) {
       setLatestCode(latest.sessionCode);
     } else {
       setLatestCode(null);
@@ -163,7 +171,15 @@ export function ReservationPanel({
     await loadSinga();
     onUpdated();
     if (payload.endSession) {
-      setMessage("Room turned off — stop timer in Singa Admin if iPad is still running");
+      setMessage("Room turned off");
+      return;
+    }
+    const staffStarted =
+      body.staffStarted === true ||
+      isStaffSessionCode(body.session?.sessionCode);
+    if (staffStarted) {
+      setLatestCode(null);
+      setMessage("Staff timer updated");
       return;
     }
     setLatestCode(body.session.sessionCode);
