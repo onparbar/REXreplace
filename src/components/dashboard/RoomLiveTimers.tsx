@@ -91,13 +91,11 @@ export function RoomLiveTimers({
     onUpdated?.();
 
     if (body.singaError) {
-      setMessage(`${resourceName} saved, but Singa code failed: ${body.singaError}`);
+      setMessage(`${resourceName} saved, but timer failed: ${body.singaError}`);
       return;
     }
 
-    setMessage(
-      `${resourceName} started for ${durationMinutes} min - code ${body.singaCode}`,
-    );
+    setMessage(`${resourceName} started for ${durationMinutes} min`);
   }
 
   async function sessionAction(
@@ -125,10 +123,20 @@ export function RoomLiveTimers({
       setMessage("Room turned off");
       return;
     }
+    const staffStarted =
+      body.staffStarted === true || body.session?.sessionCode === "STAFF";
+    if (staffStarted) {
+      setMessage(
+        payload.adjustMinutes && payload.adjustMinutes > 0
+          ? `Added ${payload.adjustMinutes} min`
+          : `Subtracted ${Math.abs(payload.adjustMinutes ?? 0)} min`,
+      );
+      return;
+    }
     setMessage(
       payload.adjustMinutes && payload.adjustMinutes > 0
-        ? `Added ${payload.adjustMinutes} min — new code: ${body.session.sessionCode}`
-        : `Updated — new code: ${body.session.sessionCode}`,
+        ? `Added ${payload.adjustMinutes} min - new guest code: ${body.session.sessionCode}`
+        : `Updated - new guest code: ${body.session.sessionCode}`,
     );
   }
 
@@ -183,9 +191,13 @@ export function RoomLiveTimers({
                   >
                     {active.guestName}
                   </button>
-                  <p className="room-live-pin">
-                    Code <strong>{active.sessionCode}</strong>
-                  </p>
+                  {active.staffStarted ? (
+                    <p className="room-live-pin">Staff timer running</p>
+                  ) : (
+                    <p className="room-live-pin">
+                      Guest code <strong>{active.sessionCode}</strong>
+                    </p>
+                  )}
                   <div className="room-live-actions">
                     <button
                       type="button"
@@ -239,7 +251,7 @@ export function RoomLiveTimers({
               ) : (
                 <>
                   <p className="room-live-empty">
-                    {isToday ? "Start a Singa code" : "Today only"}
+                    {isToday ? "Start room" : "Today only"}
                   </p>
                   <div className="room-live-start-grid">
                     {START_OPTIONS.map((option) => (

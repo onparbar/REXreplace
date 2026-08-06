@@ -18,9 +18,11 @@ import {
 import { rowToReservation, rowToSinga, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import {
+  adjustStaffSingaSession,
   adjustSingaSession,
   checkInWithSinga,
   endSingaSession,
+  isStaffControlledSingaSession,
 } from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
 import type { Reservation } from "@/lib/types/reservation";
@@ -315,26 +317,42 @@ export async function PATCH(
       );
     }
 
+    const staffStarted = isStaffControlledSingaSession(
+      loaded.reservation,
+      session,
+    );
+    const proposedEndsAt =
+      adjustMinutes > 0
+        ? staffStarted
+          ? addMinutes(parseISO(session.expiresAt), adjustMinutes).toISOString()
+          : addMinutes(
+              new Date(),
+              Math.max(
+                5,
+                Math.min(
+                  480,
+                  singaRemainingMinutes(session.expiresAt) + adjustMinutes,
+                ),
+              ),
+            ).toISOString()
+        : null;
+
     if (adjustMinutes > 0) {
-      const currentRemaining = singaRemainingMinutes(session.expiresAt);
-      const nextRemaining = Math.max(
-        5,
-        Math.min(480, currentRemaining + adjustMinutes),
-      );
-      const proposedEndsAt = addMinutes(new Date(), nextRemaining).toISOString();
       await ensureReservationCanEndAt(
         loaded.reservation,
-        proposedEndsAt,
+        proposedEndsAt!,
         loaded.demo,
       );
     }
 
-    const updated = await adjustSingaSession(
-      loaded.reservation,
-      session,
-      adjustMinutes,
-      loaded.demo,
-    );
+    const updated = staffStarted
+      ? await adjustStaffSingaSession(session, adjustMinutes, loaded.demo)
+      : await adjustSingaSession(
+          loaded.reservation,
+          session,
+          adjustMinutes,
+          loaded.demo,
+        );
     const reservation =
       adjustMinutes > 0
         ? await extendReservationEnd(
@@ -346,6 +364,7 @@ export async function PATCH(
     return NextResponse.json({
       session: updated,
       reservation,
+      staffStarted,
       demo: loaded.demo,
     });
   } catch (e) {

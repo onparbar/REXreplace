@@ -11,7 +11,7 @@ import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkInWithSinga } from "@/lib/singa/session";
+import { checkInWithSinga, startStaffSingaSession } from "@/lib/singa/session";
 import { isSingaConfigured } from "@/lib/singa/config";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { reservationDayInVenue } from "@/lib/venue-time";
@@ -28,6 +28,7 @@ export type StaffWalkInInput = {
   payAtVenue?: boolean;
   vipBookingKind?: Reservation["vipBookingKind"];
   vipAddon?: Reservation["vipAddon"];
+  singaMode?: "guest_code" | "staff_timer";
 };
 
 export type StaffWalkInResult = {
@@ -187,6 +188,33 @@ export async function createStaffWalkIn(
       singaError: null,
       demo,
     };
+  }
+
+  if (input.singaMode === "staff_timer") {
+    try {
+      const { session } = await startStaffSingaSession(
+        reservation,
+        demo,
+        durationMinutes,
+      );
+
+      return {
+        reservation,
+        singaCode: null,
+        singaSession: session,
+        singaError: null,
+        demo,
+      };
+    } catch (e) {
+      return {
+        reservation,
+        singaCode: null,
+        singaSession: null,
+        singaError:
+          e instanceof Error ? e.message : "Could not start room timer",
+        demo,
+      };
+    }
   }
 
   if (!isSingaConfigured()) {

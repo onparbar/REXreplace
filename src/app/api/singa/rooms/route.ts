@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
       durationMinutes,
       markPaid: true,
       payAtVenue: false,
+      singaMode: "staff_timer",
     });
 
     return NextResponse.json(result);

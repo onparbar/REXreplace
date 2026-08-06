@@ -1,4 +1,4 @@
-import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
+import { addMinutes, parseISO } from "date-fns";
 import { RESOURCES } from "@/lib/constants";
 import { generateConfirmationCode, normalizeSingaCode } from "@/lib/reservations/codes";
 import { loadDemoSnapshot, saveDemoSnapshot } from "@/lib/reservations/demo-persist";
@@ -204,6 +204,21 @@ export function demoEndSingaSession(
   return ended;
 }
 
+export function demoUpdateSingaSession(
+  sessionId: string,
+  reservationId: string,
+  patch: Partial<SingaSession>,
+): SingaSession {
+  const list = singaByReservation.get(reservationId) ?? [];
+  const idx = list.findIndex((s) => s.id === sessionId);
+  if (idx === -1) throw new Error("Session not found");
+  const next: SingaSession = { ...list[idx], ...patch };
+  list[idx] = next;
+  singaByReservation.set(reservationId, list);
+  persistDemo();
+  return next;
+}
+
 export function demoListActiveRoomSessions(dayIso: string): import("@/lib/singa/session").RoomLiveSession[] {
   seedDemo();
   const now = new Date();
@@ -228,10 +243,13 @@ export function demoListActiveRoomSessions(dayIso: string): import("@/lib/singa/
       guestName: reservation.guestName,
       sessionId: latest.id,
       sessionCode: latest.sessionCode,
+      staffStarted:
+        latest.sessionCode === "STAFF" ||
+        reservation.guestName.startsWith("Room Deck - "),
       expiresAt: latest.expiresAt,
       remainingSeconds: Math.max(
         0,
-        differenceInMinutes(parseISO(latest.expiresAt), now) * 60,
+        Math.floor((parseISO(latest.expiresAt).getTime() - now.getTime()) / 1000),
       ),
     });
   }
