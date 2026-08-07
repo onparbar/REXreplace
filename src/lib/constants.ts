@@ -124,7 +124,7 @@ export const VENUE_ABOUT =
   "On Par Entertainment is Greater Dayton's premier entertainment venue — featuring 102 self-pour taps, dining, karaoke, duckpin bowling, automatic scoring shuffleboard, mini golf, steel-tip darts, and more.";
 
 export const VENUE_ABOUT_NOTE =
-  "On Par Entertainment is family-friendly for all ages Sunday–Thursday from 11:00am to 11:00pm. Fridays and Saturdays are 21+ after 10:00pm.";
+  "On Par Entertainment is family-friendly for all ages Sunday-Thursday from 11:00am to 11:00pm. Fridays and Saturdays are open 11:00am to 1:00am and 21+ after 10:00pm.";
 
 export function resourcePublicName(resource: ResourceDef): string {
   return resource.publicName ?? resource.name;

@@ -5,6 +5,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ResourceDef } from "@/lib/constants";
 import { resourcePublicName } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
+import {
+  displayBookingTotalCents,
+  displayHourlyRateCents,
+  displayPriceContext,
+} from "@/lib/pricing";
 import type { VipAddonCode } from "@/lib/types/reservation";
 import { VIP_ADDONS, VIP_PACKAGE_NOTE } from "@/lib/vip-addons";
 import { cn } from "@/lib/utils";
@@ -124,7 +129,9 @@ export function CustomerRoomDetails({
     slotPage * SLOTS_PER_PAGE + SLOTS_PER_PAGE,
   );
   const totalPages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
-  const hourlyLabel = formatMoney(resource.hourlyRateCents);
+  const hourlyRateCents = displayHourlyRateCents(resource, date);
+  const hourlyLabel = formatMoney(hourlyRateCents);
+  const priceContext = displayPriceContext(resource, date);
 
   function handleContinue() {
     if (!selectedStartsAt) return;
@@ -156,7 +163,7 @@ export function CustomerRoomDetails({
           </p>
           <h1>{resourcePublicName(resource)}</h1>
           <p className="customer-package-price">
-            from {hourlyLabel} <span>/hour</span>
+            from {hourlyLabel} <span>{priceContext}</span>
           </p>
         </div>
       </div>
@@ -253,7 +260,9 @@ export function CustomerRoomDetails({
                 onClick={() => setSelectedStartsAt(slot.startsAt)}
               >
                 <strong>{slot.label}</strong>
-                <span>{hourlyLabel}/hour</span>
+                <span>
+                  {hourlyLabel} {priceContext.replace("from ", "")}
+                </span>
               </button>
             ))}
           </div>
@@ -325,9 +334,9 @@ export function CustomerRoomDetails({
           onClick={handleSubmit}
         >
           {submitting
-            ? "Processing…"
-            : `Continue to payment · ${formatMoney(
-                Math.round((resource.hourlyRateCents * durationHours * 60) / 60),
+            ? "Processing..."
+            : `Continue to payment - ${formatMoney(
+                displayBookingTotalCents(resource, date, durationHours),
               )}`}
         </button>
       )}

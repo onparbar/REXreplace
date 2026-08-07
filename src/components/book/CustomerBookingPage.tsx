@@ -9,6 +9,8 @@ import {
   Info,
   Plus,
 } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   RESOURCES,
@@ -22,6 +24,10 @@ import {
   type ResourceDef,
 } from "@/lib/constants";
 import { CustomerRoomDetails } from "@/components/book/CustomerRoomDetails";
+import {
+  displayHourlyRateCents,
+  displayPriceContext,
+} from "@/lib/pricing";
 import type { VipAddonCode } from "@/lib/types/reservation";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -207,13 +213,16 @@ export function CustomerBookingPage() {
         ) : (
           <span className="customer-topbar-spacer" />
         )}
-        <div className="customer-logo">
-          <img
+        <Link href="/" className="customer-logo" aria-label="On Par home">
+          <Image
             src={VENUE_LOGO_URL}
             alt={VENUE_NAME}
+            width={260}
+            height={52}
             className="customer-logo-img"
+            priority
           />
-        </div>
+        </Link>
         <a
           href={`tel:${VENUE_PHONE.replace(/\D/g, "")}`}
           className="customer-icon-btn"
@@ -357,8 +366,8 @@ export function CustomerBookingPage() {
                       <div className="customer-package-body">
                         <h3>{resourcePublicName(room)}</h3>
                         <p className="customer-package-price">
-                          {formatMoney(room.hourlyRateCents)}{" "}
-                          <span>from /hour</span>
+                          {formatMoney(displayHourlyRateCents(room, date))}{" "}
+                          <span>{displayPriceContext(room, date)}</span>
                         </p>
                         <p className="customer-package-meta">
                           {room.capacityMin}-{room.capacityMax} Guests

@@ -10,13 +10,21 @@ import { formatVenueTime, todayInVenue } from "@/lib/venue-time";
 type Props = {
   dayIso: string;
   reservations: Reservation[];
+  roomsInUse: {
+    count: number;
+    codes: string[];
+  };
 };
 
 function isBetween(now: Date, startsAt: string, endsAt: string): boolean {
   return parseISO(startsAt) <= now && parseISO(endsAt) > now;
 }
 
-export function StaffBoardSummary({ dayIso, reservations }: Props) {
+export function StaffBoardSummary({
+  dayIso,
+  reservations,
+  roomsInUse,
+}: Props) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const isToday = todayInVenue() === dayIso;
   const now = new Date(nowMs);
@@ -42,8 +50,10 @@ export function StaffBoardSummary({ dayIso, reservations }: Props) {
       (a, b) =>
         parseISO(a.startsAt).getTime() - parseISO(b.startsAt).getTime(),
     )[0];
-  const bookedRooms = new Set(reservations.map((r) => r.resourceCode));
   const totalGuests = reservations.reduce((sum, r) => sum + r.partySize, 0);
+  const karaokeRoomCount = RESOURCES.filter(
+    (resource) => resource.bookingType === "karaoke",
+  ).length;
 
   return (
     <section className="staff-board-summary" aria-label="Staff board summary">
@@ -86,11 +96,11 @@ export function StaffBoardSummary({ dayIso, reservations }: Props) {
       <article className="staff-summary-tile accent-gold">
         <Timer size={18} aria-hidden />
         <div>
-          <span>Rooms used</span>
+          <span>Rooms in use</span>
           <strong>
-            {bookedRooms.size}/{RESOURCES.length}
+            {roomsInUse.count}/{karaokeRoomCount}
           </strong>
-          <small>with 20m resets</small>
+          <small>{roomsInUse.codes.join(", ") || "all clear"}</small>
         </div>
       </article>
     </section>

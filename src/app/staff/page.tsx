@@ -148,6 +148,14 @@ export default function StaffSchedulePage() {
     [filtered],
   );
 
+  const roomsInUse = useMemo(
+    () => ({
+      count: liveRooms.length,
+      codes: liveRooms.map((room) => room.resourceCode).sort(),
+    }),
+    [liveRooms],
+  );
+
   const timelineReservations = useMemo(() => {
     const existingIds = new Set(paidScheduleReservations.map((r) => r.id));
     const existingRooms = new Set(
@@ -249,6 +257,7 @@ export default function StaffSchedulePage() {
           <StaffBoardSummary
             dayIso={dayIso}
             reservations={paidReservations}
+            roomsInUse={roomsInUse}
           />
 
           <div className="dashboard-main">
