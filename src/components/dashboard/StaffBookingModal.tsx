@@ -50,6 +50,9 @@ export function StaffBookingModal({
   const [partySize, setPartySize] = useState(1);
   const [durationHours, setDurationHours] = useState(1);
   const [startIso, setStartIso] = useState(() => defaultStartForDay(day));
+  const [singaAction, setSingaAction] = useState<
+    "none" | "staff_timer" | "guest_code"
+  >("none");
   const [vipKind, setVipKind] = useState<"event" | "walk_in" | null>(null);
   const [vipAddon, setVipAddon] = useState<VipAddonCode | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -57,6 +60,7 @@ export function StaffBookingModal({
   const [success, setSuccess] = useState<{
     reservation: Reservation;
     singaCode: string | null;
+    staffTimerStarted: boolean;
     singaError: string | null;
   } | null>(null);
 
@@ -66,6 +70,7 @@ export function StaffBookingModal({
     if (!open) return;
     const timer = window.setTimeout(() => {
       setStartIso(defaultStartForDay(day));
+      setSingaAction("none");
       setSuccess(null);
       setError(null);
     }, 0);
@@ -82,6 +87,8 @@ export function StaffBookingModal({
       if (resource.bookingType !== "vip") {
         setVipKind(null);
         setVipAddon(null);
+      } else {
+        setSingaAction("none");
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -141,6 +148,8 @@ export function StaffBookingModal({
         durationMinutes: Math.round(durationHours * 60),
         markPaid: true,
         payAtVenue: false,
+        singaMode:
+          resource.bookingType === "karaoke" ? singaAction : undefined,
         vipBookingKind: resource.bookingType === "vip" ? vipKind : undefined,
         vipAddon:
           resource.bookingType === "vip" && vipKind === "walk_in"
@@ -160,6 +169,9 @@ export function StaffBookingModal({
     setSuccess({
       reservation: body.reservation,
       singaCode: body.singaCode ?? null,
+      staffTimerStarted:
+        body.singaSession?.sessionCode === "STAFF" ||
+        Boolean(body.singaSession?.sessionCode?.startsWith("STAFF:")),
       singaError: body.singaError ?? null,
     });
     onCreated(body.reservation);
@@ -168,6 +180,7 @@ export function StaffBookingModal({
   function closeModal() {
     setGuestName("");
     setGuestPhone("");
+    setSingaAction("none");
     setSuccess(null);
     setError(null);
     onClose();
@@ -198,7 +211,7 @@ export function StaffBookingModal({
               {success.reservation.resourceName}
             </p>
             <p className="section-note">
-              {success.reservation.confirmationCode} · until{" "}
+              {success.reservation.confirmationCode} - until{" "}
               {format(new Date(success.reservation.endsAt), "h:mm a")}
             </p>
             {success.singaCode ? (
@@ -209,11 +222,23 @@ export function StaffBookingModal({
                   Guest enters this on the room iPad to start.
                 </p>
               </div>
+            ) : success.staffTimerStarted ? (
+              <div className="staff-modal-code-box">
+                <p>Staff timer started</p>
+                <p className="section-note">
+                  The room is running directly in Singa with no guest code.
+                </p>
+              </div>
             ) : success.reservation.bookingType === "vip" ? (
               <p className="section-note">
-                VIP booking added to the calendar — no Singa code needed.
+                VIP booking added to the calendar - no Singa code needed.
               </p>
-            ) : null}
+            ) : (
+              <p className="section-note">
+                Paid booking saved. Start the room or generate a code when the
+                guest is ready.
+              </p>
+            )}
             {success.singaError && (
               <p className="form-error">{success.singaError}</p>
             )}
@@ -355,13 +380,40 @@ export function StaffBookingModal({
             </label>
 
             {estimatedTotal && (
-              <p className="staff-modal-total">Estimated total · {estimatedTotal}</p>
+              <p className="staff-modal-total">Estimated total - {estimatedTotal}</p>
             )}
 
             {resource?.bookingType === "karaoke" && (
-              <p className="section-note">
-                Paid karaoke walk-ins get a Singa code immediately for the booked duration.
-              </p>
+              <fieldset className="staff-modal-payment">
+                <legend>Singa action</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="singaAction"
+                    checked={singaAction === "none"}
+                    onChange={() => setSingaAction("none")}
+                  />
+                  Save paid block
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="singaAction"
+                    checked={singaAction === "staff_timer"}
+                    onChange={() => setSingaAction("staff_timer")}
+                  />
+                  Start room
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="singaAction"
+                    checked={singaAction === "guest_code"}
+                    onChange={() => setSingaAction("guest_code")}
+                  />
+                  Generate code
+                </label>
+              </fieldset>
             )}
 
             {error && <p className="form-error">{error}</p>}
@@ -372,7 +424,7 @@ export function StaffBookingModal({
               disabled={submitting}
               onClick={submit}
             >
-              {submitting ? "Saving…" : "Add paid booking"}
+              {submitting ? "Saving..." : "Add paid booking"}
             </button>
           </>
         )}

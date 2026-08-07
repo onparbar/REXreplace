@@ -2,7 +2,6 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { demoGetReservation, demoUpdateReservation } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { sendBookingConfirmationEmail } from "@/lib/email/send";
 import { buildPaidBookingSms, buildRoomCodeSms } from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import type { Reservation } from "@/lib/types/reservation";
@@ -20,24 +19,26 @@ async function loadReservation(id: string): Promise<Reservation | null> {
   return data ? rowToReservation(data as ReservationRow) : null;
 }
 
-/** After GoTab payment — receipt SMS + paid confirmation email. */
-export async function notifyBookingPaid(reservationId: string): Promise<void> {
+/** After GoTab payment - receipt SMS. */
+export async function notifyBookingPaid(
+  reservationId: string,
+  requestOrigin?: string,
+): Promise<void> {
   const reservation = await loadReservation(reservationId);
   if (!reservation) return;
 
   if (reservation.guestPhone) {
-    await sendSms(reservation.guestPhone, buildPaidBookingSms(reservation));
-  }
-
-  if (reservation.guestEmail) {
-    await sendBookingConfirmationEmail({
-      reservation: { ...reservation, paymentStatus: "paid", status: "confirmed" },
-      payUrl: undefined,
-    });
+    await sendSms(
+      reservation.guestPhone,
+      buildPaidBookingSms(
+        { ...reservation, paymentStatus: "paid", status: "confirmed" },
+        requestOrigin,
+      ),
+    );
   }
 }
 
-/** After karaoke check-in — text the room iPad PIN (remaining time). */
+/** After karaoke check-in - text the room iPad PIN (remaining time). */
 export async function notifyRoomCode(
   reservation: Reservation,
   sessionCode: string,

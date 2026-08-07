@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
   };
   try {
     if (isGoTabConfigured()) {
-      processResult = await processGoTabWebhook(payload);
+      processResult = await processGoTabWebhook(payload, req.nextUrl.origin);
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : "process failed";

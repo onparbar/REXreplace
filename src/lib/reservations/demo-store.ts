@@ -247,11 +247,13 @@ export function demoListActiveRoomSessions(dayIso: string): import("@/lib/singa/
         latest.sessionCode === "STAFF" ||
         latest.sessionCode.startsWith("STAFF:") ||
         reservation.guestName.startsWith("Room Deck - "),
+      activatedAt: latest.activatedAt,
       expiresAt: latest.expiresAt,
       remainingSeconds: Math.max(
         0,
         Math.floor((parseISO(latest.expiresAt).getTime() - now.getTime()) / 1000),
       ),
+      source: "reservation",
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { CalendarDays, History, Plus } from "lucide-react";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
@@ -15,6 +15,7 @@ import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
 import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
 import { StaffBookingModal } from "@/components/dashboard/StaffBookingModal";
 import { useReservations } from "@/hooks/useReservations";
+import type { RoomLiveSession } from "@/lib/singa/session";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +48,44 @@ function formatDbError(message: string | null): string | null {
   return message;
 }
 
+type RoomTimerRow = {
+  resourceCode: string;
+  resourceName: string;
+  active: RoomLiveSession | null;
+};
+
+function liveSessionToReservation(room: RoomLiveSession): Reservation {
+  const createdAt = room.activatedAt || new Date().toISOString();
+  return {
+    id: `live-singa-${room.resourceCode}-${room.sessionId}`,
+    confirmationCode: "LIVE",
+    reservationToken: null,
+    resourceCode: room.resourceCode,
+    resourceName: room.resourceName,
+    bookingType: "karaoke",
+    guestName: room.guestName,
+    guestEmail: null,
+    guestPhone: null,
+    partySize: 1,
+    startsAt: room.activatedAt,
+    endsAt: room.expiresAt,
+    durationMinutes: Math.max(1, Math.ceil(room.remainingSeconds / 60)),
+    priceCents: 0,
+    paymentStatus: "paid",
+    status: "checked_in",
+    notes: "Live Singa room without a local reservation",
+    gotabReference: null,
+    gotabTabUuid: null,
+    gotabDepositTabUuid: null,
+    gotabLastSyncAt: null,
+    gotabSyncStatus: "live_singa",
+    vipAddon: null,
+    vipBookingKind: null,
+    createdAt,
+    updatedAt: createdAt,
+  };
+}
+
 export default function StaffSchedulePage() {
   const [staffTab, setStaffTab] = useState<"schedule" | "history">("schedule");
   const [day, setDay] = useState(() => new Date());
@@ -58,9 +97,38 @@ export default function StaffSchedulePage() {
     null,
   );
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [liveRooms, setLiveRooms] = useState<RoomLiveSession[]>([]);
 
   const { reservations, loading, error, demoMode, refetch } =
     useReservations(dayIso);
+
+  const loadLiveRooms = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/singa/rooms?day=${dayIso}`);
+      const body = (await res.json()) as {
+        rooms?: RoomTimerRow[];
+      };
+      if (!res.ok) return;
+      setLiveRooms(
+        (body.rooms ?? [])
+          .map((room) => room.active)
+          .filter((room): room is RoomLiveSession => Boolean(room)),
+      );
+    } catch {
+      setLiveRooms([]);
+    }
+  }, [dayIso]);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => {
+      void loadLiveRooms();
+    }, 0);
+    const refresh = window.setInterval(() => void loadLiveRooms(), 10_000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(refresh);
+    };
+  }, [loadLiveRooms]);
 
   const filtered = useMemo(
     () =>
@@ -79,6 +147,26 @@ export default function StaffSchedulePage() {
     () => filtered.filter((r) => r.paymentStatus === "paid"),
     [filtered],
   );
+
+  const timelineReservations = useMemo(() => {
+    const existingIds = new Set(paidScheduleReservations.map((r) => r.id));
+    const existingRooms = new Set(
+      paidScheduleReservations
+        .filter((r) => r.status === "checked_in")
+        .map((r) => r.resourceCode),
+    );
+    const liveOnly = liveRooms
+      .filter((room) => {
+        if (room.reservationId && existingIds.has(room.reservationId)) {
+          return false;
+        }
+        return !existingRooms.has(room.resourceCode);
+      })
+      .map((room) => liveSessionToReservation(room));
+    return [...paidScheduleReservations, ...liveOnly].sort((a, b) =>
+      a.startsAt.localeCompare(b.startsAt),
+    );
+  }, [liveRooms, paidScheduleReservations]);
 
   const selected =
     staffTab === "schedule"
@@ -166,9 +254,10 @@ export default function StaffSchedulePage() {
           <div className="dashboard-main">
             <HostTimeline
               day={day}
-              reservations={paidScheduleReservations}
+              reservations={timelineReservations}
               selectedId={selectedId}
               onSelect={(id) => {
+                if (id.startsWith("live-singa-")) return;
                 setSelectedId(id);
                 setHistorySelection(null);
               }}
@@ -189,7 +278,10 @@ export default function StaffSchedulePage() {
               setSelectedId(id);
               setHistorySelection(null);
             }}
-            onUpdated={refetch}
+            onUpdated={() => {
+              void refetch();
+              void loadLiveRooms();
+            }}
           />
         </>
       )}

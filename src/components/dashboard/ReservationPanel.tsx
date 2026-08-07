@@ -87,6 +87,7 @@ export function ReservationPanel({
     reservation.endsAt,
     new Date(nowMs),
   );
+  const beforeStart = new Date(nowMs) < parseISO(reservation.startsAt);
   const liveRemainingSeconds = activeSession
     ? Math.max(
         0,
@@ -114,7 +115,7 @@ export function ReservationPanel({
     await loadSinga();
     onUpdated();
     setMessage(
-      `Checked in — ${body.remainingMinutes} min code ${body.session.sessionCode} (guest enters on iPad)`,
+      `Checked in - ${body.remainingMinutes} min code ${body.session.sessionCode} (guest enters on iPad)`,
     );
   }
 
@@ -208,7 +209,7 @@ export function ReservationPanel({
       <dl className="detail-grid">
         <dt>When</dt>
         <dd>
-          {format(parseISO(reservation.startsAt), "EEE MMM d")} ·{" "}
+          {format(parseISO(reservation.startsAt), "EEE MMM d")} -{" "}
           {formatTimeRange(reservation.startsAt, reservation.endsAt)}
         </dd>
         <dt>Guests</dt>
@@ -238,7 +239,7 @@ export function ReservationPanel({
               ) : reservation.vipBookingKind === "event" ? (
                 <span className="addon-badge muted">Event (no add-on)</span>
               ) : (
-                "—"
+                    "-"
               )}
             </dd>
           </>
@@ -247,9 +248,9 @@ export function ReservationPanel({
 
       {(reservation.gotabTabUuid || reservation.gotabSyncStatus) && (
         <p className="section-note">
-          GoTab: {reservation.gotabTabUuid ?? "—"}
+          GoTab: {reservation.gotabTabUuid ?? "-"}
           {reservation.gotabSyncStatus
-            ? ` · ${reservation.gotabSyncStatus.replace(/_/g, " ")}`
+            ? ` - ${reservation.gotabSyncStatus.replace(/_/g, " ")}`
             : ""}
         </p>
       )}
@@ -289,11 +290,11 @@ export function ReservationPanel({
 
       {isKaraoke && (
         <section className="singa-section">
-          <h3>Singa · {reservation.resourceName}</h3>
+          <h3>Singa - {reservation.resourceName}</h3>
           <p className="section-note">
             Guests can self check-in at <strong>/checkin</strong> on the lobby
-            tablet. Before the start time, the Singa code uses the booked duration;
-            after the start time, it counts down to {formatVenueTime(reservation.endsAt)}.
+            tablet. Codes can start at the reservation time, then count down to{" "}
+            {formatVenueTime(reservation.endsAt)}.
           </p>
 
           {!activeSession && (
@@ -301,7 +302,9 @@ export function ReservationPanel({
               <p className="checkin-remaining-label">Time available at check-in</p>
               <p className="checkin-remaining-value">
                 {remainingAtCheckIn >= 5
-                  ? `${remainingAtCheckIn} min`
+                  ? beforeStart
+                    ? `Starts at ${formatVenueTime(reservation.startsAt)}`
+                    : `${remainingAtCheckIn} min`
                   : "Booking ended or under 5 min left"}
               </p>
               {differenceInMinutes(new Date(nowMs), parseISO(reservation.startsAt)) >
@@ -366,7 +369,7 @@ export function ReservationPanel({
               <button
                 type="button"
                 className="btn primary full"
-                disabled={busy || remainingAtCheckIn < 5}
+                disabled={busy || beforeStart || remainingAtCheckIn < 5}
                 onClick={checkInWithCode}
               >
                 Check in + generate code
@@ -406,6 +409,7 @@ export function ReservationPanel({
                 className="btn secondary full"
                 disabled={
                   busy ||
+                  beforeStart ||
                   customCode.length < SINGA_CODE_LENGTH ||
                   remainingAtCheckIn < 5
                 }

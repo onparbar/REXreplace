@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
+import Image from "next/image";
 import { VENUE_LOGO_URL, VENUE_NAME } from "@/lib/constants";
 import { formatTimeRange } from "@/lib/format";
 
@@ -28,17 +29,25 @@ type KioskReservationMatch = {
 };
 
 type LookupResult = {
-  email: string;
+  contact: string;
   matches: KioskReservationMatch[];
 };
 
 export default function KaraokeCheckInPage() {
-  const [email, setEmail] = useState("");
+  const [contact, setContact] = useState("");
   const [lookup, setLookup] = useState<LookupResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [startingId, setStartingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CheckInResult | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      setContact(params.get("phone") ?? params.get("email") ?? "");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   function bookNowHref() {
     const params = new URLSearchParams({
@@ -46,8 +55,8 @@ export default function KaraokeCheckInPage() {
       date: new Date().toISOString().slice(0, 10),
       guests: "1",
     });
-    const nextEmail = lookup?.email ?? email.trim();
-    if (nextEmail) params.set("email", nextEmail);
+    const nextContact = lookup?.contact ?? contact.trim();
+    if (nextContact) params.set("phone", nextContact);
     return `/?${params.toString()}#Karaoke%20Rooms`;
   }
 
@@ -61,7 +70,7 @@ export default function KaraokeCheckInPage() {
     const res = await fetch("/api/checkin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "lookup", email }),
+      body: JSON.stringify({ action: "lookup", contact }),
     });
     const body = await res.json();
     setLoading(false);
@@ -72,7 +81,7 @@ export default function KaraokeCheckInPage() {
     }
 
     setLookup({
-      email: body.email ?? email.trim(),
+      contact: body.contact ?? contact.trim(),
       matches: body.matches ?? [],
     });
   }
@@ -86,7 +95,7 @@ export default function KaraokeCheckInPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "checkin",
-        email: lookup?.email ?? email,
+        contact: lookup?.contact ?? contact,
         reservationId,
       }),
     });
@@ -102,7 +111,7 @@ export default function KaraokeCheckInPage() {
   }
 
   function reset() {
-    setEmail("");
+    setContact("");
     setLookup(null);
     setResult(null);
     setError(null);
@@ -112,32 +121,39 @@ export default function KaraokeCheckInPage() {
   return (
     <div className="checkin-page">
       <header className="checkin-header">
-        <img src={VENUE_LOGO_URL} alt={VENUE_NAME} className="checkin-logo" />
+        <Image
+          src={VENUE_LOGO_URL}
+          alt={VENUE_NAME}
+          width={220}
+          height={56}
+          className="checkin-logo"
+          priority
+        />
         <h1>Karaoke check-in</h1>
-        <p>Enter the email used for your booking.</p>
+        <p>Enter the phone number used for your booking.</p>
       </header>
 
       {!result ? (
         <>
           <form className="checkin-form" onSubmit={handleLookup}>
             <label>
-              Email
+              Phone number
               <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
+                type="tel"
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+                placeholder="330-990-6663"
+                autoComplete="tel"
                 required
               />
             </label>
             {error && <p className="form-error">{error}</p>}
             <button type="submit" className="customer-cta" disabled={loading}>
-              {loading ? "Looking…" : "Find my booking"}
+              {loading ? "Looking..." : "Find my booking"}
             </button>
             <p className="checkin-note">
-              Your timer starts when you check in — not when you booked. If you
-              arrive late, you only get the time left until your reservation ends.
+              Your timer can start at your reservation time. If you arrive late,
+              you only get the time left until your reservation ends.
             </p>
           </form>
 
@@ -157,14 +173,14 @@ export default function KaraokeCheckInPage() {
                           <p className="checkin-guest">{match.guestName}</p>
                           <h3>{match.resourceName}</h3>
                           <p className="checkin-match-time">
-                            {format(parseISO(match.startsAt), "EEE MMM d")} ·{" "}
+                            {format(parseISO(match.startsAt), "EEE MMM d")} -{" "}
                             {formatTimeRange(match.startsAt, match.endsAt)}
                           </p>
                         </div>
                         <p className="checkin-match-status">
                           {match.reason}
                           {match.canCheckIn && match.remainingMinutes > 0
-                            ? ` · ${match.remainingMinutes} min left`
+                            ? ` - ${match.remainingMinutes} min left`
                             : ""}
                         </p>
                         <button
@@ -174,7 +190,7 @@ export default function KaraokeCheckInPage() {
                           onClick={() => startRoom(match.id)}
                         >
                           {startingId === match.id
-                            ? "Starting…"
+                            ? "Starting..."
                             : match.canCheckIn
                               ? "Start this room"
                               : "Not ready yet"}
@@ -208,7 +224,7 @@ export default function KaraokeCheckInPage() {
                     setError(null);
                   }}
                 >
-                  Use another email
+                  Use another number
                 </button>
               </div>
             </section>
@@ -219,7 +235,7 @@ export default function KaraokeCheckInPage() {
           <p className="checkin-guest">Hi {result.guestName}</p>
           <h2>{result.resourceName}</h2>
           <p className="checkin-remaining">
-            {result.remainingMinutes} minutes · ends{" "}
+            {result.remainingMinutes} minutes - ends{" "}
             {format(parseISO(result.endsAt), "h:mm a")}
           </p>
           <div className="checkin-code-display" aria-label="Room code">
@@ -229,7 +245,7 @@ export default function KaraokeCheckInPage() {
             Enter this 4-character code on the <strong>room iPad</strong> to
             start karaoke.
             {result.alreadyCheckedIn
-              ? " (You were already checked in — here's your active code.)"
+              ? " (You were already checked in - here's your active code.)"
               : " We also texted it to your phone."}
           </p>
           <button type="button" className="customer-cta" onClick={reset}>

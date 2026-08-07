@@ -28,7 +28,7 @@ export type StaffWalkInInput = {
   payAtVenue?: boolean;
   vipBookingKind?: Reservation["vipBookingKind"];
   vipAddon?: Reservation["vipAddon"];
-  singaMode?: "guest_code" | "staff_timer";
+  singaMode?: "none" | "guest_code" | "staff_timer";
 };
 
 export type StaffWalkInResult = {
@@ -52,6 +52,7 @@ async function persistWalkInReservation(
   );
   const venueDay = reservationDayInVenue(startsAt);
   const paymentStatus = "paid";
+  const status = "confirmed";
 
   if (!isSupabaseConfigured()) {
     const existing = demoListReservations(venueDay);
@@ -70,7 +71,7 @@ async function persistWalkInReservation(
       startsAt,
       durationMinutes: input.durationMinutes,
       markPaid: paymentStatus === "paid",
-      status: "checked_in",
+      status,
       paymentStatus,
       notes: "Walk-in (staff)",
       vipAddon: input.vipAddon ?? null,
@@ -115,7 +116,7 @@ async function persistWalkInReservation(
       duration_minutes: input.durationMinutes,
       price_cents: priceCents,
       payment_status: paymentStatus,
-      status: "checked_in",
+      status,
       notes: "Walk-in (staff)",
       vip_addon: input.vipAddon ?? null,
       vip_booking_kind: input.vipBookingKind ?? null,
@@ -181,6 +182,16 @@ export async function createStaffWalkIn(
   });
 
   if (resource.bookingType === "vip") {
+    return {
+      reservation,
+      singaCode: null,
+      singaSession: null,
+      singaError: null,
+      demo,
+    };
+  }
+
+  if (input.singaMode === undefined || input.singaMode === "none") {
     return {
       reservation,
       singaCode: null,

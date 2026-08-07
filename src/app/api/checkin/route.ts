@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   guestCheckIn,
-  guestCheckInByEmail,
-  lookupGuestByEmail,
+  guestCheckInByContact,
+  lookupGuestByContact,
 } from "@/lib/booking/checkin";
 import { notifyRoomCode } from "@/lib/booking/fulfill-paid";
 
@@ -10,6 +10,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json()) as {
     action?: "lookup" | "checkin";
     code?: string;
+    contact?: string;
     email?: string;
     phone?: string;
     reservationId?: string;
@@ -17,10 +18,12 @@ export async function POST(req: NextRequest) {
 
   try {
     if (body.action === "lookup") {
-      const lookup = await lookupGuestByEmail(body.email ?? "");
+      const contact = body.contact ?? body.phone ?? body.email ?? "";
+      const lookup = await lookupGuestByContact(contact);
       return NextResponse.json({
         ok: true,
         lookup: true,
+        contact: lookup.contact,
         email: lookup.email,
         matches: lookup.matches,
         demo: lookup.demo,
@@ -29,8 +32,8 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "checkin" || body.reservationId || body.email) {
       if (body.reservationId) {
-        const result = await guestCheckInByEmail({
-          email: body.email ?? "",
+        const result = await guestCheckInByContact({
+          contact: body.contact ?? body.phone ?? body.email ?? "",
           reservationId: body.reservationId,
         });
 

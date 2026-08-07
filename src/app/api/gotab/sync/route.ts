@@ -5,10 +5,11 @@ import { todayInVenue } from "@/lib/venue-time";
 export async function POST(req: NextRequest) {
   const day =
     req.nextUrl.searchParams.get("day") ?? todayInVenue();
+  const origin = req.nextUrl.origin;
 
   try {
-    const pending = await syncGoTabPendingPayments(day);
-    const daySync = await syncGoTabForDay(day);
+    const pending = await syncGoTabPendingPayments(day, origin);
+    const daySync = await syncGoTabForDay(day, origin);
     return NextResponse.json({
       ...pending,
       updated: pending.updated + daySync.updated,

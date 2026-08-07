@@ -1,4 +1,5 @@
 import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
+import { RESOURCES, resourceByCode } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
@@ -32,13 +33,15 @@ import { reservationDayInVenue } from "@/lib/venue-time";
 export type RoomLiveSession = {
   resourceCode: string;
   resourceName: string;
-  reservationId: string;
+  reservationId: string | null;
   guestName: string;
   sessionId: string;
   sessionCode: string;
   staffStarted: boolean;
+  activatedAt: string;
   expiresAt: string;
   remainingSeconds: number;
+  source: "reservation" | "singa_device";
 };
 
 export const STAFF_SESSION_CODE = "STAFF";
@@ -80,6 +83,32 @@ function externalStaffSessionId(session: SingaSession): string | null {
 
 function normalizedDeviceName(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function resourceCodeForDevice(device: SingaTimerDevice): string | null {
+  const name = normalizedDeviceName(device.name);
+  const scored = RESOURCES.filter((resource) => resource.bookingType === "karaoke")
+    .map((resource) => {
+      const aliases = ROOM_DEVICE_ALIASES[resource.code] ?? [resource.code];
+      const normalizedAliases = aliases.map(normalizedDeviceName);
+      const exactIndex = normalizedAliases.findIndex((alias) => name === alias);
+      if (exactIndex >= 0) return { resourceCode: resource.code, score: exactIndex };
+
+      const fuzzyIndex = normalizedAliases.findIndex(
+        (alias) => name.includes(alias) || alias.includes(name),
+      );
+      if (fuzzyIndex >= 0) {
+        return { resourceCode: resource.code, score: 100 + fuzzyIndex };
+      }
+
+      return null;
+    })
+    .filter((entry): entry is { resourceCode: string; score: number } =>
+      Boolean(entry),
+    )
+    .sort((a, b) => a.score - b.score);
+
+  return scored[0]?.resourceCode ?? null;
 }
 
 function configuredDeviceId(resourceCode: string): string | null {
@@ -249,6 +278,12 @@ function minutesUntil(expiresAt: string, now = new Date()): number {
   );
 }
 
+function assertReservationHasStarted(reservation: Reservation): void {
+  if (new Date() < parseISO(reservation.startsAt)) {
+    throw new Error("Room code cannot be started before the reservation time");
+  }
+}
+
 async function activateOrSetSingaDevice(
   resourceCode: string,
   durationMinutes: number,
@@ -316,6 +351,8 @@ export async function startStaffSingaSession(
     throw new Error("Payment must be complete before room start");
   }
 
+  assertReservationHasStarted(reservation);
+
   if (!demo && !isSingaConfigured()) {
     throw new Error(
       "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
@@ -365,6 +402,8 @@ export async function checkInWithSinga(
     throw new Error("Payment must be complete before Singa check-in");
   }
 
+  assertReservationHasStarted(reservation);
+
   if (!isSingaConfigured()) {
     throw new Error(
       "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
@@ -380,7 +419,7 @@ export async function checkInWithSinga(
         );
   if (remainingMinutes < 5) {
     throw new Error(
-      "Less than 5 minutes remain on this booking — extend the reservation or mark no-show",
+      "Less than 5 minutes remain on this booking - extend the reservation or mark no-show",
     );
   }
 
@@ -568,7 +607,6 @@ export async function listLiveRoomSessions(
     if (!isSessionLive(session, now)) continue;
     if (row.status !== "checked_in") continue;
 
-    const { resourceByCode } = await import("@/lib/constants");
     const resource = resourceByCode(row.resource_code);
 
     rooms.push({
@@ -582,9 +620,47 @@ export async function listLiveRoomSessions(
         { guestName: row.guest_name },
         session,
       ),
+      activatedAt: session.activatedAt,
       expiresAt: session.expiresAt,
       remainingSeconds: sessionRemainingSeconds(session.expiresAt, now),
+      source: "reservation",
     });
+  }
+
+  const localActiveResources = new Set(rooms.map((room) => room.resourceCode));
+  if (isSingaConfigured()) {
+    try {
+      const devices = await listSingaTimerDevices();
+      for (const device of devices) {
+        const active = activeDeviceSession(device, now);
+        if (!active) continue;
+
+        const resourceCode = resourceCodeForDevice(device);
+        if (!resourceCode || localActiveResources.has(resourceCode)) continue;
+
+        const resource = resourceByCode(resourceCode);
+        rooms.push({
+          resourceCode,
+          resourceName: resource?.name ?? device.name,
+          reservationId: null,
+          guestName: "Live in Singa",
+          sessionId: String(active.id),
+          sessionCode: staffSessionCode(active.id),
+          staffStarted: true,
+          activatedAt:
+            active.activated_at ?? active.created_at ?? now.toISOString(),
+          expiresAt: active.expires_at,
+          remainingSeconds: sessionRemainingSeconds(active.expires_at, now),
+          source: "singa_device",
+        });
+        localActiveResources.add(resourceCode);
+      }
+    } catch (e) {
+      console.warn(
+        "[singa] Could not merge live device sessions:",
+        e instanceof Error ? e.message : e,
+      );
+    }
   }
 
   return rooms.sort((a, b) => a.resourceCode.localeCompare(b.resourceCode));

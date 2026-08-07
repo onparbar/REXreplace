@@ -1,6 +1,7 @@
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Reservation } from "@/lib/types/reservation";
+import { notifyBookingPaid } from "@/lib/booking/fulfill-paid";
 import {
   demoListAllReservations,
   demoListReservations,
@@ -72,6 +73,7 @@ async function applyGoTabUpdate(
   reservation: Reservation,
   tab: GoTabTabNode,
   paid: boolean,
+  requestOrigin?: string,
 ): Promise<boolean> {
   const patch: Partial<Reservation> & {
     gotabTabUuid?: string | null;
@@ -96,29 +98,38 @@ async function applyGoTabUpdate(
     if (cents > 0) patch.priceCents = cents;
   }
 
+  let ok: boolean;
   if (!isSupabaseConfigured()) {
     demoUpdateReservation(reservation.id, patch);
-    return true;
+    ok = true;
+  } else {
+    const supabase = createAdminClient();
+    const { error } = await supabase
+      .from("reservations")
+      .update({
+        gotab_tab_uuid: patch.gotabTabUuid,
+        gotab_reference: patch.gotabReference,
+        gotab_last_sync_at: patch.gotabLastSyncAt,
+        gotab_sync_status: patch.gotabSyncStatus,
+        payment_status: patch.paymentStatus,
+        status: patch.status,
+        price_cents: patch.priceCents,
+      })
+      .eq("id", reservation.id);
+    ok = !error;
   }
 
-  const supabase = createAdminClient();
-  const { error } = await supabase
-    .from("reservations")
-    .update({
-      gotab_tab_uuid: patch.gotabTabUuid,
-      gotab_reference: patch.gotabReference,
-      gotab_last_sync_at: patch.gotabLastSyncAt,
-      gotab_sync_status: patch.gotabSyncStatus,
-      payment_status: patch.paymentStatus,
-      status: patch.status,
-      price_cents: patch.priceCents,
-    })
-    .eq("id", reservation.id);
+  if (ok && paid && reservation.paymentStatus !== "paid") {
+    await notifyBookingPaid(reservation.id, requestOrigin);
+  }
 
-  return !error;
+  return ok;
 }
 
-export async function syncGoTabForDay(dayIso: string): Promise<SyncResult> {
+export async function syncGoTabForDay(
+  dayIso: string,
+  requestOrigin?: string,
+): Promise<SyncResult> {
   const result: SyncResult = {
     date: dayIso,
     tabsScanned: 0,
@@ -165,7 +176,7 @@ export async function syncGoTabForDay(dayIso: string): Promise<SyncResult> {
     if (!reservation) continue;
 
     const paid = tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
-    const ok = await applyGoTabUpdate(reservation, tab, paid);
+    const ok = await applyGoTabUpdate(reservation, tab, paid, requestOrigin);
     if (ok) result.updated++;
   }
 
@@ -175,6 +186,7 @@ export async function syncGoTabForDay(dayIso: string): Promise<SyncResult> {
 /** Sync GoTab tabs opened today (when guest pays) against all pending reservations. */
 export async function syncGoTabPendingPayments(
   calendarDayIso?: string,
+  requestOrigin?: string,
 ): Promise<SyncResult> {
   const result: SyncResult = {
     date: calendarDayIso ?? todayInVenue(),
@@ -233,7 +245,7 @@ export async function syncGoTabPendingPayments(
     if (!reservation) continue;
 
     const paid = tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
-    const ok = await applyGoTabUpdate(reservation, tab, paid);
+    const ok = await applyGoTabUpdate(reservation, tab, paid, requestOrigin);
     if (ok) result.updated++;
   }
 

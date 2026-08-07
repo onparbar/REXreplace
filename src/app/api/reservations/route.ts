@@ -76,6 +76,7 @@ export async function POST(req: NextRequest) {
     checkout?: boolean;
     staffWalkIn?: boolean;
     payAtVenue?: boolean;
+    singaMode?: StaffWalkInInput["singaMode"];
     vipAddon?: string;
     vipBookingKind?: string;
   };
@@ -105,6 +106,7 @@ export async function POST(req: NextRequest) {
         durationMinutes,
         markPaid: body.markPaid,
         payAtVenue: body.payAtVenue,
+        singaMode: body.singaMode,
         vipBookingKind: body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
         vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
       });
@@ -117,7 +119,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Public booking flow: create reservation + GoTab pay link + email
+  // Public booking flow: create reservation + GoTab pay link + SMS
   if (body.checkout === true) {
     const resourceCode = body.resourceCode?.trim();
     const guestName = body.guestName?.trim();
@@ -165,6 +167,7 @@ export async function POST(req: NextRequest) {
         reservation: result.reservation,
         payUrl: result.payUrl,
         singaCode: result.singaCode,
+        smsSent: result.smsSent,
         emailSent: result.emailSent,
         demo: result.demo,
       });
@@ -196,7 +199,7 @@ export async function POST(req: NextRequest) {
 
   if (partySize > resource.capacityMax || partySize < resource.capacityMin) {
     return NextResponse.json(
-      { error: `Party size must be ${resource.capacityMin}–${resource.capacityMax}` },
+      { error: `Party size must be ${resource.capacityMin}-${resource.capacityMax}` },
       { status: 400 },
     );
   }

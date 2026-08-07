@@ -149,7 +149,7 @@ export function RoomLiveTimers({
     <section className="room-live-panel">
       <div className="room-live-header">
         <h2>Room Deck</h2>
-        <p>{activeCount} live · {karaokeRooms.length - activeCount} standing by</p>
+        <p>{activeCount} live - {karaokeRooms.length - activeCount} standing by</p>
       </div>
 
       <div className="room-live-grid">
@@ -188,66 +188,81 @@ export function RoomLiveTimers({
                   <button
                     type="button"
                     className="room-live-guest"
-                    onClick={() => onSelectReservation?.(active.reservationId)}
+                    disabled={!active.reservationId}
+                    onClick={() => {
+                      if (active.reservationId) {
+                        onSelectReservation?.(active.reservationId);
+                      }
+                    }}
                   >
                     {active.guestName}
                   </button>
                   {active.staffStarted ? (
-                    <p className="room-live-pin">Staff timer running</p>
+                    <p className="room-live-pin">
+                      {active.source === "singa_device"
+                        ? "Live in Singa"
+                        : "Staff timer running"}
+                    </p>
                   ) : (
                     <p className="room-live-pin">
                       Guest code <strong>{active.sessionCode}</strong>
                     </p>
                   )}
-                  <div className="room-live-actions">
-                    <button
-                      type="button"
-                      className="btn secondary compact"
-                      disabled={busyKey !== null}
-                      onClick={() =>
-                        sessionAction(
-                          active.reservationId,
-                          active.sessionId,
-                          { adjustMinutes: -15 },
-                          `${room.resourceCode}-minus`,
-                        )
-                      }
-                      aria-label="Subtract 15 minutes"
-                    >
-                      <Minus size={14} /> 15m
-                    </button>
-                    <button
-                      type="button"
-                      className="btn secondary compact"
-                      disabled={busyKey !== null}
-                      onClick={() =>
-                        sessionAction(
-                          active.reservationId,
-                          active.sessionId,
-                          { adjustMinutes: 15 },
-                          `${room.resourceCode}-plus`,
-                        )
-                      }
-                      aria-label="Add 15 minutes"
-                    >
-                      <Plus size={14} /> 15m
-                    </button>
-                    <button
-                      type="button"
-                      className="btn danger compact"
-                      disabled={busyKey !== null}
-                      onClick={() =>
-                        sessionAction(
-                          active.reservationId,
-                          active.sessionId,
-                          { endSession: true },
-                          `${room.resourceCode}-end`,
-                        )
-                      }
-                    >
-                      <Power size={14} /> Off
-                    </button>
-                  </div>
+                  {active.reservationId ? (
+                    <div className="room-live-actions">
+                      <button
+                        type="button"
+                        className="btn secondary compact"
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          sessionAction(
+                            active.reservationId!,
+                            active.sessionId,
+                            { adjustMinutes: -15 },
+                            `${room.resourceCode}-minus`,
+                          )
+                        }
+                        aria-label="Subtract 15 minutes"
+                      >
+                        <Minus size={14} /> 15m
+                      </button>
+                      <button
+                        type="button"
+                        className="btn secondary compact"
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          sessionAction(
+                            active.reservationId!,
+                            active.sessionId,
+                            { adjustMinutes: 15 },
+                            `${room.resourceCode}-plus`,
+                          )
+                        }
+                        aria-label="Add 15 minutes"
+                      >
+                        <Plus size={14} /> 15m
+                      </button>
+                      <button
+                        type="button"
+                        className="btn danger compact"
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          sessionAction(
+                            active.reservationId!,
+                            active.sessionId,
+                            { endSession: true },
+                            `${room.resourceCode}-end`,
+                          )
+                        }
+                      >
+                        <Power size={14} /> Off
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="section-note">
+                      No local reservation block. Manage this one in Singa.
+                    </p>
+                  )}
                 </>
               ) : (
                 <>

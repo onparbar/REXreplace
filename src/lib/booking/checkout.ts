@@ -1,6 +1,5 @@
 import { addMinutes } from "date-fns";
 import { resourceByCode } from "@/lib/constants";
-import { sendBookingConfirmationEmail } from "@/lib/email/send";
 import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
@@ -8,6 +7,8 @@ import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import { buildCheckoutBookingSms } from "@/lib/sms/messages";
+import { sendSms } from "@/lib/sms/twilio";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
@@ -30,6 +31,7 @@ export type BookCheckoutResult = {
   reservation: Reservation;
   payUrl: string | null;
   singaCode: string | null;
+  smsSent: boolean;
   emailSent: boolean;
   demo: boolean;
 };
@@ -224,17 +226,19 @@ export async function bookWithCheckout(
     input.checkoutOrigin,
   );
 
-  const emailResult = await sendBookingConfirmationEmail({
-    reservation: withTab,
-    payUrl: payUrl ?? undefined,
-    appOrigin: input.checkoutOrigin,
-  });
+  const smsSent = withTab.guestPhone
+    ? await sendSms(
+        withTab.guestPhone,
+        buildCheckoutBookingSms(withTab, payUrl, input.checkoutOrigin),
+      )
+    : false;
 
   return {
     reservation: withTab,
     payUrl,
     singaCode: null,
-    emailSent: emailResult.sent,
+    smsSent,
+    emailSent: false,
     demo,
   };
 }

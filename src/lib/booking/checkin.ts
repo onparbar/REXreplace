@@ -26,7 +26,7 @@ import type {
 import { phonesMatch } from "@/lib/phone";
 import { formatVenueTime } from "@/lib/venue-time";
 
-const EARLY_CHECKIN_MINUTES = 15;
+const EARLY_CHECKIN_MINUTES = 0;
 const LOOKUP_PAST_HOURS = 12;
 const LOOKUP_FUTURE_DAYS = 7;
 
@@ -44,6 +44,7 @@ export type KioskReservationMatch = {
 };
 
 export type GuestLookupResult = {
+  contact: string;
   email: string;
   matches: KioskReservationMatch[];
   demo: boolean;
@@ -74,6 +75,14 @@ export function matchesCheckInEmail(
 ): boolean {
   if (!reservation.guestEmail) return false;
   return normalizeEmail(reservation.guestEmail) === normalizeEmail(input);
+}
+
+export function matchesCheckInPhone(
+  reservation: Reservation,
+  input: string,
+): boolean {
+  if (!reservation.guestPhone) return false;
+  return phonesMatch(reservation.guestPhone, input);
 }
 
 async function listAllReservations(): Promise<Reservation[]> {
@@ -160,7 +169,7 @@ function kioskCheckInState(
     canCheckIn: true,
     reason:
       reservation.status === "checked_in"
-        ? "Already checked in — show active code"
+        ? "Already checked in - show active code"
         : "Ready to start",
     remainingMinutes,
   };
@@ -185,17 +194,22 @@ function toKioskMatch(
   };
 }
 
-export async function lookupGuestByEmail(
-  email: string,
+export async function lookupGuestByContact(
+  contact: string,
 ): Promise<GuestLookupResult> {
-  const normalized = normalizeEmail(email);
-  if (!normalized) throw new Error("Enter the email on your booking");
+  const normalized = contact.trim();
+  if (!normalized) throw new Error("Enter the phone number on your booking");
 
   const demo = !isSupabaseConfigured();
   const now = new Date();
   const reservations = await listAllReservations();
   const matches = reservations
-    .filter((r) => matchesCheckInEmail(r, normalized))
+    .filter(
+      (r) =>
+        matchesCheckInPhone(r, normalized) ||
+        matchesCheckInEmail(r, normalized) ||
+        matchesCheckInCode(r, normalized),
+    )
     .filter((r) => isInKioskLookupWindow(r, now))
     .sort(
       (a, b) =>
@@ -205,7 +219,7 @@ export async function lookupGuestByEmail(
     .slice(0, 6)
     .map((r) => toKioskMatch(r, now));
 
-  return { email: normalized, matches, demo };
+  return { contact: normalized, email: normalizeEmail(normalized), matches, demo };
 }
 
 export type GuestCheckInResult = {
@@ -236,7 +250,7 @@ export async function guestCheckIn(input: {
     }
     if (byPhone.length > 1) {
       throw new Error(
-        "Multiple bookings match — use your full confirmation code",
+        "Multiple bookings match - use your full confirmation code",
       );
     }
   }
@@ -246,25 +260,32 @@ export async function guestCheckIn(input: {
   }
   if (matches.length > 1) {
     throw new Error(
-      "Multiple bookings match — add the phone number on your booking",
+      "Multiple bookings match - add the phone number on your booking",
     );
   }
 
   return performCheckIn(matches[0], demo);
 }
 
-export async function guestCheckInByEmail(input: {
-  email: string;
+export async function guestCheckInByContact(input: {
+  contact: string;
   reservationId: string;
 }): Promise<GuestCheckInResult> {
-  const email = normalizeEmail(input.email);
-  if (!email) throw new Error("Enter the email on your booking");
+  const contact = input.contact.trim();
+  if (!contact) throw new Error("Enter the phone number on your booking");
   if (!input.reservationId) throw new Error("Choose a booking to check in");
 
   const demo = !isSupabaseConfigured();
   const reservation = await getReservationById(input.reservationId, demo);
-  if (!reservation || !matchesCheckInEmail(reservation, email)) {
-    throw new Error("No booking found for that email");
+  if (
+    !reservation ||
+    !(
+      matchesCheckInPhone(reservation, contact) ||
+      matchesCheckInEmail(reservation, contact) ||
+      matchesCheckInCode(reservation, contact)
+    )
+  ) {
+    throw new Error("No booking found for that phone number");
   }
 
   return performCheckIn(reservation, demo);
@@ -279,7 +300,7 @@ async function performCheckIn(
   }
 
   if (reservation.paymentStatus !== "paid") {
-    throw new Error("Payment is not complete yet — finish paying online first");
+    throw new Error("Payment is not complete yet - finish paying online first");
   }
 
   if (!["confirmed", "checked_in"].includes(reservation.status)) {
@@ -293,7 +314,7 @@ async function performCheckIn(
   );
   if (now < earliest) {
     throw new Error(
-      `Too early — check in from ${formatVenueTime(earliest)} (${EARLY_CHECKIN_MINUTES} min before your slot)`,
+      `Too early - check in from ${formatVenueTime(earliest)}`,
     );
   }
 

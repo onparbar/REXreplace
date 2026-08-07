@@ -95,6 +95,8 @@ export type SingaCodeRecord = {
 export type SingaTimerSession = {
   id: number | string;
   expires_at: string;
+  activated_at?: string;
+  created_at?: string;
   is_active?: boolean;
   count?: number;
 };

@@ -2878,6 +2878,12 @@ body:has(.staff-dashboard-page) {
   color: #135c2e;
 }
 
+.staff-dashboard-page .booking-block.external-live {
+  cursor: default;
+  border-style: dashed;
+  background: #e8fff0;
+}
+
 .staff-dashboard-page .booking-block.soon {
   border-color: #ffc6ba;
   border-left-color: var(--staff-coral);

@@ -180,6 +180,13 @@ export async function POST(
     );
   }
 
+  if (new Date() < parseISO(loaded.reservation.startsAt)) {
+    return NextResponse.json(
+      { error: "Room code cannot be started before the reservation time" },
+      { status: 400 },
+    );
+  }
+
   if (body.autoGenerate) {
     try {
       const result = await checkInWithSinga(loaded.reservation, loaded.demo);

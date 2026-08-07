@@ -37,7 +37,10 @@ function defaultRedirectUrl(
   if (!base) return null;
 
   const url = new URL("/checkin", stripTrailingSlash(base));
-  if (reservation.guestEmail) {
+  const phone = formatPhoneForGoTab(reservation.guestPhone);
+  if (phone) {
+    url.searchParams.set("phone", phone);
+  } else if (reservation.guestEmail) {
     url.searchParams.set("email", reservation.guestEmail);
   }
   return url.toString();

@@ -135,10 +135,13 @@ export function HostTimeline({
                   const left = offsetPercent(ev.startsAt, anchor);
                   const width = widthPercent(ev.startsAt, ev.endsAt);
                   const isVip = ev.bookingType === "vip";
+                  const isExternalLive = ev.id.startsWith("live-singa-");
                   const starts = parseISO(ev.startsAt);
                   const minsUntilStart = differenceInMinutes(starts, now);
                   const status =
-                    ev.status === "checked_in"
+                    isExternalLive
+                      ? "Singa"
+                      : ev.status === "checked_in"
                       ? "Live"
                       : minsUntilStart >= 0 && minsUntilStart <= 60
                         ? "Soon"
@@ -151,12 +154,14 @@ export function HostTimeline({
                         "booking-block",
                         isVip && "vip",
                         ev.status === "checked_in" && "live",
+                        isExternalLive && "external-live",
                         status === "Soon" && "soon",
                         selectedId === ev.id && "selected",
                       )}
                       style={{ left: `${left}%`, width: `${width}%` }}
+                      disabled={isExternalLive}
                       onClick={() => onSelect(ev.id)}
-                      title={`${ev.guestName} · ${formatVenueTime(ev.startsAt)}-${formatVenueTime(ev.endsAt)} · ${ev.confirmationCode}`}
+                      title={`${ev.guestName} - ${formatVenueTime(ev.startsAt)}-${formatVenueTime(ev.endsAt)} - ${ev.confirmationCode}`}
                     >
                       <span className="booking-main-line">
                         <span className="booking-name">{ev.guestName}</span>
@@ -187,7 +192,7 @@ export function HostTimeline({
       </div>
 
       <p className="timeline-hint">
-        Paid board · {formatVenueTime(anchor)}-{formatVenueTime(addMinutes(anchor, TOTAL_MINUTES))}
+        Paid board - {formatVenueTime(anchor)}-{formatVenueTime(addMinutes(anchor, TOTAL_MINUTES))}
       </p>
     </div>
   );

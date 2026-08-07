@@ -23,7 +23,7 @@ async function findReservationByTabUuid(tabUuid: string) {
   return data ? rowToReservation(data as ReservationRow) : null;
 }
 
-async function markPaidByTabUuid(tabUuid: string) {
+async function markPaidByTabUuid(tabUuid: string, requestOrigin?: string) {
   const reservation = await findReservationByTabUuid(tabUuid);
   if (!reservation) return { ok: false, reason: "no_linked_reservation" };
 
@@ -34,7 +34,7 @@ async function markPaidByTabUuid(tabUuid: string) {
   });
 
   if (!wasPaid && updated) {
-    await notifyBookingPaid(updated.id);
+    await notifyBookingPaid(updated.id, requestOrigin);
   }
 
   return { ok: true, reservationId: reservation.id };
@@ -42,6 +42,7 @@ async function markPaidByTabUuid(tabUuid: string) {
 
 export async function processGoTabWebhook(
   payload: GoTabWebhookPayload,
+  requestOrigin?: string,
 ): Promise<{ action: string; detail?: string }> {
   const type = payload.type;
   const tabUuid =
@@ -49,7 +50,7 @@ export async function processGoTabWebhook(
     (typeof payload.data?.tabUuid === "string" ? payload.data.tabUuid : null);
 
   if (type === "CLOSE_TAB" && tabUuid) {
-    const result = await markPaidByTabUuid(tabUuid);
+    const result = await markPaidByTabUuid(tabUuid, requestOrigin);
     if (result.ok) {
       return { action: "marked_paid", detail: result.reservationId };
     }
