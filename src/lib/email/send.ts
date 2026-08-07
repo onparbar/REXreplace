@@ -20,7 +20,7 @@ export async function sendBookingConfirmationEmail(
 
   const from =
     process.env.BOOKING_EMAIL_FROM?.trim() ||
-    "On Par Entertainment <bookings@onparbar.com>";
+    "On Par Entertainment <info@onparbar.com>";
   const { subject, text, html } = buildBookingConfirmationEmail(input);
 
   // Dev fallback: save email locally (view at /dev/emails)

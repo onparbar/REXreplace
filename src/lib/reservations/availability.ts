@@ -69,7 +69,12 @@ export function availableSlotsForResource(
   resourceCode: string,
   durationMinutes: number,
   existing: Reservation[],
-  options?: { openHour?: number; closeHour?: number; stepMinutes?: number },
+  options?: {
+    openHour?: number;
+    closeHour?: number;
+    stepMinutes?: number;
+    excludeReservationId?: string;
+  },
 ): AvailableSlot[] {
   const openHour = options?.openHour ?? 11;
   const closeHour = options?.closeHour ?? 23;
@@ -94,7 +99,15 @@ export function availableSlotsForResource(
     const endTime = parseISO(endsAt);
     const closeLimit = venueDateTimeToUtc(dayIso, closeHour);
     if (endTime > closeLimit) continue;
-    if (!overlapsExisting(dayReservations, resourceCode, startsAt, endsAt)) {
+    if (
+      !overlapsExisting(
+        dayReservations,
+        resourceCode,
+        startsAt,
+        endsAt,
+        options?.excludeReservationId,
+      )
+    ) {
       available.push({
         startsAt,
         label: formatVenueTime(slot),

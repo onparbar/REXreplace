@@ -112,11 +112,12 @@ async function persistReservation(
   }
 
   const confirmationCode = generateConfirmationCode(input.resourceCode);
+  const modifyToken = crypto.randomUUID();
   const { data, error } = await supabase
     .from("reservations")
     .insert({
       confirmation_code: confirmationCode,
-      reservation_token: confirmationCode,
+      reservation_token: modifyToken,
       resource_code: input.resourceCode,
       booking_type: resource.bookingType,
       guest_name: input.guestName,
@@ -226,6 +227,7 @@ export async function bookWithCheckout(
   const emailResult = await sendBookingConfirmationEmail({
     reservation: withTab,
     payUrl: payUrl ?? undefined,
+    appOrigin: input.checkoutOrigin,
   });
 
   return {
