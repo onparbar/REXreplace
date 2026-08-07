@@ -159,6 +159,7 @@ export async function POST(req: NextRequest) {
         startsAt,
         durationMinutes,
         vipAddon: body.vipAddon as BookCheckoutInput["vipAddon"],
+        checkoutOrigin: req.nextUrl.origin,
       });
       return NextResponse.json({
         reservation: result.reservation,

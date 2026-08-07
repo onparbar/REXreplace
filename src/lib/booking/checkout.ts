@@ -1,6 +1,7 @@
 import { addMinutes } from "date-fns";
 import { resourceByCode } from "@/lib/constants";
 import { sendBookingConfirmationEmail } from "@/lib/email/send";
+import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
@@ -22,6 +23,7 @@ export type BookCheckoutInput = {
   startsAt: string;
   durationMinutes: number;
   vipAddon?: Reservation["vipAddon"];
+  checkoutOrigin?: string;
 };
 
 export type BookCheckoutResult = {
@@ -144,6 +146,7 @@ async function attachGoTabCheckout(
   reservation: Reservation,
   phoneNumber: string,
   demo: boolean,
+  checkoutOrigin?: string,
 ): Promise<{ payUrl: string | null; reservation: Reservation }> {
   if (!isGoTabConfigured()) {
     return { payUrl: null, reservation };
@@ -158,6 +161,12 @@ async function attachGoTabCheckout(
   if (!tab.href) {
     throw new Error("GoTab did not return a payment link");
   }
+  const payUrl = buildGoTabLiteCheckoutUrl(
+    tab.href,
+    reservation,
+    phoneNumber,
+    checkoutOrigin,
+  );
 
   const patch = {
     gotabTabUuid: tab.tabUuid ?? null,
@@ -168,7 +177,7 @@ async function attachGoTabCheckout(
 
   if (demo) {
     const updated = demoUpdateReservation(reservation.id, patch);
-    return { payUrl: tab.href, reservation: updated ?? reservation };
+    return { payUrl, reservation: updated ?? reservation };
   }
 
   const supabase = createAdminClient();
@@ -185,7 +194,7 @@ async function attachGoTabCheckout(
     .single();
 
   return {
-    payUrl: tab.href,
+    payUrl,
     reservation: data
       ? rowToReservation(data as ReservationRow)
       : { ...reservation, ...patch },
@@ -211,6 +220,7 @@ export async function bookWithCheckout(
     created,
     input.guestPhone,
     demo,
+    input.checkoutOrigin,
   );
 
   const emailResult = await sendBookingConfirmationEmail({

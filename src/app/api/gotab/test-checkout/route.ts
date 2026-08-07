@@ -5,6 +5,7 @@ import { createDepositTab } from "@/lib/gotab/rest";
 import { resolveGoTabMap } from "@/lib/gotab/map-resolver";
 import { gotabGraphQL } from "@/lib/gotab/client";
 import { demoCreateReservation } from "@/lib/reservations/demo-store";
+import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
 
 const TAB_HREF_QUERY = `query TabHref($locationUuid: String!, $tabUuid: String!) {
   location(locationUuid: $locationUuid) {
@@ -111,6 +112,14 @@ export async function POST(req: NextRequest) {
       } catch {
         payUrl = `https://gotab.io/loc/${cfg.locationUuid}/tabs/${tab.tabUuid}`;
       }
+    }
+    if (payUrl) {
+      payUrl = buildGoTabLiteCheckoutUrl(
+        payUrl,
+        reservation,
+        phoneNumber,
+        req.nextUrl.origin,
+      );
     }
 
     return NextResponse.json({

@@ -16,6 +16,17 @@ Same API credentials as **Connectsalessupa** can be reused.
 
 Optional: `GOTAB_WEBHOOK_SECRET` for webhook signature verification.
 
+Checkout links are returned in GoTab lite mode so guests see the focused
+pay-in-full screen. The app also appends the guest phone and a post-payment
+redirect. By default the redirect goes to `/checkin` on `NEXT_PUBLIC_APP_URL`
+or the current request host. To force a specific confirmation page, set:
+
+```env
+GOTAB_CHECKOUT_REDIRECT_URL=https://your-app.vercel.app/checkin
+```
+
+The redirect URL supports `{id}`, `{token}`, and `{confirmationCode}` placeholders.
+
 ---
 
 ## How auto-discovery works
