@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { format, isToday, parseISO } from "date-fns";
 import {
-  Calendar,
-  ChevronDown,
+  ArrowDown,
+  ArrowRight,
   ChevronLeft,
-  Info,
-  Plus,
+  Clock3,
+  Music2,
+  Sparkles,
+  Users,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -16,14 +17,13 @@ import {
   RESOURCES,
   VENUE_ABOUT,
   VENUE_ABOUT_NOTE,
-  VENUE_HERO_URL,
   VENUE_LOGO_URL,
   VENUE_NAME,
-  VENUE_PHONE,
   resourcePublicName,
   type ResourceDef,
 } from "@/lib/constants";
 import { CustomerRoomDetails } from "@/components/book/CustomerRoomDetails";
+import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
 import {
   displayHourlyRateCents,
   displayPriceContext,
@@ -31,6 +31,7 @@ import {
 import type { VipAddonCode } from "@/lib/types/reservation";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { todayInVenue } from "@/lib/venue-time";
 
 type TypeFilter = "all" | "karaoke" | "vip";
 type Step = "packages" | "details";
@@ -48,18 +49,12 @@ function filterToHash(filter: TypeFilter): string {
   return "";
 }
 
-function formatDateLabel(dateIso: string): string {
-  const d = parseISO(`${dateIso}T12:00:00`);
-  const label = format(d, "EEE, MMM d");
-  return isToday(d) ? `${label} (Today)` : label;
-}
-
 export function CustomerBookingPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const initialDate =
-    searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+    searchParams.get("date") ?? todayInVenue();
   const initialGuests = Math.max(
     1,
     Number(searchParams.get("guests")) || 1,
@@ -82,9 +77,6 @@ export function CustomerBookingPage() {
   const [guestPhone, setGuestPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"packages" | "inquiry">(
-    "packages",
-  );
 
   const syncUrl = useCallback(
     (patch: { date?: string; guests?: number; room?: string | null }) => {
@@ -119,6 +111,34 @@ export function CustomerBookingPage() {
     });
   }, [typeFilter]);
 
+  const karaokeRoomCount = RESOURCES.filter(
+    (room) => room.bookingType === "karaoke",
+  ).length;
+  const vipSectionCount = RESOURCES.filter(
+    (room) => room.bookingType === "vip",
+  ).length;
+  const roomGroups = [
+    {
+      key: "karaoke",
+      eyebrow: "Take the mic",
+      label: "private karaoke rooms",
+      rooms: rooms.filter((room) => room.bookingType === "karaoke"),
+    },
+    {
+      key: "vip",
+      eyebrow: "Turn it up",
+      label: "VIP sections",
+      rooms: rooms.filter((room) => room.bookingType === "vip"),
+    },
+  ].filter((group) => group.rooms.length > 0);
+
+  const catalogHeading =
+    typeFilter === "all"
+      ? `${karaokeRoomCount} karaoke rooms + ${vipSectionCount} VIP sections ready for your main character moment`
+      : typeFilter === "karaoke"
+        ? `${karaokeRoomCount} karaoke rooms ready for your main character moment`
+        : `${vipSectionCount} VIP sections ready for your main character moment`;
+
   function setCategory(filter: TypeFilter) {
     setTypeFilter(filter);
     const hash = filterToHash(filter);
@@ -129,11 +149,19 @@ export function CustomerBookingPage() {
   }
 
   function selectRoom(room: ResourceDef) {
+    if (typeof window !== "undefined") {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
     setSelectedResource(room);
     setGuests(Math.min(guests, room.capacityMax));
     setStep("details");
     setError(null);
     syncUrl({ room: room.code });
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   }
 
   function backToPackages() {
@@ -200,7 +228,7 @@ export function CustomerBookingPage() {
 
   return (
     <div className="customer-shell">
-      <header className="customer-topbar">
+      <header className={cn("customer-topbar", step === "packages" && "over-hero")}>
         {step === "details" ? (
           <button
             type="button"
@@ -220,208 +248,228 @@ export function CustomerBookingPage() {
             width={260}
             height={52}
             className="customer-logo-img"
-            priority
+            loading="eager"
           />
         </Link>
-        <a
-          href={`tel:${VENUE_PHONE.replace(/\D/g, "")}`}
-          className="customer-icon-btn"
-          aria-label="Contact"
-        >
-          <Info size={20} />
-        </a>
+        <span className="customer-topbar-spacer" aria-hidden="true" />
       </header>
 
       {step === "packages" && (
         <>
-          <div
-            className="customer-hero"
-            style={{ backgroundImage: `url(${VENUE_HERO_URL})` }}
-          />
-
-          <section className="customer-desktop-intro">
-            <h2>Plan Your Visit</h2>
-            <p>{VENUE_ABOUT}</p>
-            <p>{VENUE_ABOUT_NOTE}</p>
+          <section className="customer-hero" aria-labelledby="booking-hero-title">
+            <Image
+              src="/images/karaoke-nightlife.jpg"
+              alt="A lively neon-lit night out with friends"
+              fill
+              sizes="100vw"
+              className="customer-hero-image"
+              preload
+            />
+            <div className="customer-hero-shade" />
+            <div className="customer-hero-content">
+              <p className="customer-eyebrow">
+                <Sparkles size={16} /> On Par Entertainment
+              </p>
+              <h1 id="booking-hero-title">
+                Private karaoke rooms + VIP sections.
+              </h1>
+              <p className="customer-hero-lead">
+                Your crew. Your songs. Zero strangers.
+              </p>
+              <a className="customer-hero-cta" href="#customer-booking">
+                Find your space <ArrowDown size={18} />
+              </a>
+            </div>
+            <div className="customer-hero-facts" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
           </section>
 
-          <div className="customer-shell-main">
-          <div className="customer-tabs">
-            <button
-              type="button"
-              className={cn(
-                "customer-tab",
-                activeTab === "packages" && "active",
-              )}
-              onClick={() => setActiveTab("packages")}
-            >
-              Event Packages
-            </button>
-            <button
-              type="button"
-              className={cn(
-                "customer-tab",
-                activeTab === "inquiry" && "active",
-              )}
-              onClick={() => setActiveTab("inquiry")}
-            >
-              Event Inquiry
-            </button>
-          </div>
-
-          {activeTab === "inquiry" ? (
-            <section className="customer-inquiry">
-              <h2>Event Inquiry</h2>
-              <p>
-                For large groups, private events, or questions about packages,
-                call us at{" "}
-                <a href={`tel:${VENUE_PHONE.replace(/\D/g, "")}`}>
-                  {VENUE_PHONE}
-                </a>
-                .
-              </p>
-            </section>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="customer-date-row"
-                onClick={() =>
-                  (
-                    document.getElementById(
-                      "customer-date-input",
-                    ) as HTMLInputElement | null
-                  )?.showPicker?.()
-                }
-              >
-                <Calendar size={20} className="customer-date-icon" />
-                <div className="customer-date-label">
-                  <span>Select Date</span>
-                  <strong suppressHydrationWarning>
-                    {formatDateLabel(date)}
-                  </strong>
-                </div>
-                <ChevronDown size={18} className="customer-date-chevron" />
-                <input
-                  id="customer-date-input"
-                  type="date"
-                  value={date}
-                  onChange={(e) => {
-                    setDate(e.target.value);
-                    syncUrl({ date: e.target.value });
-                  }}
-                />
-              </button>
-
-              <h2 className="customer-section-title">Choose your package</h2>
-
-              <div className="customer-filters">
-                {(
-                  [
-                    ["all", "All"],
-                    ["karaoke", "Karaoke Rooms"],
-                    ["vip", "VIP Rooms"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={cn(
-                      "customer-filter",
-                      typeFilter === key && "active",
-                    )}
-                    onClick={() => setCategory(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
+          <main className="customer-shell-main" id="customer-booking">
+            <div className="customer-booking-intro">
+              <div>
+                <p className="customer-eyebrow">Book your space</p>
+                <h2>Pick the vibe. We’ll hold the mic.</h2>
               </div>
+              <p>
+                Select a date, compare karaoke rooms and VIP sections, and lock
+                in your reservation in just a few steps.
+              </p>
+            </div>
 
-              <ul className="customer-packages">
-                {rooms.map((room) => (
-                  <li key={room.code}>
-                    <button
-                      type="button"
-                      className="customer-package-card"
-                      onClick={() => selectRoom(room)}
-                    >
-                      <div className="customer-package-image">
-                        {room.imageUrl ? (
-                          <img
-                            src={room.imageUrl}
-                            alt={resourcePublicName(room)}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              background:
-                                room.imageGradient ??
-                                "linear-gradient(135deg, #222, #444)",
-                              width: "100%",
-                              height: "100%",
-                            }}
-                          />
-                        )}
-                      </div>
-                      <div className="customer-package-body">
-                        <h3>{resourcePublicName(room)}</h3>
-                        <p className="customer-package-price">
-                          {formatMoney(displayHourlyRateCents(room, date))}{" "}
-                          <span>{displayPriceContext(room, date)}</span>
-                        </p>
-                        <p className="customer-package-meta">
-                          {room.capacityMin}-{room.capacityMax} Guests
-                        </p>
-                        <p className="customer-package-meta">
-                          {room.minHours}-{room.maxHours} Hrs
-                        </p>
-                      </div>
-                      <Plus size={20} className="customer-package-plus" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            <>
+                <section className="customer-booking-controls" aria-label="Booking filters">
+                  <div className="customer-date-block">
+                    <p className="customer-control-label">When are you coming?</p>
+                    <CustomerDatePicker
+                      date={date}
+                      onChange={(nextDate) => {
+                        setDate(nextDate);
+                        syncUrl({ date: nextDate });
+                      }}
+                    />
+                  </div>
 
-              <footer className="customer-about">
-                <h3>About Our Venue</h3>
-                <p>{VENUE_ABOUT}</p>
-                <p className="customer-about-note">{VENUE_ABOUT_NOTE}</p>
-                <p className="customer-about-note">
-                  We do not offer refunds.
-                </p>
-              </footer>
-            </>
-          )}
-          </div>
+                  <div className="customer-filter-block">
+                    <p className="customer-control-label">What are you booking?</p>
+                    <div className="customer-filters">
+                      {(
+                        [
+                          ["all", "All spaces"],
+                          ["karaoke", "Karaoke"],
+                          ["vip", "VIP sections"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={cn(
+                            "customer-filter",
+                            typeFilter === key && "active",
+                          )}
+                          onClick={() => setCategory(key)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                <div className="customer-section-heading">
+                  <div>
+                    <p className="customer-eyebrow">Choose your setting</p>
+                    <h2>{catalogHeading}</h2>
+                  </div>
+                  <Music2 size={30} aria-hidden="true" />
+                </div>
+
+                <div className="customer-room-groups">
+                  {roomGroups.map((group) => (
+                    <section className="customer-room-group" key={group.key}>
+                      <div className="customer-room-group-heading">
+                        <p className="customer-eyebrow">{group.eyebrow}</p>
+                        <h3>
+                          {group.rooms.length} {group.label}
+                        </h3>
+                      </div>
+
+                      <ul className="customer-packages">
+                        {group.rooms.map((room) => (
+                          <li key={room.code}>
+                            <button
+                              type="button"
+                              className="customer-package-card"
+                              onClick={() => selectRoom(room)}
+                            >
+                                <div
+                                  className={cn(
+                                    "customer-package-image",
+                                    room.bookingType === "vip" && "vip-image",
+                                  )}
+                                >
+                                {room.imageUrl ? (
+                                  <Image
+                                    src={room.imageUrl}
+                                    alt={resourcePublicName(room)}
+                                    fill
+                                    sizes="(max-width: 800px) calc(100vw - 2rem), (max-width: 1200px) calc(50vw - 3rem), 540px"
+                                  />
+                                ) : (
+                                  <div
+                                    style={{
+                                      background:
+                                        room.imageGradient ?? "#262626",
+                                      width: "100%",
+                                      height: "100%",
+                                    }}
+                                  />
+                                )}
+                                <span className="customer-package-type">
+                                  {room.bookingType === "vip"
+                                    ? "VIP section"
+                                    : "Private karaoke"}
+                                </span>
+                              </div>
+                              <div className="customer-package-body">
+                                <div className="customer-package-title-row">
+                                  <h3>{resourcePublicName(room)}</h3>
+                                  <ArrowRight size={20} aria-hidden="true" />
+                                </div>
+                                <div className="customer-package-facts">
+                                  <span>
+                                    <Users size={16} /> Up to {room.capacityMax}
+                                  </span>
+                                  <span>
+                                    <Clock3 size={16} /> {room.minHours}-
+                                    {room.maxHours} hrs
+                                  </span>
+                                </div>
+                                <div className="customer-package-footer">
+                                  <p className="customer-package-price">
+                                    {formatMoney(
+                                      displayHourlyRateCents(room, date),
+                                    )}{" "}
+                                    <span>
+                                      {displayPriceContext(room, date)}
+                                    </span>
+                                  </p>
+                                  <span className="customer-package-action">
+                                    View times
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </div>
+
+                <footer className="customer-about">
+                  <div>
+                    <p className="customer-eyebrow">More than a microphone</p>
+                    <h3>A full night out under one roof.</h3>
+                  </div>
+                  <div>
+                    <p>{VENUE_ABOUT}</p>
+                    <p className="customer-about-note">{VENUE_ABOUT_NOTE}</p>
+                    <p className="customer-about-note">Reservations are non-refundable.</p>
+                  </div>
+                </footer>
+              </>
+          </main>
         </>
       )}
 
       {step === "details" && selectedResource && (
-        <div className="customer-shell-main">
-        <CustomerRoomDetails
-          key={`${selectedResource.code}-${date}`}
-          resource={selectedResource}
-          date={date}
-          guests={guests}
-          onDateChange={(next) => {
-            setDate(next);
-            syncUrl({ date: next });
-          }}
-          onGuestsChange={(next) => {
-            setGuests(next);
-            syncUrl({ guests: next });
-          }}
-          guestName={guestName}
-          guestEmail={guestEmail}
-          guestPhone={guestPhone}
-          onGuestNameChange={setGuestName}
-          onGuestEmailChange={setGuestEmail}
-          onGuestPhoneChange={setGuestPhone}
-          submitting={submitting}
-          error={error}
-          onSubmit={submitBooking}
-          formatDateLabel={formatDateLabel}
-        />
+        <div className="customer-shell-main customer-shell-details">
+          <CustomerRoomDetails
+            key={`${selectedResource.code}-${date}`}
+            resource={selectedResource}
+            date={date}
+            guests={guests}
+            onDateChange={(next) => {
+              setDate(next);
+              syncUrl({ date: next });
+            }}
+            onGuestsChange={(next) => {
+              setGuests(next);
+              syncUrl({ guests: next });
+            }}
+            guestName={guestName}
+            guestEmail={guestEmail}
+            guestPhone={guestPhone}
+            onGuestNameChange={setGuestName}
+            onGuestEmailChange={setGuestEmail}
+            onGuestPhoneChange={setGuestPhone}
+            submitting={submitting}
+            error={error}
+            onSubmit={submitBooking}
+          />
         </div>
       )}
     </div>

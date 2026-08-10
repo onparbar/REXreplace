@@ -2,10 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  demoDeleteReservation,
   demoGetReservation,
+  demoListSinga,
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
-import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import {
+  rowToReservation,
+  rowToSinga,
+  type ReservationRow,
+  type SingaRow,
+} from "@/lib/reservations/map";
+import { endSingaSession } from "@/lib/singa/session";
+import { isSessionLive } from "@/lib/singa/session-utils";
 
 export async function PATCH(
   req: NextRequest,
@@ -87,4 +96,95 @@ export async function GET(
   return NextResponse.json({
     reservation: rowToReservation(data as ReservationRow),
   });
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const { id } = await ctx.params;
+
+  if (!isSupabaseConfigured()) {
+    const reservation = demoGetReservation(id);
+    if (!reservation) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    const liveSession =
+      demoListSinga(id).find((session) => isSessionLive(session)) ?? null;
+    if (liveSession) {
+      try {
+        await endSingaSession(reservation, liveSession, true);
+      } catch (e) {
+        return NextResponse.json(
+          {
+            error:
+              e instanceof Error
+                ? e.message
+                : "Could not turn off room before deleting",
+          },
+          { status: 400 },
+        );
+      }
+    }
+
+    demoDeleteReservation(id);
+    return NextResponse.json({ ok: true });
+  }
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (!data) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const reservation = rowToReservation(data as ReservationRow);
+  const { data: sessionRows, error: sessionError } = await supabase
+    .from("singa_sessions")
+    .select("*")
+    .eq("reservation_id", id)
+    .order("created_at", { ascending: false });
+
+  if (sessionError) {
+    return NextResponse.json({ error: sessionError.message }, { status: 500 });
+  }
+
+  const liveSession =
+    (sessionRows ?? [])
+      .map((row) => rowToSinga(row as SingaRow))
+      .find((session) => isSessionLive(session)) ?? null;
+  if (liveSession) {
+    try {
+      await endSingaSession(reservation, liveSession, false);
+    } catch (e) {
+      return NextResponse.json(
+        {
+          error:
+            e instanceof Error
+              ? e.message
+              : "Could not turn off room before deleting",
+        },
+        { status: 400 },
+      );
+    }
+  }
+
+  const { error: deleteError } = await supabase
+    .from("reservations")
+    .delete()
+    .eq("id", id);
+
+  if (deleteError) {
+    return NextResponse.json({ error: deleteError.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
 }

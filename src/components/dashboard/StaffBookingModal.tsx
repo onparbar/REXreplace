@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { format, setHours, setMinutes } from "date-fns";
 import { X } from "lucide-react";
+import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
 import {
   RESOURCES,
   resourceByCode,
@@ -15,8 +16,15 @@ import { VIP_ADDONS } from "@/lib/vip-addons";
 type Props = {
   open: boolean;
   day: Date;
+  defaults?: StaffBookingDefaults | null;
   onClose: () => void;
   onCreated: (reservation: Reservation) => void;
+};
+
+export type StaffBookingDefaults = {
+  resourceCode?: string;
+  startsAt?: string;
+  durationHours?: number;
 };
 
 function roundToTenMinutes(date: Date): Date {
@@ -38,9 +46,18 @@ function defaultStartForDay(day: Date): string {
   return setMinutes(setHours(base, 19), 0).toISOString();
 }
 
+function clampFullHourDuration(
+  value: number,
+  minHours: number,
+  maxHours: number,
+): number {
+  return Math.min(maxHours, Math.max(minHours, Math.ceil(value)));
+}
+
 export function StaffBookingModal({
   open,
   day,
+  defaults,
   onClose,
   onCreated,
 }: Props) {
@@ -69,18 +86,44 @@ export function StaffBookingModal({
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => {
-      setStartIso(defaultStartForDay(day));
+      const nextResourceCode =
+        defaults?.resourceCode ?? RESOURCES[0]?.code ?? "DI";
+      const nextResource = resourceByCode(nextResourceCode);
+      const minHours = nextResource?.minHours ?? 1;
+      const maxHours = nextResource?.maxHours ?? minHours;
+      const nextDuration = clampFullHourDuration(
+        defaults?.durationHours ?? minHours,
+        minHours,
+        maxHours,
+      );
+
+      setResourceCode(nextResourceCode);
+      setGuestName("");
+      setGuestPhone("");
+      setPartySize(nextResource?.capacityMin ?? 1);
+      setDurationHours(nextDuration);
+      setStartIso(defaults?.startsAt ?? defaultStartForDay(day));
       setSingaAction("none");
+      setVipKind(null);
+      setVipAddon(null);
       setSuccess(null);
       setError(null);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [open, day]);
+  }, [
+    open,
+    day,
+    defaults?.resourceCode,
+    defaults?.startsAt,
+    defaults?.durationHours,
+  ]);
 
   useEffect(() => {
     if (!resource) return;
     const timer = window.setTimeout(() => {
-      setDurationHours(resource.minHours);
+      setDurationHours((current) =>
+        clampFullHourDuration(current, resource.minHours, resource.maxHours),
+      );
       setPartySize((current) =>
         Math.min(Math.max(current, resource.capacityMin), resource.capacityMax),
       );
@@ -97,11 +140,7 @@ export function StaffBookingModal({
   const durationOptions = useMemo(() => {
     if (!resource) return [];
     const options: number[] = [];
-    for (
-      let h = resource.minHours;
-      h <= resource.maxHours;
-      h += resource.bookingType === "vip" ? 1 : 0.5
-    ) {
+    for (let h = Math.ceil(resource.minHours); h <= resource.maxHours; h += 1) {
       options.push(h);
     }
     return options;
@@ -114,6 +153,14 @@ export function StaffBookingModal({
     : null;
 
   const startLocalValue = format(new Date(startIso), "yyyy-MM-dd'T'HH:mm");
+  const startDayValue = startLocalValue.slice(0, 10);
+  const startTimeValue = startLocalValue.slice(11, 16);
+  const submitLabel =
+    resource?.bookingType === "karaoke" && singaAction === "staff_timer"
+      ? "Create block + start room"
+      : resource?.bookingType === "karaoke" && singaAction === "guest_code"
+        ? "Create block + generate code"
+        : "Add paid booking";
 
   if (!open) return null;
 
@@ -365,19 +412,33 @@ export function StaffBookingModal({
               </label>
             </div>
 
-            <label className="field">
-              <span>Start time</span>
-              <input
-                type="datetime-local"
-                value={startLocalValue}
-                onChange={(e) => {
-                  const next = new Date(e.target.value);
-                  if (!Number.isNaN(next.getTime())) {
-                    setStartIso(next.toISOString());
-                  }
+            <div className="staff-start-fields">
+              <BrandedCalendar
+                date={startDayValue}
+                label="Start date"
+                onChange={(nextDay) => {
+                  const [year, month, dateOfMonth] = nextDay.split("-").map(Number);
+                  const next = new Date(startIso);
+                  next.setFullYear(year, month - 1, dateOfMonth);
+                  setStartIso(next.toISOString());
                 }}
+                className="staff-start-calendar"
               />
-            </label>
+              <label className="field">
+                <span>Start time</span>
+                <input
+                  type="time"
+                  step={600}
+                  value={startTimeValue}
+                  onChange={(event) => {
+                    const [hours, minutes] = event.target.value.split(":").map(Number);
+                    const next = new Date(startIso);
+                    next.setHours(hours, minutes, 0, 0);
+                    setStartIso(next.toISOString());
+                  }}
+                />
+              </label>
+            </div>
 
             {estimatedTotal && (
               <p className="staff-modal-total">Estimated total - {estimatedTotal}</p>
@@ -424,7 +485,7 @@ export function StaffBookingModal({
               disabled={submitting}
               onClick={submit}
             >
-              {submitting ? "Saving..." : "Add paid booking"}
+              {submitting ? "Saving..." : submitLabel}
             </button>
           </>
         )}

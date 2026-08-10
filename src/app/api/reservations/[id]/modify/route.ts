@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   loadCustomerModifyReservation,
-  modifyReservationTime,
+  modifyReservation,
 } from "@/lib/reservations/customer-modify";
 import { ON_PAR_KARAOKE_FAQ_URL } from "@/lib/reservations/customer-links";
 
@@ -12,9 +12,19 @@ export async function GET(
   const { id } = await ctx.params;
   const token = req.nextUrl.searchParams.get("token") ?? "";
   const date = req.nextUrl.searchParams.get("date");
+  const resourceCode = req.nextUrl.searchParams.get("resourceCode");
+  const durationMinutes = Number(
+    req.nextUrl.searchParams.get("durationMinutes"),
+  );
 
   try {
-    const payload = await loadCustomerModifyReservation(id, token, date);
+    const payload = await loadCustomerModifyReservation(
+      id,
+      token,
+      date,
+      resourceCode,
+      durationMinutes,
+    );
     return NextResponse.json({
       ...payload,
       faqUrl: ON_PAR_KARAOKE_FAQ_URL,
@@ -22,7 +32,12 @@ export async function GET(
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Could not load reservation" },
-      { status: 400 },
+      {
+        status:
+          e instanceof Error && e.message.includes("schedule is unavailable")
+            ? 503
+            : 400,
+      },
     );
   }
 }
@@ -35,20 +50,27 @@ export async function PATCH(
   const body = (await req.json()) as {
     token?: string;
     startsAt?: string;
+    resourceCode?: string;
+    durationMinutes?: number;
   };
 
-  if (!body.startsAt) {
+  if (!body.startsAt || !body.resourceCode || !body.durationMinutes) {
     return NextResponse.json(
-      { error: "Choose an available time" },
+      { error: "Choose an available room, duration, and time" },
       { status: 400 },
     );
   }
 
   try {
-    const payload = await modifyReservationTime(
+    const payload = await modifyReservation(
       id,
       body.token ?? "",
-      body.startsAt,
+      {
+        startsAt: body.startsAt,
+        resourceCode: body.resourceCode,
+        durationMinutes: Number(body.durationMinutes),
+      },
+      req.nextUrl.origin,
     );
     return NextResponse.json({
       ...payload,
@@ -57,7 +79,12 @@ export async function PATCH(
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Could not modify reservation" },
-      { status: 400 },
+      {
+        status:
+          e instanceof Error && e.message.includes("schedule is unavailable")
+            ? 503
+            : 400,
+      },
     );
   }
 }

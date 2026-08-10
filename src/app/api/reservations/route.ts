@@ -3,6 +3,10 @@ import { addMinutes } from "date-fns";
 import { RESOURCES, resourceByCode } from "@/lib/constants";
 import { bookWithCheckout, type BookCheckoutInput } from "@/lib/booking/checkout";
 import { createStaffWalkIn, type StaffWalkInInput } from "@/lib/booking/staff-walkin";
+import {
+  getImportedSchedule,
+  mergeImportedReservations,
+} from "@/lib/entertainment-schedule/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -18,47 +22,47 @@ import {
 } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { reservationDayInVenue, todayInVenue } from "@/lib/venue-time";
 
 export async function GET(req: NextRequest) {
   const day = req.nextUrl.searchParams.get("day");
   const from = req.nextUrl.searchParams.get("from")?.slice(0, 10);
   const to = req.nextUrl.searchParams.get("to")?.slice(0, 10);
-  const dayIso = day ?? new Date().toISOString().slice(0, 10);
+  const dayIso = day?.slice(0, 10) ?? todayInVenue();
 
   if (from && to) {
-    if (!isSupabaseConfigured()) {
-      return NextResponse.json({
-        demo: true,
-        reservations: demoListReservationsInRange(from, to),
-      });
-    }
-
     try {
-      const reservations = await fetchReservationsForVenueRange(from, to);
-      return NextResponse.json({ demo: false, reservations });
+      const local = !isSupabaseConfigured()
+        ? demoListReservationsInRange(from, to)
+        : await fetchReservationsForVenueRange(from, to);
+      const schedule = await getImportedSchedule(from, to);
+      return NextResponse.json({
+        demo: !isSupabaseConfigured(),
+        reservations: mergeImportedReservations(local, schedule.reservations),
+        scheduleHealth: schedule.health,
+      });
     } catch (error) {
       return NextResponse.json(
         { error: error instanceof Error ? error.message : "Query failed" },
-        { status: 500 },
+        { status: 503 },
       );
     }
   }
 
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json({
-      demo: true,
-      reservations: demoListReservations(dayIso).map((r) => r),
-    });
-  }
-
   try {
-    const reservations = await fetchReservationsForVenueDay(dayIso);
-    return NextResponse.json({ demo: false, reservations });
+    const local = !isSupabaseConfigured()
+      ? demoListReservations(dayIso)
+      : await fetchReservationsForVenueDay(dayIso);
+    const schedule = await getImportedSchedule(dayIso, dayIso);
+    return NextResponse.json({
+      demo: !isSupabaseConfigured(),
+      reservations: mergeImportedReservations(local, schedule.reservations),
+      scheduleHealth: schedule.health,
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Query failed" },
-      { status: 500 },
+      { status: 503 },
     );
   }
 }
@@ -219,9 +223,26 @@ export async function POST(req: NextRequest) {
     (resource.hourlyRateCents * durationMinutes) / 60,
   );
   const venueDay = reservationDayInVenue(startsAt);
+  let imported;
+  try {
+    imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "External room schedule is temporarily unavailable",
+      },
+      { status: 503 },
+    );
+  }
 
   if (!isSupabaseConfigured()) {
-    const existing = demoListReservations(venueDay);
+    const existing = mergeImportedReservations(
+      demoListReservations(venueDay),
+      imported,
+    );
     if (
       overlapsExisting(existing, resourceCode, startsAt, endsAt)
     ) {
@@ -255,8 +276,9 @@ export async function POST(req: NextRequest) {
     .gte("starts_at", start)
     .lte("starts_at", end);
 
-  const existing = (existingRows ?? []).map((row) =>
-    rowToReservation(row as ReservationRow),
+  const existing = mergeImportedReservations(
+    (existingRows ?? []).map((row) => rowToReservation(row as ReservationRow)),
+    imported,
   );
   if (overlapsExisting(existing, resourceCode, startsAt, endsAt)) {
     return NextResponse.json(

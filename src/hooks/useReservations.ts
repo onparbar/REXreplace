@@ -2,15 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import {
-  filterRowsByVenueDay,
-  venueDayQueryBounds,
-} from "@/lib/supabase/reservation-queries";
-import {
-  rowToReservation,
-  sortReservations,
-  type ReservationRow,
-} from "@/lib/reservations/map";
 import type { Reservation } from "@/lib/types/reservation";
 
 export function useReservations(dayIso: string) {
@@ -19,47 +10,27 @@ export function useReservations(dayIso: string) {
   const [error, setError] = useState<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
 
-  const applyRows = useCallback((rows: ReservationRow[]) => {
-    setReservations(sortReservations(rows.map((row) => rowToReservation(row))));
-  }, []);
-
   const fetchReservations = useCallback(async () => {
     setError(null);
     setLoading(true);
-
-    if (!isSupabaseConfigured()) {
-      setDemoMode(true);
-      try {
-        const res = await fetch(`/api/reservations?day=${dayIso}`);
-        const body = (await res.json()) as { reservations: Reservation[] };
-        setReservations(body.reservations ?? []);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to load");
-      }
+    try {
+      const res = await fetch(`/api/reservations?day=${dayIso}`, {
+        cache: "no-store",
+      });
+      const body = (await res.json()) as {
+        demo?: boolean;
+        reservations?: Reservation[];
+        error?: string;
+      };
+      if (!res.ok) throw new Error(body.error || "Failed to load reservations");
+      setDemoMode(body.demo === true);
+      setReservations(body.reservations ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    setDemoMode(false);
-    const supabase = createClient();
-    const { start, end } = venueDayQueryBounds(dayIso);
-
-    const { data, error: fetchError } = await supabase
-      .from("reservations")
-      .select("*")
-      .gte("starts_at", start)
-      .lte("starts_at", end)
-      .order("starts_at", { ascending: true });
-
-    if (fetchError) {
-      setError(fetchError.message);
-      setLoading(false);
-      return;
-    }
-
-    applyRows(filterRowsByVenueDay((data ?? []) as ReservationRow[], dayIso));
-    setLoading(false);
-  }, [applyRows, dayIso]);
+  }, [dayIso]);
 
   useEffect(() => {
     let active = true;

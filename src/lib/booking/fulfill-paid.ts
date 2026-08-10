@@ -1,8 +1,22 @@
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { demoGetReservation, demoUpdateReservation } from "@/lib/reservations/demo-store";
+import { sendBookingConfirmationEmail } from "@/lib/email/send";
+import {
+  demoDeleteReservation,
+  demoGetReservation,
+  demoUpdateReservation,
+} from "@/lib/reservations/demo-store";
+import {
+  completedModificationNote,
+  isCompletedModification,
+  parsePendingModification,
+} from "@/lib/reservations/modification-metadata";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { buildPaidBookingSms, buildRoomCodeSms } from "@/lib/sms/messages";
+import {
+  buildModifiedBookingSms,
+  buildPaidBookingSms,
+  buildRoomCodeSms,
+} from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import type { Reservation } from "@/lib/types/reservation";
 
@@ -19,6 +33,39 @@ async function loadReservation(id: string): Promise<Reservation | null> {
   return data ? rowToReservation(data as ReservationRow) : null;
 }
 
+async function finalizePaidModification(
+  reservation: Reservation,
+  replacesReservationId: string,
+): Promise<Reservation> {
+  const note = completedModificationNote(replacesReservationId);
+  if (!isSupabaseConfigured()) {
+    demoDeleteReservation(replacesReservationId);
+    return demoUpdateReservation(reservation.id, {
+      notes: note,
+      gotabSyncStatus: "modification_paid",
+    }) ?? reservation;
+  }
+
+  const supabase = createAdminClient();
+  const { error: deleteError } = await supabase
+    .from("reservations")
+    .delete()
+    .eq("id", replacesReservationId);
+  if (deleteError) throw new Error(deleteError.message);
+
+  const { data, error } = await supabase
+    .from("reservations")
+    .update({
+      notes: note,
+      gotab_sync_status: "modification_paid",
+    })
+    .eq("id", reservation.id)
+    .select("*")
+    .single();
+  if (error) throw new Error(error.message);
+  return rowToReservation(data as ReservationRow);
+}
+
 /** After GoTab payment - receipt SMS. */
 export async function notifyBookingPaid(
   reservationId: string,
@@ -26,6 +73,28 @@ export async function notifyBookingPaid(
 ): Promise<void> {
   const reservation = await loadReservation(reservationId);
   if (!reservation) return;
+
+  if (isCompletedModification(reservation.notes)) return;
+  const modification = parsePendingModification(reservation.notes);
+  if (modification) {
+    const updated = await finalizePaidModification(
+      { ...reservation, paymentStatus: "paid", status: "confirmed" },
+      modification.replacesReservationId,
+    );
+    await Promise.all([
+      updated.guestPhone
+        ? sendSms(
+            updated.guestPhone,
+            buildModifiedBookingSms(updated, requestOrigin),
+          )
+        : Promise.resolve(false),
+      sendBookingConfirmationEmail({
+        reservation: updated,
+        appOrigin: requestOrigin,
+      }),
+    ]);
+    return;
+  }
 
   if (reservation.guestPhone) {
     await sendSms(

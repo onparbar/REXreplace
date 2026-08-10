@@ -1,4 +1,4 @@
-import { addMinutes, parseISO } from "date-fns";
+import { parseISO } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -7,6 +7,7 @@ import {
   demoListSinga,
 } from "@/lib/reservations/demo-store";
 import {
+  singaEarliestCheckInAt,
   singaDurationFromReservation,
   singaRemainingMinutes,
 } from "@/lib/reservations/codes";
@@ -26,8 +27,7 @@ import type {
 import { phonesMatch } from "@/lib/phone";
 import { formatVenueTime } from "@/lib/venue-time";
 
-const EARLY_CHECKIN_MINUTES = 0;
-const LOOKUP_PAST_HOURS = 12;
+const LOOKUP_PAST_MINUTES = 15;
 const LOOKUP_FUTURE_DAYS = 7;
 
 export type KioskReservationMatch = {
@@ -38,6 +38,7 @@ export type KioskReservationMatch = {
   endsAt: string;
   status: ReservationStatus;
   paymentStatus: PaymentStatus;
+  durationMinutes: number;
   remainingMinutes: number;
   canCheckIn: boolean;
   reason: string;
@@ -106,7 +107,7 @@ function isInKioskLookupWindow(
 ): boolean {
   const starts = parseISO(reservation.startsAt).getTime();
   const ends = parseISO(reservation.endsAt).getTime();
-  const earliest = now.getTime() - LOOKUP_PAST_HOURS * 60 * 60_000;
+  const earliest = now.getTime() - LOOKUP_PAST_MINUTES * 60_000;
   const latest = now.getTime() + LOOKUP_FUTURE_DAYS * 24 * 60 * 60_000;
   return starts <= latest && ends >= earliest;
 }
@@ -129,6 +130,14 @@ function kioskCheckInState(
     now,
   );
 
+  if (remainingMinutes < 5) {
+    return {
+      canCheckIn: false,
+      reason: "Booking window ended or has less than 5 minutes left",
+      remainingMinutes,
+    };
+  }
+
   if (reservation.paymentStatus !== "paid") {
     return {
       canCheckIn: false,
@@ -145,22 +154,11 @@ function kioskCheckInState(
     };
   }
 
-  const earliest = addMinutes(
-    parseISO(reservation.startsAt),
-    -EARLY_CHECKIN_MINUTES,
-  );
+  const earliest = singaEarliestCheckInAt(reservation.startsAt);
   if (now < earliest) {
     return {
       canCheckIn: false,
       reason: `Check in from ${formatVenueTime(earliest)}`,
-      remainingMinutes,
-    };
-  }
-
-  if (remainingMinutes < 5) {
-    return {
-      canCheckIn: false,
-      reason: "Booking window ended or has less than 5 minutes left",
       remainingMinutes,
     };
   }
@@ -188,6 +186,7 @@ function toKioskMatch(
     endsAt: reservation.endsAt,
     status: reservation.status,
     paymentStatus: reservation.paymentStatus,
+    durationMinutes: reservation.durationMinutes,
     remainingMinutes: state.remainingMinutes,
     canCheckIn: state.canCheckIn,
     reason: state.reason,
@@ -211,13 +210,18 @@ export async function lookupGuestByContact(
         matchesCheckInCode(r, normalized),
     )
     .filter((r) => isInKioskLookupWindow(r, now))
-    .sort(
-      (a, b) =>
+    .map((r) => toKioskMatch(r, now))
+    .sort((a, b) => {
+      if (a.canCheckIn !== b.canCheckIn) return a.canCheckIn ? -1 : 1;
+      const aPaid = a.paymentStatus === "paid";
+      const bPaid = b.paymentStatus === "paid";
+      if (aPaid !== bPaid) return aPaid ? -1 : 1;
+      return (
         Math.abs(parseISO(a.startsAt).getTime() - now.getTime()) -
-        Math.abs(parseISO(b.startsAt).getTime() - now.getTime()),
-    )
-    .slice(0, 6)
-    .map((r) => toKioskMatch(r, now));
+        Math.abs(parseISO(b.startsAt).getTime() - now.getTime())
+      );
+    })
+    .slice(0, 6);
 
   return { contact: normalized, email: normalizeEmail(normalized), matches, demo };
 }
@@ -308,10 +312,7 @@ async function performCheckIn(
   }
 
   const now = new Date();
-  const earliest = addMinutes(
-    parseISO(reservation.startsAt),
-    -EARLY_CHECKIN_MINUTES,
-  );
+  const earliest = singaEarliestCheckInAt(reservation.startsAt);
   if (now < earliest) {
     throw new Error(
       `Too early - check in from ${formatVenueTime(earliest)}`,

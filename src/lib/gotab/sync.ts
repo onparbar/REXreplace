@@ -17,7 +17,6 @@ import { isGoTabConfigured } from "./config";
 import {
   fetchTabsForFiscalDay,
   tabHasSuccessfulPayment,
-  tabTotalCents,
   type GoTabTabNode,
 } from "./tabs";
 import { matchTabToReservation } from "./match";
@@ -74,6 +73,7 @@ async function applyGoTabUpdate(
   tab: GoTabTabNode,
   paid: boolean,
   requestOrigin?: string,
+  allowPaidNotification = true,
 ): Promise<boolean> {
   const patch: Partial<Reservation> & {
     gotabTabUuid?: string | null;
@@ -83,7 +83,10 @@ async function applyGoTabUpdate(
     gotabTabUuid: tab.tabUuid ?? reservation.gotabTabUuid,
     gotabReference: tab.tabUuid ?? reservation.gotabReference,
     gotabLastSyncAt: new Date().toISOString(),
-    gotabSyncStatus: paid ? "paid_matched" : "tab_matched_unpaid",
+    gotabSyncStatus:
+      paid || reservation.paymentStatus === "paid"
+        ? "paid_matched"
+        : "tab_matched_unpaid",
   };
 
   if (paid) {
@@ -94,8 +97,6 @@ async function applyGoTabUpdate(
     ) {
       patch.status = "confirmed";
     }
-    const cents = tabTotalCents(tab);
-    if (cents > 0) patch.priceCents = cents;
   }
 
   let ok: boolean;
@@ -104,22 +105,29 @@ async function applyGoTabUpdate(
     ok = true;
   } else {
     const supabase = createAdminClient();
+    const update: Record<string, string | null> = {
+      gotab_tab_uuid: patch.gotabTabUuid ?? null,
+      gotab_reference: patch.gotabReference ?? null,
+      gotab_last_sync_at: patch.gotabLastSyncAt ?? null,
+      gotab_sync_status: patch.gotabSyncStatus ?? null,
+    };
+
+    if (patch.paymentStatus) update.payment_status = patch.paymentStatus;
+    if (patch.status) update.status = patch.status;
+
     const { error } = await supabase
       .from("reservations")
-      .update({
-        gotab_tab_uuid: patch.gotabTabUuid,
-        gotab_reference: patch.gotabReference,
-        gotab_last_sync_at: patch.gotabLastSyncAt,
-        gotab_sync_status: patch.gotabSyncStatus,
-        payment_status: patch.paymentStatus,
-        status: patch.status,
-        price_cents: patch.priceCents,
-      })
+      .update(update)
       .eq("id", reservation.id);
     ok = !error;
   }
 
-  if (ok && paid && reservation.paymentStatus !== "paid") {
+  if (
+    ok &&
+    paid &&
+    allowPaidNotification &&
+    reservation.paymentStatus !== "paid"
+  ) {
     await notifyBookingPaid(reservation.id, requestOrigin);
   }
 
@@ -155,6 +163,7 @@ export async function syncGoTabForDay(
   result.tabsScanned = tabs.length;
   const reservations = await loadReservationsForDay(dayIso);
   const resolved = await resolveGoTabMap();
+  const paidReservationIds = new Set<string>();
 
   for (const tab of tabs) {
     const { reservationId, reason } = matchTabToReservation(
@@ -176,7 +185,15 @@ export async function syncGoTabForDay(
     if (!reservation) continue;
 
     const paid = tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
-    const ok = await applyGoTabUpdate(reservation, tab, paid, requestOrigin);
+    const allowPaidNotification = !paidReservationIds.has(reservation.id);
+    const ok = await applyGoTabUpdate(
+      reservation,
+      tab,
+      paid,
+      requestOrigin,
+      allowPaidNotification,
+    );
+    if (paid && ok) paidReservationIds.add(reservation.id);
     if (ok) result.updated++;
   }
 
@@ -224,6 +241,7 @@ export async function syncGoTabPendingPayments(
   result.tabsScanned = tabs.length;
   const reservations = await loadReservationsForMatching();
   const resolved = await resolveGoTabMap();
+  const paidReservationIds = new Set<string>();
 
   for (const tab of tabs) {
     const { reservationId, reason } = matchTabToReservation(
@@ -245,7 +263,15 @@ export async function syncGoTabPendingPayments(
     if (!reservation) continue;
 
     const paid = tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
-    const ok = await applyGoTabUpdate(reservation, tab, paid, requestOrigin);
+    const allowPaidNotification = !paidReservationIds.has(reservation.id);
+    const ok = await applyGoTabUpdate(
+      reservation,
+      tab,
+      paid,
+      requestOrigin,
+      allowPaidNotification,
+    );
+    if (paid && ok) paidReservationIds.add(reservation.id);
     if (ok) result.updated++;
   }
 

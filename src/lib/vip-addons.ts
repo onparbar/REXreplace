@@ -16,7 +16,7 @@ export type VipAddonCode = (typeof VIP_ADDONS)[number]["code"];
 export type VipBookingKind = "online" | "walk_in" | "event";
 
 export const VIP_PACKAGE_NOTE =
-  "Each 2 hour booking includes a brand new crown bowling pin, your choice of either a $150 prepaid alcohol drink card or 16 mini golf tokens, guaranteed seating, and a one time skip the line pass for entertainment.";
+  "Each 2 hour booking includes a brand new Brunswick bowling pin, your choice of either a $150 prepaid alcohol drink card or 16 mini golf tokens, guaranteed seating, and a one time skip the line pass for entertainment.";
 
 export function vipAddonLabel(code: string | null | undefined): string | null {
   if (!code) return null;

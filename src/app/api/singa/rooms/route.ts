@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RESOURCES, resourceByCode } from "@/lib/constants";
 import { createStaffWalkIn } from "@/lib/booking/staff-walkin";
-import { listLiveRoomSessions } from "@/lib/singa/session";
+import {
+  listLiveRoomSessions,
+  stopExternalSingaDeviceSession,
+} from "@/lib/singa/session";
 
 export async function GET(req: NextRequest) {
   const day =
@@ -34,7 +37,7 @@ export async function POST(req: NextRequest) {
     durationMinutes?: number;
   };
   const resourceCode = body.resourceCode?.trim();
-  const durationMinutes = Number(body.durationMinutes);
+  const durationMinutes = Math.floor(Number(body.durationMinutes));
 
   if (!resourceCode || !durationMinutes) {
     return NextResponse.json(
@@ -51,9 +54,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (durationMinutes < 60 || durationMinutes > 480) {
+  const maxDurationMinutes = resource.maxHours * 60;
+  if (durationMinutes < 5 || durationMinutes > maxDurationMinutes) {
     return NextResponse.json(
-      { error: "Duration must be between 60 and 480 minutes" },
+      { error: `Duration must be between 5 and ${maxDurationMinutes} minutes` },
       { status: 400 },
     );
   }
@@ -67,6 +71,7 @@ export async function POST(req: NextRequest) {
       durationMinutes,
       markPaid: true,
       payAtVenue: false,
+      allowShortDuration: true,
       singaMode: "staff_timer",
     });
 
@@ -74,6 +79,40 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Could not start room" },
+      { status: 400 },
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const body = (await req.json()) as {
+    resourceCode?: string;
+    sessionId?: string;
+  };
+  const resourceCode = body.resourceCode?.trim();
+  const sessionId = body.sessionId?.trim();
+
+  if (!resourceCode || !sessionId) {
+    return NextResponse.json(
+      { error: "Room and Singa session are required" },
+      { status: 400 },
+    );
+  }
+
+  const resource = resourceByCode(resourceCode);
+  if (!resource || resource.bookingType !== "karaoke") {
+    return NextResponse.json(
+      { error: "Choose a karaoke room" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    await stopExternalSingaDeviceSession(resourceCode, sessionId);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Could not turn room off" },
       { status: 400 },
     );
   }

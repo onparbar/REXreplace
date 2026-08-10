@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { addMinutes, parseISO } from "date-fns";
-import { CircleCheck, Clock, Monitor, Timer, Users } from "lucide-react";
+import { CircleCheck, Clock, Timer } from "lucide-react";
 import { RESOURCES } from "@/lib/constants";
 import type { Reservation } from "@/lib/types/reservation";
 import { formatVenueTime, todayInVenue } from "@/lib/venue-time";
@@ -15,10 +15,6 @@ type Props = {
     codes: string[];
   };
 };
-
-function isBetween(now: Date, startsAt: string, endsAt: string): boolean {
-  return parseISO(startsAt) <= now && parseISO(endsAt) > now;
-}
 
 export function StaffBoardSummary({
   dayIso,
@@ -35,9 +31,6 @@ export function StaffBoardSummary({
     return () => window.clearInterval(timer);
   }, []);
 
-  const active = isToday
-    ? reservations.filter((r) => isBetween(now, r.startsAt, r.endsAt))
-    : [];
   const startingSoon = isToday
     ? reservations.filter((r) => {
         const start = parseISO(r.startsAt);
@@ -50,7 +43,6 @@ export function StaffBoardSummary({
       (a, b) =>
         parseISO(a.startsAt).getTime() - parseISO(b.startsAt).getTime(),
     )[0];
-  const totalGuests = reservations.reduce((sum, r) => sum + r.partySize, 0);
   const karaokeRoomCount = RESOURCES.filter(
     (resource) => resource.bookingType === "karaoke",
   ).length;
@@ -65,14 +57,6 @@ export function StaffBoardSummary({
           <small>paid blocks</small>
         </div>
       </article>
-      <article className="staff-summary-tile accent-green">
-        <Monitor size={18} aria-hidden />
-        <div>
-          <span>Live now</span>
-          <strong>{active.length}</strong>
-          <small>{active[0]?.resourceCode ?? "all clear"}</small>
-        </div>
-      </article>
       <article className="staff-summary-tile accent-coral">
         <Clock size={18} aria-hidden />
         <div>
@@ -85,15 +69,7 @@ export function StaffBoardSummary({
           </small>
         </div>
       </article>
-      <article className="staff-summary-tile accent-violet">
-        <Users size={18} aria-hidden />
-        <div>
-          <span>Guests</span>
-          <strong>{totalGuests}</strong>
-          <small>on the board</small>
-        </div>
-      </article>
-      <article className="staff-summary-tile accent-gold">
+      <article className="staff-summary-tile accent-green">
         <Timer size={18} aria-hidden />
         <div>
           <span>Rooms in use</span>

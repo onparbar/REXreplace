@@ -181,6 +181,13 @@ export function demoUpdateReservation(
   return next;
 }
 
+export function demoDeleteReservation(id: string): boolean {
+  const deleted = reservations.delete(id);
+  singaByReservation.delete(id);
+  if (deleted) persistDemo();
+  return deleted;
+}
+
 export function demoListSinga(reservationId: string): SingaSession[] {
   return singaByReservation.get(reservationId) ?? [];
 }
@@ -235,6 +242,11 @@ export function demoListActiveRoomSessions(dayIso: string): import("@/lib/singa/
     if (!latest) continue;
     if (latest.sessionCode === "ENDED") continue;
     if (parseISO(latest.expiresAt).getTime() <= now.getTime()) continue;
+    const staffStarted =
+      latest.sessionCode === "STAFF" ||
+      latest.sessionCode.startsWith("STAFF:") ||
+      reservation.guestName.startsWith("Room Deck - ");
+    if (!staffStarted) continue;
 
     rooms.push({
       resourceCode: reservation.resourceCode,
@@ -243,10 +255,7 @@ export function demoListActiveRoomSessions(dayIso: string): import("@/lib/singa/
       guestName: reservation.guestName,
       sessionId: latest.id,
       sessionCode: latest.sessionCode,
-      staffStarted:
-        latest.sessionCode === "STAFF" ||
-        latest.sessionCode.startsWith("STAFF:") ||
-        reservation.guestName.startsWith("Room Deck - "),
+      staffStarted,
       activatedAt: latest.activatedAt,
       expiresAt: latest.expiresAt,
       remainingSeconds: Math.max(

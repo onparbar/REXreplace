@@ -1,11 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { format, parseISO } from "date-fns";
-import { CalendarDays, ChevronLeft, Check, ExternalLink } from "lucide-react";
+import {
+  addDays,
+  format,
+  parseISO,
+} from "date-fns";
+import {
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  Clock3,
+  CreditCard,
+  DoorOpen,
+  ExternalLink,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { VENUE_LOGO_URL, VENUE_NAME } from "@/lib/constants";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  RESOURCES,
+  VENUE_LOGO_URL,
+  VENUE_NAME,
+  resourcePublicName,
+} from "@/lib/constants";
+import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { todayInVenue } from "@/lib/venue-time";
 import { cn } from "@/lib/utils";
@@ -20,7 +44,7 @@ type CustomerModifyReservation = {
   confirmationCode: string;
   resourceCode: string;
   resourceName: string;
-  bookingType: string;
+  bookingType: "karaoke" | "vip";
   guestName: string;
   guestEmail: string | null;
   partySize: number;
@@ -35,10 +59,19 @@ type CustomerModifyReservation = {
 type ModifyPayload = {
   reservation: CustomerModifyReservation;
   date: string;
+  resourceCode: string;
+  durationMinutes: number;
   slots: AvailableSlot[];
+  quote: {
+    previousTotalCents: number;
+    nextTotalCents: number;
+    additionalAmountCents: number;
+    paymentRequired: boolean;
+  };
   modifiable: boolean;
   reason: string | null;
   faqUrl: string;
+  payUrl?: string | null;
 };
 
 type Props = {
@@ -46,62 +79,125 @@ type Props = {
   token: string;
 };
 
+type Selection = {
+  date: string;
+  resourceCode: string;
+  durationMinutes: number;
+};
+
 const SLOTS_PER_PAGE = 12;
 
 export function ModifyReservationClient({ reservationId, token }: Props) {
   const [payload, setPayload] = useState<ModifyPayload | null>(null);
   const [date, setDate] = useState(() => todayInVenue());
+  const [resourceCode, setResourceCode] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState(0);
   const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(null);
   const [slotPage, setSlotPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const requestId = useRef(0);
 
   const loadReservation = useCallback(
-    async (nextDate?: string) => {
+    async (selection?: Partial<Selection>) => {
       if (!reservationId || !token) {
         setError("This modification link is missing reservation details.");
         setLoading(false);
         return;
       }
 
+      const currentRequest = ++requestId.current;
       setLoading(true);
       setError(null);
       const params = new URLSearchParams({ token });
-      if (nextDate) params.set("date", nextDate);
-      const res = await fetch(
-        `/api/reservations/${reservationId}/modify?${params.toString()}`,
-      );
-      const body = (await res.json()) as ModifyPayload & { error?: string };
-      setLoading(false);
-
-      if (!res.ok) {
-        setError(body.error ?? "Could not load this reservation.");
-        setPayload(null);
-        return;
+      if (selection?.date) params.set("date", selection.date);
+      if (selection?.resourceCode) {
+        params.set("resourceCode", selection.resourceCode);
+      }
+      if (selection?.durationMinutes) {
+        params.set("durationMinutes", String(selection.durationMinutes));
       }
 
-      setPayload(body);
-      setDate(body.date);
-      setSelectedStartsAt((current) => {
-        if (current && body.slots.some((slot) => slot.startsAt === current)) {
-          return current;
+      try {
+        const res = await fetch(
+          `/api/reservations/${reservationId}/modify?${params.toString()}`,
+          { cache: "no-store" },
+        );
+        const body = (await res.json()) as ModifyPayload & { error?: string };
+        if (currentRequest !== requestId.current) return;
+        if (!res.ok) {
+          setError(body.error ?? "Could not load this reservation.");
+          if (!payload) setPayload(null);
+          return;
         }
-        return body.slots[0]?.startsAt ?? null;
-      });
-      setSlotPage(0);
+
+        setPayload(body);
+        setDate(body.date);
+        setResourceCode(body.resourceCode);
+        setDurationMinutes(body.durationMinutes);
+        setSelectedStartsAt((current) => {
+          if (current && body.slots.some((slot) => slot.startsAt === current)) {
+            return current;
+          }
+          return body.slots[0]?.startsAt ?? null;
+        });
+        setSlotPage(0);
+      } catch {
+        if (currentRequest === requestId.current) {
+          setError("Could not load available times. Please try again.");
+        }
+      } finally {
+        if (currentRequest === requestId.current) setLoading(false);
+      }
     },
-    [reservationId, token],
+    [reservationId, token, payload],
   );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadReservation();
-    }, 0);
+    const timer = window.setTimeout(() => void loadReservation(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadReservation]);
+    // Initial reservation lookup only; later loads are driven by selections.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reservationId, token]);
 
+  const reservation = payload?.reservation ?? null;
+  const roomOptions = useMemo(
+    () =>
+      reservation
+        ? RESOURCES.filter(
+            (resource) =>
+              resource.bookingType === reservation.bookingType &&
+              reservation.partySize >= resource.capacityMin &&
+              reservation.partySize <= resource.capacityMax,
+          )
+        : [],
+    [reservation],
+  );
+  const selectedResource = RESOURCES.find(
+    (resource) => resource.code === resourceCode,
+  );
+  const durationOptions = useMemo(() => {
+    if (!selectedResource) return [];
+    const values: number[] = [];
+    for (
+      let minutes = selectedResource.minHours * 60;
+      minutes <= selectedResource.maxHours * 60;
+      minutes += 60
+    ) {
+      values.push(minutes);
+    }
+    return values;
+  }, [selectedResource]);
+  const dateChoices = useMemo(() => {
+    const today = todayInVenue();
+    const values = Array.from({ length: 8 }, (_, index) =>
+      format(addDays(parseISO(today), index), "yyyy-MM-dd"),
+    );
+    if (!values.includes(date)) values.push(date);
+    return values;
+  }, [date]);
   const pagedSlots = useMemo(() => {
     const slots = payload?.slots ?? [];
     return slots.slice(
@@ -114,39 +210,74 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
     Math.ceil((payload?.slots.length ?? 0) / SLOTS_PER_PAGE),
   );
 
-  async function handleDateChange(value: string) {
-    setDate(value);
+  async function updateSelection(next: Partial<Selection>) {
     setSaved(false);
-    await loadReservation(value);
+    const merged = {
+      date: next.date ?? date,
+      resourceCode: next.resourceCode ?? resourceCode,
+      durationMinutes: next.durationMinutes ?? durationMinutes,
+    };
+    setDate(merged.date);
+    setResourceCode(merged.resourceCode);
+    setDurationMinutes(merged.durationMinutes);
+    await loadReservation(merged);
+  }
+
+  async function handleRoomChange(nextResourceCode: string) {
+    const resource = RESOURCES.find((item) => item.code === nextResourceCode);
+    if (!resource) return;
+    const stepMinutes = resource.bookingType === "vip" ? 60 : 30;
+    const min = resource.minHours * 60;
+    const max = resource.maxHours * 60;
+    const nextDuration = Math.min(
+      max,
+      Math.max(min, Math.round(durationMinutes / stepMinutes) * stepMinutes),
+    );
+    await updateSelection({
+      resourceCode: nextResourceCode,
+      durationMinutes: nextDuration,
+    });
   }
 
   async function saveChange() {
-    if (!selectedStartsAt) return;
+    if (!selectedStartsAt || !resourceCode || !durationMinutes) return;
     setSaving(true);
     setError(null);
     setSaved(false);
 
-    const res = await fetch(`/api/reservations/${reservationId}/modify`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token, startsAt: selectedStartsAt }),
-    });
-    const body = (await res.json()) as ModifyPayload & { error?: string };
-    setSaving(false);
+    try {
+      const res = await fetch(`/api/reservations/${reservationId}/modify`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          startsAt: selectedStartsAt,
+          resourceCode,
+          durationMinutes,
+        }),
+      });
+      const body = (await res.json()) as ModifyPayload & { error?: string };
+      if (!res.ok) {
+        setError(body.error ?? "Could not modify this reservation.");
+        return;
+      }
 
-    if (!res.ok) {
-      setError(body.error ?? "Could not modify this reservation.");
-      return;
+      setPayload(body);
+      if (body.payUrl) {
+        window.location.assign(body.payUrl);
+        return;
+      }
+      setDate(body.date);
+      setResourceCode(body.resourceCode);
+      setDurationMinutes(body.durationMinutes);
+      setSelectedStartsAt(body.reservation.startsAt);
+      setSaved(true);
+    } finally {
+      setSaving(false);
     }
-
-    setPayload(body);
-    setDate(body.date);
-    setSelectedStartsAt(body.reservation.startsAt);
-    setSaved(true);
   }
 
-  const currentPayload = payload;
-  const reservation = currentPayload?.reservation ?? null;
+  const initialLoading = loading && !payload;
 
   return (
     <main className="modify-shell">
@@ -154,131 +285,214 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
         <Link href="/" className="customer-icon-btn" aria-label="Back to booking">
           <ChevronLeft size={22} />
         </Link>
-        <Image
-          src={VENUE_LOGO_URL}
-          alt={VENUE_NAME}
-          width={260}
-          height={52}
-          className="customer-logo-img"
-          priority
-        />
+        <Link href="/" aria-label="On Par booking home">
+          <Image
+            src={VENUE_LOGO_URL}
+            alt={VENUE_NAME}
+            width={260}
+            height={52}
+            className="customer-logo-img"
+            priority
+          />
+        </Link>
         <span className="customer-topbar-spacer" />
       </header>
 
       <section className="modify-panel">
         <p className="customer-details-kicker">Reservation changes</p>
-        <h1>Modify your reservation</h1>
+        <h1>Choose your new reservation</h1>
         <p className="modify-copy">
-          Choose a new available time for the same room and duration. No new
-          payment is required.
+          Move your time, switch rooms, or stay longer. You will only pay when
+          the new selection costs more than the booking you already purchased.
         </p>
 
-        {loading ? (
+        {initialLoading ? (
           <p className="section-note">Loading reservation...</p>
         ) : error && !payload ? (
           <p className="form-error">{error}</p>
-        ) : currentPayload && reservation ? (
+        ) : payload && reservation ? (
           <>
-            <div className="modify-summary">
+            <div className="modify-current-strip">
               <div>
-                <span>Booking</span>
-                <strong>{reservation.confirmationCode}</strong>
-              </div>
-              <div>
-                <span>Room</span>
+                <span>Current booking</span>
                 <strong>{reservation.resourceName}</strong>
               </div>
               <div>
-                <span>Current time</span>
+                <span>Date and time</span>
                 <strong>
-                  {format(parseISO(reservation.startsAt), "EEE MMM d")} -{" "}
+                  {format(parseISO(reservation.startsAt), "EEE, MMM d")} ·{" "}
                   {formatTimeRange(reservation.startsAt, reservation.endsAt)}
                 </strong>
               </div>
               <div>
-                <span>Purchase</span>
-                <strong>
-                  {formatMoney(reservation.priceCents)} -{" "}
-                  {reservation.paymentStatus.replace(/_/g, " ")}
-                </strong>
+                <span>Confirmation</span>
+                <strong>{reservation.confirmationCode}</strong>
               </div>
             </div>
 
             {saved && (
               <div className="modify-success" role="status">
                 <Check size={18} />
-                Reservation updated. Your paid booking now reflects this time.
+                Reservation updated. A fresh confirmation was sent.
               </div>
             )}
 
-            {!currentPayload.modifiable ? (
+            {!payload.modifiable ? (
               <p className="form-error">
-                {currentPayload.reason ??
-                  "This reservation cannot be modified online."}
+                {payload.reason ?? "This reservation cannot be modified online."}
               </p>
             ) : (
-              <>
-                <label className="modify-date-field">
-                  <span>Select a date</span>
-                  <CalendarDays size={18} />
-                  <input
-                    type="date"
-                    value={date}
-                    min={todayInVenue()}
-                    onChange={(e) => void handleDateChange(e.target.value)}
-                  />
-                </label>
-
-                <h2 className="customer-details-subhead">Available times</h2>
-                {currentPayload.slots.length === 0 ? (
-                  <p className="form-error">
-                    No conflict-free times are available for this date.
-                  </p>
-                ) : (
-                  <div className="modify-time-grid">
-                    {pagedSlots.map((slot) => (
+              <div className={cn("modify-builder", loading && "is-loading")}>
+                <section className="modify-step">
+                  <div className="modify-step-heading">
+                    <CalendarDays size={19} />
+                    <div>
+                      <span>Step 1</span>
+                      <h2>Pick a date</h2>
+                    </div>
+                  </div>
+                  <div className="modify-date-strip">
+                    {dateChoices.map((choice) => (
                       <button
-                        key={slot.startsAt}
+                        key={choice}
                         type="button"
-                        className={cn(
-                          "customer-time-slot",
-                          selectedStartsAt === slot.startsAt && "active",
-                        )}
-                        onClick={() => {
-                          setSelectedStartsAt(slot.startsAt);
-                          setSaved(false);
-                        }}
+                        className={cn(choice === date && "active")}
+                        disabled={loading}
+                        onClick={() => void updateSelection({ date: choice })}
                       >
-                        <strong>{slot.label}</strong>
-                        <span>{reservation.durationMinutes} min</span>
+                        <span>{format(parseISO(choice), "EEE")}</span>
+                        <strong>{format(parseISO(choice), "d")}</strong>
+                        <small>{format(parseISO(choice), "MMM")}</small>
                       </button>
                     ))}
                   </div>
-                )}
+                  <BrandedCalendar
+                    date={date}
+                    minDate={todayInVenue()}
+                    label="Choose another date"
+                    onChange={(nextDate) =>
+                      void updateSelection({ date: nextDate })
+                    }
+                    className="modify-calendar-field"
+                  />
+                </section>
 
-                {totalPages > 1 && (
-                  <div className="modify-pagination">
-                    <button
-                      type="button"
-                      className="customer-filter"
-                      disabled={slotPage === 0}
-                      onClick={() => setSlotPage((page) => Math.max(0, page - 1))}
-                    >
-                      Earlier
-                    </button>
-                    <span>
-                      {slotPage + 1} / {totalPages}
-                    </span>
-                    <button
-                      type="button"
-                      className="customer-filter"
-                      disabled={slotPage >= totalPages - 1}
-                      onClick={() => setSlotPage((page) => page + 1)}
-                    >
-                      Later
-                    </button>
+                <section className="modify-step">
+                  <div className="modify-step-heading">
+                    <DoorOpen size={19} />
+                    <div>
+                      <span>Step 2</span>
+                      <h2>Choose a room</h2>
+                    </div>
                   </div>
-                )}
+                  <div className="modify-room-grid">
+                    {roomOptions.map((room) => (
+                      <button
+                        key={room.code}
+                        type="button"
+                        className={cn(room.code === resourceCode && "active")}
+                        disabled={loading}
+                        onClick={() => void handleRoomChange(room.code)}
+                      >
+                        <strong>{resourcePublicName(room)}</strong>
+                        <span>Up to {room.capacityMax}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="modify-step">
+                  <div className="modify-step-heading">
+                    <Clock3 size={19} />
+                    <div>
+                      <span>Step 3</span>
+                      <h2>Set your time</h2>
+                    </div>
+                  </div>
+                  <div className="modify-duration-row" aria-label="Duration">
+                    {durationOptions.map((minutes) => (
+                      <button
+                        key={minutes}
+                        type="button"
+                        className={cn(minutes === durationMinutes && "active")}
+                        disabled={loading}
+                        onClick={() =>
+                          void updateSelection({ durationMinutes: minutes })
+                        }
+                      >
+                        {minutes % 60 === 0
+                          ? `${minutes / 60} hr`
+                          : `${Math.floor(minutes / 60)}.5 hr`}
+                      </button>
+                    ))}
+                  </div>
+
+                  {loading ? (
+                    <p className="section-note">Checking every calendar...</p>
+                  ) : payload.slots.length === 0 ? (
+                    <p className="form-error">
+                      No conflict-free times are available for this selection.
+                    </p>
+                  ) : (
+                    <div className="modify-time-grid">
+                      {pagedSlots.map((slot) => (
+                        <button
+                          key={slot.startsAt}
+                          type="button"
+                          className={cn(
+                            "customer-time-slot",
+                            selectedStartsAt === slot.startsAt && "active",
+                          )}
+                          onClick={() => {
+                            setSelectedStartsAt(slot.startsAt);
+                            setSaved(false);
+                          }}
+                        >
+                          <strong>{slot.label}</strong>
+                          <span>{durationMinutes} min</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {totalPages > 1 && (
+                    <div className="modify-pagination">
+                      <button
+                        type="button"
+                        className="customer-filter"
+                        disabled={slotPage === 0}
+                        onClick={() =>
+                          setSlotPage((page) => Math.max(0, page - 1))
+                        }
+                      >
+                        Earlier
+                      </button>
+                      <span>{slotPage + 1} / {totalPages}</span>
+                      <button
+                        type="button"
+                        className="customer-filter"
+                        disabled={slotPage >= totalPages - 1}
+                        onClick={() => setSlotPage((page) => page + 1)}
+                      >
+                        Later
+                      </button>
+                    </div>
+                  )}
+                </section>
+
+                <div className="modify-price-bar">
+                  <div>
+                    <CreditCard size={19} />
+                    <span>
+                      {payload.quote.paymentRequired
+                        ? "Additional amount due"
+                        : "No additional payment"}
+                    </span>
+                  </div>
+                  <strong>
+                    {formatMoney(payload.quote.additionalAmountCents)}
+                  </strong>
+                </div>
 
                 {error && <p className="form-error">{error}</p>}
                 <button
@@ -287,17 +501,22 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
                   disabled={
                     !selectedStartsAt ||
                     saving ||
-                    currentPayload.slots.length === 0
+                    loading ||
+                    payload.slots.length === 0
                   }
                   onClick={saveChange}
                 >
-                  {saving ? "Saving..." : "Update reservation for free"}
+                  {saving
+                    ? "Updating..."
+                    : payload.quote.paymentRequired
+                      ? `Continue to pay ${formatMoney(payload.quote.additionalAmountCents)}`
+                      : "Confirm reservation change"}
                 </button>
-              </>
+              </div>
             )}
 
             <a
-              href={currentPayload.faqUrl}
+              href={payload.faqUrl}
               target="_blank"
               rel="noreferrer"
               className="modify-faq-link"

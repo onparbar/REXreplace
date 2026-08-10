@@ -1,7 +1,8 @@
 "use client";
 
-import { format, addDays, subDays } from "date-fns";
+import { format, addDays, parseISO, subDays } from "date-fns";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
 import { cn } from "@/lib/utils";
 
 export type TypeFilter = "all" | "karaoke" | "vip";
@@ -56,6 +57,12 @@ export function DashboardToolbar({
           >
             <ChevronRight size={20} />
           </button>
+          <BrandedCalendar
+            date={format(day, "yyyy-MM-dd")}
+            onChange={(date) => onDayChange(parseISO(date))}
+            label="Jump to date"
+            className="staff-jump-calendar"
+          />
           <strong className="date-label">{format(day, "EEEE, MMMM d")}</strong>
         </div>
 

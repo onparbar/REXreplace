@@ -1,9 +1,13 @@
 import { addMinutes } from "date-fns";
 import { resourceByCode } from "@/lib/constants";
 import {
+  getImportedSchedule,
+  mergeImportedReservations,
+} from "@/lib/entertainment-schedule/client";
+import {
   demoCreateReservation,
+  demoGetReservation,
   demoListReservations,
-  demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
@@ -26,6 +30,7 @@ export type StaffWalkInInput = {
   durationMinutes: number;
   markPaid?: boolean;
   payAtVenue?: boolean;
+  allowShortDuration?: boolean;
   vipBookingKind?: Reservation["vipBookingKind"];
   vipAddon?: Reservation["vipAddon"];
   singaMode?: "none" | "guest_code" | "staff_timer";
@@ -53,9 +58,13 @@ async function persistWalkInReservation(
   const venueDay = reservationDayInVenue(startsAt);
   const paymentStatus = "paid";
   const status = "confirmed";
+  const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
 
   if (!isSupabaseConfigured()) {
-    const existing = demoListReservations(venueDay);
+    const existing = mergeImportedReservations(
+      demoListReservations(venueDay),
+      imported,
+    );
     if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
       throw new Error(
         "That room is already booked for this time, including the 20-minute room reset",
@@ -90,8 +99,9 @@ async function persistWalkInReservation(
     .gte("starts_at", start)
     .lte("starts_at", end);
 
-  const existing = (existingRows ?? []).map((row) =>
-    rowToReservation(row as ReservationRow),
+  const existing = mergeImportedReservations(
+    (existingRows ?? []).map((row) => rowToReservation(row as ReservationRow)),
+    imported,
   );
   if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
     throw new Error(
@@ -131,6 +141,29 @@ async function persistWalkInReservation(
   };
 }
 
+async function reservationAfterSingaAction(
+  reservation: Reservation,
+  demo: boolean,
+): Promise<Reservation> {
+  const fallback: Reservation = { ...reservation, status: "checked_in" };
+
+  try {
+    if (demo) return demoGetReservation(reservation.id) ?? fallback;
+
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .from("reservations")
+      .select("*")
+      .eq("id", reservation.id)
+      .maybeSingle();
+
+    if (error) return fallback;
+    return data ? rowToReservation(data as ReservationRow) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function createStaffWalkIn(
   input: StaffWalkInInput,
 ): Promise<StaffWalkInResult> {
@@ -155,10 +188,21 @@ export async function createStaffWalkIn(
     );
   }
 
-  const hours = durationMinutes / 60;
-  if (hours < resource.minHours || hours > resource.maxHours) {
+  const allowShortDuration =
+    input.allowShortDuration === true &&
+    resource.bookingType === "karaoke" &&
+    input.singaMode === "staff_timer";
+  const minDurationMinutes = allowShortDuration ? 5 : resource.minHours * 60;
+  const maxDurationMinutes = resource.maxHours * 60;
+  if (
+    durationMinutes < minDurationMinutes ||
+    durationMinutes > maxDurationMinutes
+  ) {
+    const minLabel = allowShortDuration
+      ? "5 minutes"
+      : `${resource.minHours} hours`;
     throw new Error(
-      `Duration must be between ${resource.minHours} and ${resource.maxHours} hours`,
+      `Duration must be between ${minLabel} and ${resource.maxHours} hours`,
     );
   }
 
@@ -208,9 +252,10 @@ export async function createStaffWalkIn(
         demo,
         durationMinutes,
       );
+      const updated = await reservationAfterSingaAction(reservation, demo);
 
       return {
-        reservation,
+        reservation: updated,
         singaCode: null,
         singaSession: session,
         singaError: null,
@@ -243,10 +288,9 @@ export async function createStaffWalkIn(
       reservation,
       demo,
       durationMinutes,
+      { includeEarlyStartMinutes: true },
     );
-    const updated =
-      demoUpdateReservation(reservation.id, { status: "checked_in" }) ??
-      reservation;
+    const updated = await reservationAfterSingaAction(reservation, demo);
 
     return {
       reservation: updated,

@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  LockKeyhole,
+  Users,
+} from "lucide-react";
+import Image from "next/image";
+import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
 import type { ResourceDef } from "@/lib/constants";
 import { resourcePublicName } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
@@ -14,7 +23,7 @@ import type { VipAddonCode } from "@/lib/types/reservation";
 import { VIP_ADDONS, VIP_PACKAGE_NOTE } from "@/lib/vip-addons";
 import { cn } from "@/lib/utils";
 
-type AvailableSlot = { startsAt: string; label: string };
+type BookingSlot = { startsAt: string; label: string; available: boolean };
 
 type Props = {
   resource: ResourceDef;
@@ -35,7 +44,6 @@ type Props = {
     durationMinutes: number;
     vipAddon: VipAddonCode | null;
   }) => void;
-  formatDateLabel: (dateIso: string) => string;
 };
 
 const SLOTS_PER_PAGE = 12;
@@ -55,21 +63,19 @@ export function CustomerRoomDetails({
   submitting,
   error,
   onSubmit,
-  formatDateLabel,
 }: Props) {
   const [durationHours, setDurationHours] = useState(resource.minHours);
   const [vipAddon, setVipAddon] = useState<VipAddonCode | null>(null);
   const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(null);
   const [slotPage, setSlotPage] = useState(0);
   const [showContact, setShowContact] = useState(false);
-  const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [slots, setSlots] = useState<BookingSlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [slotsError, setSlotsError] = useState<string | null>(null);
 
   const durationOptions = useMemo(() => {
     const options: number[] = [];
-    const step = resource.bookingType === "vip" ? 1 : 0.5;
-    for (let h = resource.minHours; h <= resource.maxHours; h += step) {
+    for (let h = Math.ceil(resource.minHours); h <= resource.maxHours; h += 1) {
       options.push(h);
     }
     return options;
@@ -87,7 +93,7 @@ export function CustomerRoomDetails({
           `/api/availability?resourceCode=${resource.code}&date=${date}&durationMinutes=${Math.round(durationHours * 60)}`,
         );
         const body = (await res.json()) as {
-          slots?: AvailableSlot[];
+          slots?: BookingSlot[];
           error?: string;
         };
         if (id !== requestId) return;
@@ -103,10 +109,13 @@ export function CustomerRoomDetails({
         const nextSlots = body.slots ?? [];
         setSlots(nextSlots);
         setSelectedStartsAt((current) => {
-          if (current && nextSlots.some((s) => s.startsAt === current)) {
+          if (
+            current &&
+            nextSlots.some((s) => s.startsAt === current && s.available)
+          ) {
             return current;
           }
-          return nextSlots[0]?.startsAt ?? null;
+          return nextSlots.find((slot) => slot.available)?.startsAt ?? null;
         });
         setSlotPage(0);
       } catch {
@@ -129,6 +138,7 @@ export function CustomerRoomDetails({
     slotPage * SLOTS_PER_PAGE + SLOTS_PER_PAGE,
   );
   const totalPages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
+  const availableSlotCount = slots.filter((slot) => slot.available).length;
   const hourlyRateCents = displayHourlyRateCents(resource, date);
   const hourlyLabel = formatMoney(hourlyRateCents);
   const priceContext = displayPriceContext(resource, date);
@@ -151,19 +161,38 @@ export function CustomerRoomDetails({
   return (
     <section className="customer-details customer-details-rex">
       <div className="customer-details-header">
-        <div className="customer-details-header-image">
+        <div
+          className={cn(
+            "customer-details-header-image",
+            resource.bookingType === "vip" && "vip-image",
+          )}
+        >
           {resource.imageUrl ? (
-            <img src={resource.imageUrl} alt={resourcePublicName(resource)} />
+            <Image
+              src={resource.imageUrl}
+              alt={resourcePublicName(resource)}
+              fill
+              sizes="(max-width: 800px) 100vw, 1100px"
+              loading="eager"
+            />
           ) : null}
         </div>
+        <div className="customer-details-header-shade" />
         <div className="customer-details-header-body">
           <p className="customer-details-kicker">
-            {resource.bookingType === "vip" ? "VIP" : "Karaoke"} ·{" "}
-            {resource.capacityMax} people max
+            {resource.bookingType === "vip" ? "VIP section" : "Private karaoke"}
           </p>
           <h1>{resourcePublicName(resource)}</h1>
-          <p className="customer-package-price">
-            from {hourlyLabel} <span>{priceContext}</span>
+          <div className="customer-details-hero-meta">
+            <span>
+              <Users size={16} /> Up to {resource.capacityMax} guests
+            </span>
+            <span>
+              <Clock3 size={16} /> {resource.minHours}-{resource.maxHours} hours
+            </span>
+          </div>
+          <p className="customer-details-hero-price">
+            {hourlyLabel} <span>{priceContext}</span>
           </p>
         </div>
       </div>
@@ -172,44 +201,46 @@ export function CustomerRoomDetails({
         <p className="customer-vip-note">{VIP_PACKAGE_NOTE}</p>
       )}
 
+      <div className="customer-details-date-picker">
+        <p className="customer-control-label">Choose your date</p>
+        <CustomerDatePicker date={date} onChange={onDateChange} compact />
+      </div>
+
       <div className="customer-details-selects">
         <label>
-          <span>Select Date</span>
-          <strong suppressHydrationWarning>{formatDateLabel(date)}</strong>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => onDateChange(e.target.value)}
-          />
+          <Users className="customer-details-select-icon" size={20} />
+          <span className="customer-details-select-copy">
+            <span>Guests</span>
+            <select
+              value={guests}
+              onChange={(e) => onGuestsChange(Number(e.target.value))}
+            >
+              {Array.from(
+                { length: resource.capacityMax - resource.capacityMin + 1 },
+                (_, i) => resource.capacityMin + i,
+              ).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </span>
         </label>
         <label>
-          <span>Guests</span>
-          <select
-            value={guests}
-            onChange={(e) => onGuestsChange(Number(e.target.value))}
-          >
-            {Array.from(
-              { length: resource.capacityMax - resource.capacityMin + 1 },
-              (_, i) => resource.capacityMin + i,
-            ).map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Duration</span>
-          <select
-            value={durationHours}
-            onChange={(e) => setDurationHours(Number(e.target.value))}
-          >
-            {durationOptions.map((h) => (
-              <option key={h} value={h}>
-                {h} Hour{h === 1 ? "" : "s"}
-              </option>
-            ))}
-          </select>
+          <Clock3 className="customer-details-select-icon" size={20} />
+          <span className="customer-details-select-copy">
+            <span>Duration</span>
+            <select
+              value={durationHours}
+              onChange={(e) => setDurationHours(Number(e.target.value))}
+            >
+              {durationOptions.map((h) => (
+                <option key={h} value={h}>
+                  {h} Hour{h === 1 ? "" : "s"}
+                </option>
+              ))}
+            </select>
+          </span>
         </label>
       </div>
 
@@ -230,7 +261,15 @@ export function CustomerRoomDetails({
         </div>
       )}
 
-      <h2 className="customer-details-subhead">Select Time</h2>
+      <div className="customer-time-section-heading">
+        <div>
+          <p className="customer-eyebrow">Choose your entrance</p>
+          <h2 className="customer-details-subhead">Available start times</h2>
+        </div>
+        {!slotsLoading && !slotsError && slots.length > 0 ? (
+          <span>{availableSlotCount} available</span>
+        ) : null}
+      </div>
       {slotsLoading ? (
         <p className="section-note">Loading available times…</p>
       ) : slotsError ? (
@@ -256,12 +295,16 @@ export function CustomerRoomDetails({
                 className={cn(
                   "customer-time-slot",
                   selectedStartsAt === slot.startsAt && "active",
+                  !slot.available && "booked",
                 )}
+                disabled={!slot.available}
                 onClick={() => setSelectedStartsAt(slot.startsAt)}
               >
                 <strong>{slot.label}</strong>
                 <span>
-                  {hourlyLabel} {priceContext.replace("from ", "")}
+                  {slot.available
+                    ? `${hourlyLabel} ${priceContext.replace("from ", "")}`
+                    : "Booked"}
                 </span>
               </button>
             ))}
@@ -324,7 +367,7 @@ export function CustomerRoomDetails({
           }
           onClick={handleContinue}
         >
-          Continue
+          Continue <ArrowRight size={18} />
         </button>
       ) : (
         <button
@@ -333,11 +376,19 @@ export function CustomerRoomDetails({
           disabled={submitting}
           onClick={handleSubmit}
         >
-          {submitting
-            ? "Processing..."
-            : `Continue to payment - ${formatMoney(
-                displayBookingTotalCents(resource, date, durationHours),
-              )}`}
+          <LockKeyhole size={17} />
+          {submitting ? (
+            "Processing..."
+          ) : (
+            <>
+              Continue to payment
+              <strong>
+                {formatMoney(
+                  displayBookingTotalCents(resource, date, durationHours),
+                )}
+              </strong>
+            </>
+          )}
         </button>
       )}
     </section>

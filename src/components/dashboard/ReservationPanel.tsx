@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { differenceInMinutes, format, parseISO } from "date-fns";
-import { Copy, ExternalLink, Minus, Plus, Power, X } from "lucide-react";
+import { Copy, ExternalLink, Minus, Plus, Power, ShieldCheck, Trash2, X } from "lucide-react";
 import {
   normalizeSingaCode,
   SINGA_ADMIN_URL,
   SINGA_CODE_LENGTH,
+  SINGA_EARLY_CHECKIN_MINUTES,
+  singaEarliestCheckInAt,
   singaDurationFromReservation,
 } from "@/lib/reservations/codes";
 import { isSessionLive } from "@/lib/singa/session-utils";
@@ -43,6 +45,8 @@ export function ReservationPanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [latestCode, setLatestCode] = useState<string | null>(null);
+  const [adjustMinutesValue, setAdjustMinutesValue] = useState("");
+  const [managerCode, setManagerCode] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadSinga = useCallback(async () => {
@@ -67,6 +71,8 @@ export function ReservationPanel({
       void loadSinga();
       setMessage(null);
       setCustomCode("");
+      setAdjustMinutesValue("");
+      setManagerCode("");
       setShowManual(false);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -81,13 +87,17 @@ export function ReservationPanel({
 
   const reservationId = reservation.id;
   const isKaraoke = reservation.bookingType === "karaoke";
-  const activeSession = sessions.find((session) => isSessionLive(session, new Date(nowMs))) ?? null;
+  const now = new Date(nowMs);
+  const activeSession =
+    sessions.find((session) => isSessionLive(session, now)) ?? null;
   const remainingAtCheckIn = singaDurationFromReservation(
     reservation.startsAt,
     reservation.endsAt,
-    new Date(nowMs),
+    now,
   );
-  const beforeStart = new Date(nowMs) < parseISO(reservation.startsAt);
+  const earliestCodeAt = singaEarliestCheckInAt(reservation.startsAt);
+  const beforeStart = now < parseISO(reservation.startsAt);
+  const tooEarlyForCode = now < earliestCodeAt;
   const liveRemainingSeconds = activeSession
     ? Math.max(
         0,
@@ -96,6 +106,19 @@ export function ReservationPanel({
         ),
       )
     : 0;
+  const checkInAvailabilityText =
+    remainingAtCheckIn < 5
+      ? "Booking ended or under 5 min left"
+      : tooEarlyForCode
+        ? `Available at ${formatVenueTime(earliestCodeAt)}`
+        : beforeStart
+          ? `${remainingAtCheckIn} min if started now`
+          : `${remainingAtCheckIn} min`;
+  const adjustMinutes = Math.floor(Number(adjustMinutesValue));
+  const hasAdjustMinutes =
+    adjustMinutesValue.trim() !== "" && Number.isFinite(adjustMinutes);
+  const canAdjustMinutes =
+    hasAdjustMinutes && adjustMinutes >= 1 && adjustMinutes <= 480 && !busy;
 
   async function checkInWithCode() {
     setBusy(true);
@@ -115,7 +138,7 @@ export function ReservationPanel({
     await loadSinga();
     onUpdated();
     setMessage(
-      `Checked in - ${body.remainingMinutes} min code ${body.session.sessionCode} (guest enters on iPad)`,
+      `Generated ${body.remainingMinutes} min code ${body.session.sessionCode} (guest enters on iPad)`,
     );
   }
 
@@ -154,6 +177,7 @@ export function ReservationPanel({
   async function sessionAction(payload: {
     adjustMinutes?: number;
     endSession?: boolean;
+    managerCode?: string;
   }) {
     if (!activeSession) return;
     setBusy(true);
@@ -184,13 +208,40 @@ export function ReservationPanel({
       return;
     }
     setLatestCode(body.session.sessionCode);
-    setMessage(`New code: ${body.session.sessionCode}`);
+    setManagerCode("");
+    setMessage(
+      body.managerOverride
+        ? `Manager override applied - new code: ${body.session.sessionCode}`
+        : `New code: ${body.session.sessionCode}`,
+    );
   }
 
   function copyCode() {
     if (!latestCode) return;
     void navigator.clipboard.writeText(latestCode);
     setMessage("Code copied");
+  }
+
+  async function deleteBlock() {
+    const ok = window.confirm(
+      "Delete this calendar block? This cannot be undone.",
+    );
+    if (!ok) return;
+
+    setBusy(true);
+    setMessage(null);
+    const res = await fetch(`/api/reservations/${reservationId}`, {
+      method: "DELETE",
+    });
+    const body = (await res.json()) as { error?: string };
+    setBusy(false);
+    if (!res.ok) {
+      setMessage(body.error ?? "Could not delete block");
+      return;
+    }
+
+    onUpdated();
+    onClose();
   }
 
   return (
@@ -214,6 +265,12 @@ export function ReservationPanel({
         </dd>
         <dt>Guests</dt>
         <dd>{reservation.partySize}</dd>
+        <dt>Contact</dt>
+        <dd className="detail-contact">
+          {reservation.guestPhone ? <span>{reservation.guestPhone}</span> : null}
+          {reservation.guestEmail ? <span>{reservation.guestEmail}</span> : null}
+          {!reservation.guestPhone && !reservation.guestEmail ? "-" : null}
+        </dd>
         <dt>Total</dt>
         <dd>{formatMoney(reservation.priceCents)}</dd>
         <dt>Payment</dt>
@@ -256,6 +313,24 @@ export function ReservationPanel({
       )}
 
       <section className="singa-section">
+        <h3>Calendar block</h3>
+        <button
+          type="button"
+          className="btn danger full delete-block-button"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "0.4rem",
+          }}
+          disabled={busy}
+          onClick={deleteBlock}
+        >
+          <Trash2 size={16} /> Delete block
+        </button>
+      </section>
+
+      <section className="singa-section">
         <h3>GoTab</h3>
         <p className="section-note">
           Sync is a backup for local testing or a missed webhook. Paid GoTab matches become visible on the schedule.
@@ -293,20 +368,15 @@ export function ReservationPanel({
           <h3>Singa - {reservation.resourceName}</h3>
           <p className="section-note">
             Guests can self check-in at <strong>/checkin</strong> on the lobby
-            tablet. Codes can start at the reservation time, then count down to{" "}
-            {formatVenueTime(reservation.endsAt)}.
+            tablet. Codes can start up to {SINGA_EARLY_CHECKIN_MINUTES} minutes
+            early. The generated duration uses the reservation time remaining,
+            the actual early-arrival minutes, and a 1-minute room buffer.
           </p>
 
           {!activeSession && (
             <div className="checkin-remaining-box">
               <p className="checkin-remaining-label">Time available at check-in</p>
-              <p className="checkin-remaining-value">
-                {remainingAtCheckIn >= 5
-                  ? beforeStart
-                    ? `Starts at ${formatVenueTime(reservation.startsAt)}`
-                    : `${remainingAtCheckIn} min`
-                  : "Booking ended or under 5 min left"}
-              </p>
+              <p className="checkin-remaining-value">{checkInAvailabilityText}</p>
               {differenceInMinutes(new Date(nowMs), parseISO(reservation.startsAt)) >
                 0 && (
                 <p className="section-note">
@@ -338,20 +408,72 @@ export function ReservationPanel({
               <div className="room-live-actions">
                 <button
                   type="button"
-                  className="btn secondary compact"
-                  disabled={busy}
-                  onClick={() => sessionAction({ adjustMinutes: -15 })}
+                  className="btn primary compact"
+                  disabled={busy || tooEarlyForCode || remainingAtCheckIn < 5}
+                  onClick={checkInWithCode}
                 >
-                  <Minus size={14} /> 15m
+                  Generate new code for remaining time
                 </button>
-                <button
-                  type="button"
-                  className="btn secondary compact"
-                  disabled={busy}
-                  onClick={() => sessionAction({ adjustMinutes: 15 })}
-                >
-                  <Plus size={14} /> 15m
-                </button>
+                <div className="room-live-adjust-custom">
+                  <button
+                    type="button"
+                    className="btn secondary compact"
+                    disabled={!canAdjustMinutes}
+                    onClick={() =>
+                      sessionAction({ adjustMinutes: -adjustMinutes })
+                    }
+                    aria-label={`Subtract custom minutes from ${reservation.resourceName}`}
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={480}
+                    step={5}
+                    inputMode="numeric"
+                    value={adjustMinutesValue}
+                    disabled={busy}
+                    placeholder="Min"
+                    aria-label={`Adjust minutes for ${reservation.resourceName}`}
+                    onChange={(event) =>
+                      setAdjustMinutesValue(event.target.value)
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn secondary compact"
+                    disabled={!canAdjustMinutes}
+                    onClick={() =>
+                      sessionAction({ adjustMinutes })
+                    }
+                    aria-label={`Add custom minutes to ${reservation.resourceName}`}
+                  >
+                    <Plus size={14} />
+                  </button>
+                </div>
+                <div className="manager-override-row">
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={managerCode}
+                    disabled={busy}
+                    placeholder="Manager PIN"
+                    aria-label="Manager override PIN"
+                    onChange={(event) => setManagerCode(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn secondary compact"
+                    disabled={!canAdjustMinutes || managerCode.length !== 4}
+                    onClick={() =>
+                      sessionAction({ adjustMinutes, managerCode })
+                    }
+                  >
+                    <ShieldCheck size={14} /> Override +{hasAdjustMinutes ? adjustMinutes : 0}
+                  </button>
+                </div>
                 <button
                   type="button"
                   className="btn danger compact"
@@ -369,10 +491,10 @@ export function ReservationPanel({
               <button
                 type="button"
                 className="btn primary full"
-                disabled={busy || beforeStart || remainingAtCheckIn < 5}
+                disabled={busy || tooEarlyForCode || remainingAtCheckIn < 5}
                 onClick={checkInWithCode}
               >
-                Check in + generate code
+                Generate new code for remaining time
               </button>
               <button
                 type="button"
@@ -409,7 +531,7 @@ export function ReservationPanel({
                 className="btn secondary full"
                 disabled={
                   busy ||
-                  beforeStart ||
+                  tooEarlyForCode ||
                   customCode.length < SINGA_CODE_LENGTH ||
                   remainingAtCheckIn < 5
                 }

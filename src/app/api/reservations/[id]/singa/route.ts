@@ -3,6 +3,8 @@ import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  canStartSingaAt,
+  SINGA_EARLY_CHECKIN_MINUTES,
   normalizeSingaCode,
   SINGA_CODE_LENGTH,
   singaRemainingMinutes,
@@ -27,6 +29,7 @@ import {
 import { isSessionLive } from "@/lib/singa/session-utils";
 import type { Reservation } from "@/lib/types/reservation";
 import { reservationDayInVenue } from "@/lib/venue-time";
+import { isValidManagerOverrideCode } from "@/lib/staff-auth";
 
 async function loadReservation(id: string) {
   const demo = !isSupabaseConfigured();
@@ -53,8 +56,10 @@ async function ensureReservationCanEndAt(
   reservation: Reservation,
   endsAt: string,
   demo: boolean,
+  managerOverride = false,
 ) {
   if (parseISO(endsAt) <= parseISO(reservation.endsAt)) return;
+  if (managerOverride) return;
 
   const dayIso = reservationDayInVenue(reservation.startsAt);
   const { start, end } = venueDayQueryBounds(dayIso);
@@ -180,9 +185,11 @@ export async function POST(
     );
   }
 
-  if (new Date() < parseISO(loaded.reservation.startsAt)) {
+  if (!canStartSingaAt(loaded.reservation.startsAt)) {
     return NextResponse.json(
-      { error: "Room code cannot be started before the reservation time" },
+      {
+        error: `Room code can only be started ${SINGA_EARLY_CHECKIN_MINUTES} minutes before the reservation time`,
+      },
       { status: 400 },
     );
   }
@@ -275,6 +282,7 @@ export async function PATCH(
     sessionId?: string;
     adjustMinutes?: number;
     endSession?: boolean;
+    managerCode?: string;
   };
 
   const loaded = await loadReservation(id);
@@ -350,11 +358,22 @@ export async function PATCH(
             ).toISOString()
         : null;
 
+    const managerOverrideRequested = Boolean(body.managerCode?.trim());
+    const managerOverride = isValidManagerOverrideCode(body.managerCode);
+
+    if (managerOverrideRequested && !managerOverride) {
+      return NextResponse.json(
+        { error: "Incorrect manager override code" },
+        { status: 403 },
+      );
+    }
+
     if (adjustMinutes > 0) {
       await ensureReservationCanEndAt(
         loaded.reservation,
         proposedEndsAt!,
         loaded.demo,
+        managerOverride,
       );
     }
 
@@ -383,6 +402,7 @@ export async function PATCH(
       session: updated,
       reservation,
       staffStarted,
+      managerOverride,
       demo: loaded.demo,
     });
   } catch (e) {

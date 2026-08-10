@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Minus, Play, Plus, Power } from "lucide-react";
+import { Minus, Play, Plus, Power, ShieldCheck } from "lucide-react";
+import { resourceByCode } from "@/lib/constants";
 import { formatCountdown } from "@/lib/format";
 import type { RoomLiveSession } from "@/lib/singa/session";
 import { todayInVenue } from "@/lib/venue-time";
@@ -21,7 +22,6 @@ type Props = {
 
 const START_OPTIONS = [
   { label: "1h", minutes: 60 },
-  { label: "90m", minutes: 90 },
   { label: "2h", minutes: 120 },
   { label: "3h", minutes: 180 },
 ];
@@ -34,6 +34,15 @@ export function RoomLiveTimers({
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [customMinutesByRoom, setCustomMinutesByRoom] = useState<
+    Record<string, string>
+  >({});
+  const [adjustMinutesByRoom, setAdjustMinutesByRoom] = useState<
+    Record<string, string>
+  >({});
+  const [managerCodeByRoom, setManagerCodeByRoom] = useState<
+    Record<string, string>
+  >({});
   const [message, setMessage] = useState<string | null>(null);
   const isToday = todayInVenue() === dayIso;
 
@@ -80,7 +89,11 @@ export function RoomLiveTimers({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ resourceCode, durationMinutes }),
     });
-    const body = await res.json();
+    const body = (await res.json()) as {
+      error?: string;
+      singaError?: string;
+      singaSession?: { durationMinutes?: number };
+    };
     setBusyKey(null);
     if (!res.ok) {
       setMessage(body.error ?? "Could not start room");
@@ -95,13 +108,22 @@ export function RoomLiveTimers({
       return;
     }
 
-    setMessage(`${resourceName} started for ${durationMinutes} min`);
+    const startedMinutes = body.singaSession?.durationMinutes ?? durationMinutes;
+    setCustomMinutesByRoom((current) => ({
+      ...current,
+      [resourceCode]: "",
+    }));
+    setMessage(`${resourceName} started for ${startedMinutes} min`);
   }
 
   async function sessionAction(
     reservationId: string,
     sessionId: string,
-    payload: { adjustMinutes?: number; endSession?: boolean },
+    payload: {
+      adjustMinutes?: number;
+      endSession?: boolean;
+      managerCode?: string;
+    },
     key: string,
   ) {
     setBusyKey(key);
@@ -128,17 +150,45 @@ export function RoomLiveTimers({
       body.session?.sessionCode?.startsWith("STAFF");
     if (staffStarted) {
       setMessage(
-        payload.adjustMinutes && payload.adjustMinutes > 0
+        body.managerOverride
+          ? `Manager override applied - added ${payload.adjustMinutes} min`
+          : payload.adjustMinutes && payload.adjustMinutes > 0
           ? `Added ${payload.adjustMinutes} min`
           : `Subtracted ${Math.abs(payload.adjustMinutes ?? 0)} min`,
       );
       return;
     }
     setMessage(
-      payload.adjustMinutes && payload.adjustMinutes > 0
+      body.managerOverride
+        ? `Manager override applied - new guest code: ${body.session.sessionCode}`
+        : payload.adjustMinutes && payload.adjustMinutes > 0
         ? `Added ${payload.adjustMinutes} min - new guest code: ${body.session.sessionCode}`
         : `Updated - new guest code: ${body.session.sessionCode}`,
     );
+  }
+
+  async function stopExternalRoom(
+    resourceCode: string,
+    resourceName: string,
+    sessionId: string,
+  ) {
+    setBusyKey(`${resourceCode}-external-end`);
+    setMessage(null);
+    const res = await fetch("/api/singa/rooms", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resourceCode, sessionId }),
+    });
+    const body = (await res.json()) as { error?: string };
+    setBusyKey(null);
+    if (!res.ok) {
+      setMessage(body.error ?? "Could not turn room off");
+      return;
+    }
+
+    await loadRooms();
+    onUpdated?.();
+    setMessage(`${resourceName} turned off`);
   }
 
   const karaokeRooms = rooms.filter((room) => room.resourceCode);
@@ -155,6 +205,30 @@ export function RoomLiveTimers({
       <div className="room-live-grid">
         {karaokeRooms.map((room) => {
           const active = room.active;
+          const customValue = customMinutesByRoom[room.resourceCode] ?? "";
+          const customMinutes = Math.floor(Number(customValue));
+          const maxCustomMinutes =
+            (resourceByCode(room.resourceCode)?.maxHours ?? 8) * 60;
+          const hasCustomMinutes =
+            customValue.trim() !== "" && Number.isFinite(customMinutes);
+          const canStartCustom =
+            isToday &&
+            hasCustomMinutes &&
+            customMinutes >= 5 &&
+            customMinutes <= maxCustomMinutes &&
+            busyKey === null;
+          const adjustValue = adjustMinutesByRoom[room.resourceCode] ?? "";
+          const managerCode = managerCodeByRoom[room.resourceCode] ?? "";
+          const adjustMinutes = Math.floor(Number(adjustValue));
+          const hasAdjustMinutes =
+            adjustValue.trim() !== "" && Number.isFinite(adjustMinutes);
+          const canAdjust = Boolean(
+            active?.reservationId &&
+            hasAdjustMinutes &&
+            adjustMinutes >= 1 &&
+            adjustMinutes <= maxCustomMinutes &&
+            busyKey === null,
+          );
           const liveRemaining = active
             ? Math.max(
                 0,
@@ -210,38 +284,89 @@ export function RoomLiveTimers({
                   )}
                   {active.reservationId ? (
                     <div className="room-live-actions">
-                      <button
-                        type="button"
-                        className="btn secondary compact"
-                        disabled={busyKey !== null}
-                        onClick={() =>
-                          sessionAction(
-                            active.reservationId!,
-                            active.sessionId,
-                            { adjustMinutes: -15 },
-                            `${room.resourceCode}-minus`,
-                          )
-                        }
-                        aria-label="Subtract 15 minutes"
-                      >
-                        <Minus size={14} /> 15m
-                      </button>
-                      <button
-                        type="button"
-                        className="btn secondary compact"
-                        disabled={busyKey !== null}
-                        onClick={() =>
-                          sessionAction(
-                            active.reservationId!,
-                            active.sessionId,
-                            { adjustMinutes: 15 },
-                            `${room.resourceCode}-plus`,
-                          )
-                        }
-                        aria-label="Add 15 minutes"
-                      >
-                        <Plus size={14} /> 15m
-                      </button>
+                      <div className="room-live-adjust-custom">
+                        <button
+                          type="button"
+                          className="btn secondary compact"
+                          disabled={!canAdjust}
+                          onClick={() =>
+                            sessionAction(
+                              active.reservationId!,
+                              active.sessionId,
+                              { adjustMinutes: -adjustMinutes },
+                              `${room.resourceCode}-minus-${adjustMinutes}`,
+                            )
+                          }
+                          aria-label={`Subtract custom minutes from ${room.resourceName}`}
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={maxCustomMinutes}
+                          step={5}
+                          inputMode="numeric"
+                          value={adjustValue}
+                          disabled={busyKey !== null}
+                          placeholder="Min"
+                          aria-label={`Adjust minutes for ${room.resourceName}`}
+                          onChange={(event) =>
+                            setAdjustMinutesByRoom((current) => ({
+                              ...current,
+                              [room.resourceCode]: event.target.value,
+                            }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn secondary compact"
+                          disabled={!canAdjust}
+                          onClick={() =>
+                            sessionAction(
+                              active.reservationId!,
+                              active.sessionId,
+                              { adjustMinutes },
+                              `${room.resourceCode}-plus-${adjustMinutes}`,
+                            )
+                          }
+                          aria-label={`Add custom minutes to ${room.resourceName}`}
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                      <div className="manager-override-row">
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={managerCode}
+                          disabled={busyKey !== null}
+                          placeholder="Manager PIN"
+                          aria-label={`Manager override PIN for ${room.resourceName}`}
+                          onChange={(event) =>
+                            setManagerCodeByRoom((current) => ({
+                              ...current,
+                              [room.resourceCode]: event.target.value,
+                            }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn secondary compact"
+                          disabled={!canAdjust || managerCode.length !== 4}
+                          onClick={() =>
+                            sessionAction(
+                              active.reservationId!,
+                              active.sessionId,
+                              { adjustMinutes, managerCode },
+                              `${room.resourceCode}-override-${adjustMinutes}`,
+                            )
+                          }
+                        >
+                          <ShieldCheck size={14} /> Override +{hasAdjustMinutes ? adjustMinutes : 0}
+                        </button>
+                      </div>
                       <button
                         type="button"
                         className="btn danger compact"
@@ -259,9 +384,22 @@ export function RoomLiveTimers({
                       </button>
                     </div>
                   ) : (
-                    <p className="section-note">
-                      No local reservation block. Manage this one in Singa.
-                    </p>
+                    <div className="room-live-actions">
+                      <button
+                        type="button"
+                        className="btn danger compact"
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          stopExternalRoom(
+                            room.resourceCode,
+                            room.resourceName,
+                            active.sessionId,
+                          )
+                        }
+                      >
+                        <Power size={14} /> Off
+                      </button>
+                    </div>
                   )}
                 </>
               ) : (
@@ -269,26 +407,63 @@ export function RoomLiveTimers({
                   <p className="room-live-empty">
                     {isToday ? "Start room" : "Today only"}
                   </p>
-                  <div className="room-live-start-grid">
-                    {START_OPTIONS.map((option) => (
+                  <div className="room-live-start-actions">
+                    <div className="room-live-start-grid">
+                      {START_OPTIONS.map((option) => (
+                        <button
+                          key={option.minutes}
+                          type="button"
+                          className="room-start-button"
+                          disabled={busyKey !== null || !isToday}
+                          onClick={() =>
+                            startRoom(
+                              room.resourceCode,
+                              room.resourceName,
+                              option.minutes,
+                            )
+                          }
+                          aria-label={`Start ${room.resourceName} for ${option.label}`}
+                        >
+                          <Play size={12} aria-hidden />
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="room-live-custom-start">
+                      <input
+                        type="number"
+                        min={5}
+                        max={maxCustomMinutes}
+                        step={5}
+                        inputMode="numeric"
+                        value={customValue}
+                        disabled={busyKey !== null || !isToday}
+                        placeholder="Min"
+                        aria-label={`Custom minutes for ${room.resourceName}`}
+                        onChange={(event) =>
+                          setCustomMinutesByRoom((current) => ({
+                            ...current,
+                            [room.resourceCode]: event.target.value,
+                          }))
+                        }
+                      />
                       <button
-                        key={option.minutes}
                         type="button"
                         className="room-start-button"
-                        disabled={busyKey !== null || !isToday}
+                        disabled={!canStartCustom}
                         onClick={() =>
                           startRoom(
                             room.resourceCode,
                             room.resourceName,
-                            option.minutes,
+                            customMinutes,
                           )
                         }
-                        aria-label={`Start ${room.resourceName} for ${option.label}`}
+                        aria-label={`Start ${room.resourceName} for custom minutes`}
                       >
                         <Play size={12} aria-hidden />
-                        {option.label}
+                        Custom
                       </button>
-                    ))}
+                    </div>
                   </div>
                 </>
               )}

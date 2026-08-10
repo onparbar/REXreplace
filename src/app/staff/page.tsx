@@ -10,10 +10,14 @@ import {
   type TypeFilter,
 } from "@/components/dashboard/DashboardToolbar";
 import { HostTimeline } from "@/components/dashboard/HostTimeline";
+import { KaraokeHelpBanner } from "@/components/dashboard/KaraokeHelpBanner";
 import { ReservationPanel } from "@/components/dashboard/ReservationPanel";
 import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
 import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
-import { StaffBookingModal } from "@/components/dashboard/StaffBookingModal";
+import {
+  StaffBookingModal,
+  type StaffBookingDefaults,
+} from "@/components/dashboard/StaffBookingModal";
 import { useReservations } from "@/hooks/useReservations";
 import type { RoomLiveSession } from "@/lib/singa/session";
 import type { Reservation } from "@/lib/types/reservation";
@@ -97,8 +101,9 @@ export default function StaffSchedulePage() {
     null,
   );
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [bookingDefaults, setBookingDefaults] =
+    useState<StaffBookingDefaults | null>(null);
   const [liveRooms, setLiveRooms] = useState<RoomLiveSession[]>([]);
-
   const { reservations, loading, error, demoMode, refetch } =
     useReservations(dayIso);
 
@@ -158,17 +163,19 @@ export default function StaffSchedulePage() {
 
   const timelineReservations = useMemo(() => {
     const existingIds = new Set(paidScheduleReservations.map((r) => r.id));
-    const existingRooms = new Set(
-      paidScheduleReservations
-        .filter((r) => r.status === "checked_in")
-        .map((r) => r.resourceCode),
-    );
     const liveOnly = liveRooms
       .filter((room) => {
         if (room.reservationId && existingIds.has(room.reservationId)) {
           return false;
         }
-        return !existingRooms.has(room.resourceCode);
+        const liveStart = new Date(room.activatedAt).getTime();
+        const liveEnd = new Date(room.expiresAt).getTime();
+        return !paidScheduleReservations.some(
+          (reservation) =>
+            reservation.resourceCode === room.resourceCode &&
+            new Date(reservation.startsAt).getTime() < liveEnd &&
+            new Date(reservation.endsAt).getTime() > liveStart,
+        );
       })
       .map((room) => liveSessionToReservation(room));
     return [...paidScheduleReservations, ...liveOnly].sort((a, b) =>
@@ -220,21 +227,31 @@ export default function StaffSchedulePage() {
         <button
           type="button"
           className="create-link staff-create-link"
-          onClick={() => setBookingOpen(true)}
+          onClick={() => {
+            setBookingDefaults(null);
+            setBookingOpen(true);
+          }}
         >
           <Plus size={18} /> Paid walk-in
         </button>
       </nav>
 
+      <KaraokeHelpBanner />
+
       <StaffBookingModal
         open={bookingOpen}
         day={day}
-        onClose={() => setBookingOpen(false)}
+        defaults={bookingDefaults}
+        onClose={() => {
+          setBookingOpen(false);
+          setBookingDefaults(null);
+        }}
         onCreated={(reservation: Reservation) => {
           void refetch();
           setStaffTab("schedule");
           setSelectedId(reservation.id);
           setHistorySelection(null);
+          setBookingDefaults(null);
         }}
       />
 
@@ -268,6 +285,12 @@ export default function StaffSchedulePage() {
               onSelect={(id) => {
                 if (id.startsWith("live-singa-")) return;
                 setSelectedId(id);
+                setHistorySelection(null);
+              }}
+              onCreateSlot={(slot) => {
+                setBookingDefaults(slot);
+                setBookingOpen(true);
+                setSelectedId(null);
                 setHistorySelection(null);
               }}
             />

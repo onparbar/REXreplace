@@ -64,7 +64,11 @@ export type AvailableSlot = {
   label: string;
 };
 
-export function availableSlotsForResource(
+export type BookingSlot = AvailableSlot & {
+  available: boolean;
+};
+
+export function bookingSlotsForResource(
   dayIso: string,
   resourceCode: string,
   durationMinutes: number,
@@ -75,7 +79,7 @@ export function availableSlotsForResource(
     stepMinutes?: number;
     excludeReservationId?: string;
   },
-): AvailableSlot[] {
+): BookingSlot[] {
   const openHour = options?.openHour ?? 11;
   const closeHour = options?.closeHour ?? 23;
   const stepMinutes = options?.stepMinutes ?? 10;
@@ -89,31 +93,47 @@ export function availableSlotsForResource(
       reservationDayInVenue(r.startsAt) === dayIso,
   );
 
-  const available: AvailableSlot[] = [];
-
-  for (const slot of slots) {
-    if (isToday && slot <= now) continue;
+  return slots.flatMap((slot) => {
+    if (isToday && slot <= now) return [];
 
     const startsAt = slot.toISOString();
     const endsAt = addMinutes(slot, durationMinutes).toISOString();
-    const endTime = parseISO(endsAt);
     const closeLimit = venueDateTimeToUtc(dayIso, closeHour);
-    if (endTime > closeLimit) continue;
-    if (
-      !overlapsExisting(
+    if (parseISO(endsAt) > closeLimit) return [];
+
+    return [{
+      startsAt,
+      label: formatVenueTime(slot),
+      available: !overlapsExisting(
         dayReservations,
         resourceCode,
         startsAt,
         endsAt,
         options?.excludeReservationId,
-      )
-    ) {
-      available.push({
-        startsAt,
-        label: formatVenueTime(slot),
-      });
-    }
-  }
+      ),
+    }];
+  });
+}
 
-  return available;
+export function availableSlotsForResource(
+  dayIso: string,
+  resourceCode: string,
+  durationMinutes: number,
+  existing: Reservation[],
+  options?: {
+    openHour?: number;
+    closeHour?: number;
+    stepMinutes?: number;
+    excludeReservationId?: string;
+  },
+): AvailableSlot[] {
+  return bookingSlotsForResource(
+    dayIso,
+    resourceCode,
+    durationMinutes,
+    existing,
+    options,
+  )
+    .filter((slot) => slot.available)
+    .map(({ startsAt, label }) => ({ startsAt, label }));
 }

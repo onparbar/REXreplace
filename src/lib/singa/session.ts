@@ -12,6 +12,9 @@ import {
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import {
+  canStartSingaAt,
+  SINGA_EARLY_CHECKIN_MINUTES,
+  SINGA_SESSION_BUFFER_MINUTES,
   singaDurationFromReservation,
   singaRemainingMinutes,
 } from "@/lib/reservations/codes";
@@ -278,9 +281,23 @@ function minutesUntil(expiresAt: string, now = new Date()): number {
   );
 }
 
-function assertReservationHasStarted(reservation: Reservation): void {
-  if (new Date() < parseISO(reservation.startsAt)) {
-    throw new Error("Room code cannot be started before the reservation time");
+function normalizeSingaDurationMinutes(durationMinutes: number): number {
+  return Math.max(0, Math.min(480, Math.floor(durationMinutes)));
+}
+
+function addSingaSessionBuffer(durationMinutes: number): number {
+  return Math.min(
+    480,
+    normalizeSingaDurationMinutes(durationMinutes) +
+      SINGA_SESSION_BUFFER_MINUTES,
+  );
+}
+
+function assertReservationCanStartCode(reservation: Reservation): void {
+  if (!canStartSingaAt(reservation.startsAt)) {
+    throw new Error(
+      `Room code can only be started ${SINGA_EARLY_CHECKIN_MINUTES} minutes before the reservation time`,
+    );
   }
 }
 
@@ -337,6 +354,49 @@ async function stopStaffDeviceSession(
   }
 }
 
+async function stopCurrentDeviceSessionForRoom(
+  resourceCode: string,
+): Promise<void> {
+  const device = await resolveSingaDeviceForRoom(resourceCode);
+  const active = activeDeviceSession(device);
+  if (!active) return;
+
+  try {
+    await deleteSingaTimerSession(active.id);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "";
+    if (!message.includes("(404 ")) throw e;
+  }
+}
+
+export async function stopExternalSingaDeviceSession(
+  resourceCode: string,
+  sessionId: string,
+): Promise<void> {
+  if (!isSingaConfigured()) {
+    throw new Error(
+      "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
+    );
+  }
+
+  const device = await resolveSingaDeviceForRoom(resourceCode);
+  const active = activeDeviceSession(device);
+  if (!active) {
+    throw new Error("No live Singa timer is running for this room");
+  }
+
+  if (String(active.id) !== String(sessionId)) {
+    throw new Error("The live Singa timer changed. Refresh and try again.");
+  }
+
+  try {
+    await deleteSingaTimerSession(active.id);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "";
+    if (!message.includes("(404 ")) throw e;
+  }
+}
+
 /** Start a staff-controlled room timer without creating a guest Singa code. */
 export async function startStaffSingaSession(
   reservation: Reservation,
@@ -351,7 +411,7 @@ export async function startStaffSingaSession(
     throw new Error("Payment must be complete before room start");
   }
 
-  assertReservationHasStarted(reservation);
+  assertReservationCanStartCode(reservation);
 
   if (!demo && !isSingaConfigured()) {
     throw new Error(
@@ -359,23 +419,21 @@ export async function startStaffSingaSession(
     );
   }
 
-  const remainingMinutes = Math.max(
-    0,
-    Math.min(480, Math.floor(durationMinutes)),
-  );
-  if (remainingMinutes < 5) {
+  const bookedMinutes = normalizeSingaDurationMinutes(durationMinutes);
+  if (bookedMinutes < 5) {
     throw new Error("Room start requires at least 5 minutes");
   }
+  const singaMinutes = addSingaSessionBuffer(bookedMinutes);
 
   const remoteSession = demo
     ? null
     : await activateOrSetSingaDevice(
         reservation.resourceCode,
-        remainingMinutes,
+        singaMinutes,
       );
   const expiresAt =
     remoteSession?.expires_at ??
-    addMinutes(new Date(), remainingMinutes).toISOString();
+    addMinutes(new Date(), singaMinutes).toISOString();
   const session = await saveSession(
     reservation.id,
     staffSessionCode(remoteSession?.id),
@@ -385,7 +443,7 @@ export async function startStaffSingaSession(
   );
   await markCheckedIn(reservation.id, demo);
 
-  return { session, remainingMinutes };
+  return { session, remainingMinutes: session.durationMinutes };
 }
 
 /** Create a Singa code for remaining booking time and check the guest in. */
@@ -393,6 +451,7 @@ export async function checkInWithSinga(
   reservation: Reservation,
   demo: boolean,
   durationOverrideMinutes?: number,
+  options?: { includeEarlyStartMinutes?: boolean },
 ): Promise<{ session: SingaSession; remainingMinutes: number }> {
   if (reservation.bookingType !== "karaoke") {
     throw new Error("Singa check-in is only for karaoke rooms");
@@ -402,7 +461,7 @@ export async function checkInWithSinga(
     throw new Error("Payment must be complete before Singa check-in");
   }
 
-  assertReservationHasStarted(reservation);
+  assertReservationCanStartCode(reservation);
 
   if (!isSingaConfigured()) {
     throw new Error(
@@ -410,18 +469,22 @@ export async function checkInWithSinga(
     );
   }
 
-  const remainingMinutes =
+  const bookedMinutes =
     durationOverrideMinutes !== undefined
-      ? Math.max(0, Math.min(480, Math.floor(durationOverrideMinutes)))
+      ? normalizeSingaDurationMinutes(durationOverrideMinutes)
       : singaDurationFromReservation(
           reservation.startsAt,
           reservation.endsAt,
         );
-  if (remainingMinutes < 5) {
+  if (bookedMinutes < 5) {
     throw new Error(
       "Less than 5 minutes remain on this booking - extend the reservation or mark no-show",
     );
   }
+  const remainingMinutes =
+    durationOverrideMinutes !== undefined && options?.includeEarlyStartMinutes
+      ? addSingaSessionBuffer(bookedMinutes)
+      : bookedMinutes;
 
   const records = await createSingaCodes(remainingMinutes, 1);
   const code = records[0].code.toUpperCase();
@@ -541,6 +604,8 @@ export async function endSingaSession(
 
   if (staffControlled) {
     await stopStaffDeviceSession(reservation, session);
+  } else if (isSingaConfigured()) {
+    await stopCurrentDeviceSessionForRoom(reservation.resourceCode);
   }
 
   const supabase = createAdminClient();
@@ -606,6 +671,14 @@ export async function listLiveRoomSessions(
     const session = rowToSinga(latest);
     if (!isSessionLive(session, now)) continue;
     if (row.status !== "checked_in") continue;
+    if (
+      !isStaffControlledSingaSession(
+        { guestName: row.guest_name },
+        session,
+      )
+    ) {
+      continue;
+    }
 
     const resource = resourceByCode(row.resource_code);
 

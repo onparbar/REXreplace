@@ -10,6 +10,7 @@ import {
   subWeeks,
 } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
 import {
   formatTimeRange,
   statusLabel,
@@ -210,22 +211,20 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
           </div>
         ) : (
           <div className="booking-history-custom">
-            <label>
-              From
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-              />
-            </label>
+            <BrandedCalendar
+              date={customFrom || format(start, "yyyy-MM-dd")}
+              label="From"
+              onChange={setCustomFrom}
+              className="booking-history-calendar"
+            />
+            <BrandedCalendar
+              date={customTo || format(end, "yyyy-MM-dd")}
+              minDate={customFrom || undefined}
+              label="To"
+              align="end"
+              onChange={setCustomTo}
+              className="booking-history-calendar"
+            />
             <button type="button" className="btn secondary" onClick={load}>
               Apply
             </button>

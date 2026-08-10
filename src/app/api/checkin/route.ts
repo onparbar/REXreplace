@@ -5,6 +5,32 @@ import {
   lookupGuestByContact,
 } from "@/lib/booking/checkin";
 import { notifyRoomCode } from "@/lib/booking/fulfill-paid";
+import { syncGoTabPendingPayments } from "@/lib/gotab/sync";
+
+async function refreshPendingGoTabPayments(origin: string): Promise<void> {
+  try {
+    await syncGoTabPendingPayments(undefined, origin);
+  } catch {
+    // Check-in should still work from the current reservation state if GoTab is slow.
+  }
+}
+
+function shouldRefreshPayments(
+  matches: Awaited<ReturnType<typeof lookupGuestByContact>>["matches"],
+): boolean {
+  return matches.some(
+    (match) =>
+      match.paymentStatus !== "paid" || match.status === "pending_payment",
+  );
+}
+
+function canRetryAfterPaymentRefresh(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.message.includes("Payment is not complete") ||
+    error.message.includes("not active")
+  );
+}
 
 export async function POST(req: NextRequest) {
   const body = (await req.json()) as {
@@ -19,7 +45,11 @@ export async function POST(req: NextRequest) {
   try {
     if (body.action === "lookup") {
       const contact = body.contact ?? body.phone ?? body.email ?? "";
-      const lookup = await lookupGuestByContact(contact);
+      let lookup = await lookupGuestByContact(contact);
+      if (shouldRefreshPayments(lookup.matches)) {
+        await refreshPendingGoTabPayments(req.nextUrl.origin);
+        lookup = await lookupGuestByContact(contact);
+      }
       return NextResponse.json({
         ok: true,
         lookup: true,
@@ -32,10 +62,20 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "checkin" || body.reservationId || body.email) {
       if (body.reservationId) {
-        const result = await guestCheckInByContact({
-          contact: body.contact ?? body.phone ?? body.email ?? "",
-          reservationId: body.reservationId,
-        });
+        let result: Awaited<ReturnType<typeof guestCheckInByContact>>;
+        try {
+          result = await guestCheckInByContact({
+            contact: body.contact ?? body.phone ?? body.email ?? "",
+            reservationId: body.reservationId,
+          });
+        } catch (e) {
+          if (!canRetryAfterPaymentRefresh(e)) throw e;
+          await refreshPendingGoTabPayments(req.nextUrl.origin);
+          result = await guestCheckInByContact({
+            contact: body.contact ?? body.phone ?? body.email ?? "",
+            reservationId: body.reservationId,
+          });
+        }
 
         if (!result.alreadyCheckedIn && result.reservation.guestPhone) {
           await notifyRoomCode(
@@ -50,6 +90,7 @@ export async function POST(req: NextRequest) {
           resourceName: result.reservation.resourceName,
           guestName: result.reservation.guestName,
           sessionCode: result.sessionCode,
+          durationMinutes: result.reservation.durationMinutes,
           remainingMinutes: result.remainingMinutes,
           endsAt: result.reservation.endsAt,
           alreadyCheckedIn: result.alreadyCheckedIn,
@@ -59,10 +100,20 @@ export async function POST(req: NextRequest) {
       throw new Error("Choose a booking to check in");
     }
 
-    const result = await guestCheckIn({
-      code: body.code ?? "",
-      phone: body.phone,
-    });
+    let result: Awaited<ReturnType<typeof guestCheckIn>>;
+    try {
+      result = await guestCheckIn({
+        code: body.code ?? "",
+        phone: body.phone,
+      });
+    } catch (e) {
+      if (!canRetryAfterPaymentRefresh(e)) throw e;
+      await refreshPendingGoTabPayments(req.nextUrl.origin);
+      result = await guestCheckIn({
+        code: body.code ?? "",
+        phone: body.phone,
+      });
+    }
 
     if (!result.alreadyCheckedIn && result.reservation.guestPhone) {
       await notifyRoomCode(
@@ -77,6 +128,7 @@ export async function POST(req: NextRequest) {
       resourceName: result.reservation.resourceName,
       guestName: result.reservation.guestName,
       sessionCode: result.sessionCode,
+      durationMinutes: result.reservation.durationMinutes,
       remainingMinutes: result.remainingMinutes,
       endsAt: result.reservation.endsAt,
       alreadyCheckedIn: result.alreadyCheckedIn,

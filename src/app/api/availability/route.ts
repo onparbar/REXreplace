@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resourceByCode } from "@/lib/constants";
-import { availableSlotsForResource } from "@/lib/reservations/availability";
+import {
+  getImportedSchedule,
+  mergeImportedReservations,
+} from "@/lib/entertainment-schedule/client";
+import { bookingSlotsForResource } from "@/lib/reservations/availability";
 import {
   demoListReservationsInRange,
 } from "@/lib/reservations/demo-store";
@@ -11,6 +15,7 @@ import {
   filterRowsByVenueDay,
   venueDayQueryBounds,
 } from "@/lib/supabase/reservation-queries";
+import type { Reservation } from "@/lib/types/reservation";
 
 export async function GET(req: NextRequest) {
   const resourceCode = req.nextUrl.searchParams.get("resourceCode")?.trim();
@@ -31,7 +36,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unknown room" }, { status: 400 });
   }
 
-  let existing = [];
+  let existing: Reservation[] = [];
   if (!isSupabaseConfigured()) {
     existing = demoListReservationsInRange(date, date);
   } else {
@@ -52,11 +57,30 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const slots = availableSlotsForResource(
+  let schedule;
+  try {
+    schedule = await getImportedSchedule(date, date);
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "External room schedule is temporarily unavailable",
+      },
+      { status: 503 },
+    );
+  }
+
+  const allReservations = mergeImportedReservations(
+    existing,
+    schedule.reservations,
+  );
+  const slots = bookingSlotsForResource(
     date,
     resourceCode,
     durationMinutes,
-    existing,
+    allReservations,
   );
 
   return NextResponse.json({
@@ -64,5 +88,6 @@ export async function GET(req: NextRequest) {
     date,
     durationMinutes,
     slots,
+    scheduleHealth: schedule.health,
   });
 }

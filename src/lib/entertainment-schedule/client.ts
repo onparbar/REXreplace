@@ -1,0 +1,224 @@
+import "server-only";
+
+import { differenceInMinutes, parseISO } from "date-fns";
+import { resourceByCode } from "@/lib/constants";
+import { sortReservations } from "@/lib/reservations/map";
+import type { Reservation } from "@/lib/types/reservation";
+
+const DEFAULT_TIMEOUT_MS = 4_000;
+const FRESH_FOR_MS = 60_000;
+const MAX_RANGE_DAYS = 31;
+const IMPORTED_ID_PREFIX = "tripleseat-";
+
+const RESOURCE_CODE_BY_SCHEDULE_ID: Record<string, string> = {
+  "private-room-disco-inferno": "DI",
+  "private-room-gem": "GR",
+  "private-room-ocean": "OR",
+  "private-room-prime": "P",
+  "private-room-royal": "RR",
+  "private-room-vip-1": "VIPS",
+  "private-room-vip-2": "VIPL",
+};
+
+type ScheduleReservation = {
+  id: string;
+  operatingDate: string;
+  eventId: string | number;
+  eventName: string;
+  resourceId: string;
+  resourceName: string;
+  resourceCategory: string;
+  startAt: string;
+  endAt: string;
+  source: string;
+  needsReview?: boolean;
+  updatedAt?: string;
+};
+
+type SchedulePayload = {
+  from: string;
+  to: string;
+  timeZone: string;
+  reservationCount: number;
+  reservations: ScheduleReservation[];
+};
+
+type CachedSchedule = {
+  fetchedAt: number;
+  reservations: Reservation[];
+};
+
+export type ImportedScheduleResult = {
+  reservations: Reservation[];
+  health: "fresh" | "stale" | "unconfigured";
+  fetchedAt: string | null;
+};
+
+const scheduleCache = new Map<string, CachedSchedule>();
+
+function isIsoDay(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function validateRange(from: string, to: string): void {
+  if (!isIsoDay(from) || !isIsoDay(to) || from > to) {
+    throw new Error("Invalid entertainment schedule date range");
+  }
+
+  const rangeDays = Math.floor(
+    (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
+      86_400_000,
+  );
+  if (rangeDays > MAX_RANGE_DAYS) {
+    throw new Error(`Entertainment schedule range cannot exceed ${MAX_RANGE_DAYS} days`);
+  }
+}
+
+function mapScheduleReservation(row: ScheduleReservation): Reservation | null {
+  const resourceCode = RESOURCE_CODE_BY_SCHEDULE_ID[row.resourceId];
+  const resource = resourceCode ? resourceByCode(resourceCode) : undefined;
+  if (!resource) return null;
+
+  const startsAt = parseISO(row.startAt);
+  const endsAt = parseISO(row.endAt);
+  const durationMinutes = differenceInMinutes(endsAt, startsAt);
+  if (
+    !row.id ||
+    Number.isNaN(startsAt.getTime()) ||
+    Number.isNaN(endsAt.getTime()) ||
+    durationMinutes <= 0
+  ) {
+    return null;
+  }
+
+  const updatedAt = row.updatedAt || new Date().toISOString();
+  const reviewNote = row.needsReview ? " Source marked for staff review." : "";
+
+  return {
+    id: `${IMPORTED_ID_PREFIX}${row.id}`,
+    confirmationCode: `EVENT-${row.eventId}`,
+    reservationToken: null,
+    resourceCode: resource.code,
+    resourceName: resource.name,
+    bookingType: resource.bookingType,
+    guestName: row.eventName?.trim() || "Private event",
+    guestEmail: null,
+    guestPhone: null,
+    partySize: 1,
+    startsAt: startsAt.toISOString(),
+    endsAt: endsAt.toISOString(),
+    durationMinutes,
+    priceCents: 0,
+    paymentStatus: "paid",
+    status: "confirmed",
+    notes: `Tripleseat / Event Host reservation.${reviewNote}`,
+    gotabReference: null,
+    gotabTabUuid: null,
+    gotabDepositTabUuid: null,
+    gotabLastSyncAt: null,
+    gotabSyncStatus: "external_schedule",
+    vipAddon: null,
+    vipBookingKind: resource.bookingType === "vip" ? "event" : null,
+    createdAt: updatedAt,
+    updatedAt,
+  };
+}
+
+function parsePayload(value: unknown): Reservation[] {
+  if (!value || typeof value !== "object") {
+    throw new Error("Entertainment schedule returned an invalid payload");
+  }
+
+  const payload = value as Partial<SchedulePayload>;
+  if (!Array.isArray(payload.reservations)) {
+    throw new Error("Entertainment schedule did not include reservations");
+  }
+
+  const mapped = payload.reservations
+    .map((row) => mapScheduleReservation(row))
+    .filter((row): row is Reservation => row !== null);
+  const byId = new Map(mapped.map((row) => [row.id, row]));
+  return sortReservations([...byId.values()]);
+}
+
+export function isImportedScheduleReservation(id: string): boolean {
+  return id.startsWith(IMPORTED_ID_PREFIX);
+}
+
+export function mergeImportedReservations(
+  local: Reservation[],
+  imported: Reservation[],
+): Reservation[] {
+  const localWindows = new Set(
+    local.map((row) => `${row.resourceCode}|${row.startsAt}|${row.endsAt}`),
+  );
+  return sortReservations([
+    ...local,
+    ...imported.filter(
+      (row) =>
+        !localWindows.has(`${row.resourceCode}|${row.startsAt}|${row.endsAt}`),
+    ),
+  ]);
+}
+
+export async function getImportedSchedule(
+  from: string,
+  to: string,
+): Promise<ImportedScheduleResult> {
+  validateRange(from, to);
+
+  const endpoint = process.env.ENTERTAINMENT_SCHEDULE_API_URL?.trim();
+  const token = process.env.ENTERTAINMENT_SCHEDULE_API_TOKEN?.trim();
+  if (!endpoint || !token) {
+    return { reservations: [], health: "unconfigured", fetchedAt: null };
+  }
+
+  const key = `${from}:${to}`;
+  const cached = scheduleCache.get(key);
+  if (cached && Date.now() - cached.fetchedAt < FRESH_FOR_MS) {
+    return {
+      reservations: cached.reservations,
+      health: "fresh",
+      fetchedAt: new Date(cached.fetchedAt).toISOString(),
+    };
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+
+  try {
+    const url = new URL(endpoint);
+    url.searchParams.set("from", from);
+    url.searchParams.set("to", to);
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      throw new Error(`Entertainment schedule request failed (${response.status})`);
+    }
+
+    const reservations = parsePayload(await response.json());
+    const fetchedAt = Date.now();
+    scheduleCache.set(key, { fetchedAt, reservations });
+    return {
+      reservations,
+      health: "fresh",
+      fetchedAt: new Date(fetchedAt).toISOString(),
+    };
+  } catch (error) {
+    if (cached) {
+      return {
+        reservations: cached.reservations,
+        health: "stale",
+        fetchedAt: new Date(cached.fetchedAt).toISOString(),
+      };
+    }
+    const message = error instanceof Error ? error.message : "Unknown error";
+    throw new Error(`Entertainment schedule is unavailable: ${message}`);
+  } finally {
+    clearTimeout(timeout);
+  }
+}

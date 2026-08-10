@@ -1,11 +1,8 @@
 import { format, parseISO } from "date-fns";
 import { VENUE_NAME } from "@/lib/constants";
 import { formatMoney, formatTimeRange } from "@/lib/format";
-import {
-  buildReservationModifyUrl,
-  ON_PAR_KARAOKE_FAQ_URL,
-  publicAppBaseUrl,
-} from "@/lib/reservations/customer-links";
+import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
+import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
 
 function venueName(): string {
@@ -23,46 +20,37 @@ function bookingLine(reservation: Reservation): string {
   return `${reservation.resourceName} ${when} ${time}`;
 }
 
-function modifyLine(
-  reservation: Reservation,
-  requestOrigin?: string,
-): string | null {
-  const modifyUrl = buildReservationModifyUrl(reservation, requestOrigin);
-  return modifyUrl ? `Change time free: ${modifyUrl}.` : null;
+function smsLines(lines: Array<string | null | undefined>): string {
+  return lines.filter((line): line is string => Boolean(line)).join("\n");
 }
 
 /** Sent when the guest starts checkout - payment link plus reservation details. */
 export function buildCheckoutBookingSms(
   reservation: Reservation,
   payUrl: string | null | undefined,
-  requestOrigin?: string,
 ): string {
-  const change = modifyLine(reservation, requestOrigin);
-  const checkIn = checkInUrl(requestOrigin);
-
   if (reservation.bookingType === "karaoke") {
-    return [
-      `${venueName()}: ${bookingLine(reservation)}.`,
-      `Total ${formatMoney(reservation.priceCents)}. Confirmation ${reservation.confirmationCode}.`,
-      payUrl ? `Pay here: ${payUrl}.` : "Payment link is being prepared.",
-      change,
-      `After payment, check in with this phone at ${checkIn}.`,
-      `FAQ: ${ON_PAR_KARAOKE_FAQ_URL}.`,
-      `Reply STOP to opt out.`,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    return smsLines([
+      `${venueName()}: finish your karaoke booking`,
+      bookingLine(reservation),
+      `Total: ${formatMoney(reservation.priceCents)}`,
+      `Confirmation: ${reservation.confirmationCode}`,
+      payUrl ? "Pay here:" : "Payment link is being prepared.",
+      payUrl,
+      `After payment, we will text your check-in instructions.`,
+      "Reply STOP to opt out.",
+    ]);
   }
 
-  return [
-    `${venueName()}: VIP booking started - ${bookingLine(reservation)}.`,
-    `Total ${formatMoney(reservation.priceCents)}. Confirmation ${reservation.confirmationCode}.`,
-    payUrl ? `Pay here: ${payUrl}.` : "Payment link is being prepared.",
-    change,
-    `Reply STOP to opt out.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  return smsLines([
+    `${venueName()}: VIP booking started`,
+    bookingLine(reservation),
+    `Total: ${formatMoney(reservation.priceCents)}`,
+    `Confirmation: ${reservation.confirmationCode}`,
+    payUrl ? "Pay here:" : "Payment link is being prepared.",
+    payUrl,
+    "Reply STOP to opt out.",
+  ]);
 }
 
 /** Sent when GoTab payment completes - booking receipt, not the room iPad PIN yet. */
@@ -71,29 +59,83 @@ export function buildPaidBookingSms(
   requestOrigin?: string,
 ): string {
   const checkIn = checkInUrl(requestOrigin);
-  const change = modifyLine(reservation, requestOrigin);
+  const modifyUrl = buildReservationModifyUrl(reservation, requestOrigin);
 
   if (reservation.bookingType === "karaoke") {
-    return [
-      `${venueName()}: Paid booking confirmed for ${bookingLine(reservation)}.`,
-      `Paid ${formatMoney(reservation.priceCents)}. Confirmation ${reservation.confirmationCode}.`,
-      change,
-      `When you arrive, check in with this phone at ${checkIn}. Your room timer starts then.`,
-      `Running late? You only get the time left until your slot ends.`,
-      `Reply STOP to opt out.`,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    return smsLines([
+      `${venueName()}: karaoke confirmed`,
+      bookingLine(reservation),
+      `Paid: ${formatMoney(reservation.priceCents)}`,
+      "When you arrive:",
+      "1. Check in at the front desk.",
+      "2. Enter your booking phone number on the check-in tablet at the front desk.",
+      "3. The tablet will give you your karaoke room code at check-in.",
+      "4. Enter that code on the iPad inside your karaoke room to start your time.",
+      "Room codes are not issued before on-site check-in on your reservation date.",
+      "Check in here:",
+      checkIn,
+      "Reservations are non-refundable, but you can move yours to an available time:",
+      modifyUrl,
+      "Reply STOP to opt out.",
+    ]);
   }
 
-  return [
-    `${venueName()}: VIP booking confirmed - ${bookingLine(reservation)}.`,
-    `Paid ${formatMoney(reservation.priceCents)}. Confirmation ${reservation.confirmationCode}.`,
-    change,
-    `Reply STOP to opt out.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  return smsLines([
+    `${venueName()}: VIP booking confirmed`,
+    bookingLine(reservation),
+    `Paid: ${formatMoney(reservation.priceCents)}`,
+    "Reservations are non-refundable, but you can move yours to an available time:",
+    modifyUrl,
+    "Reply STOP to opt out.",
+  ]);
+}
+
+/** Sent immediately after a paid booking is changed without an added charge. */
+export function buildModifiedBookingSms(
+  reservation: Reservation,
+  requestOrigin?: string,
+): string {
+  const checkIn = checkInUrl(requestOrigin);
+  const modifyUrl = buildReservationModifyUrl(reservation, requestOrigin);
+  return smsLines([
+    `${venueName()}: reservation updated`,
+    bookingLine(reservation),
+    `Booked time: ${reservation.durationMinutes} min`,
+    reservation.bookingType === "karaoke" ? "When you arrive:" : null,
+    reservation.bookingType === "karaoke"
+      ? "1. Check in at the front desk and enter your booking phone number on the check-in tablet there."
+      : null,
+    reservation.bookingType === "karaoke"
+      ? "2. Enter the room code shown there on the iPad inside your karaoke room."
+      : null,
+    reservation.bookingType === "karaoke"
+      ? "Room codes are only issued at on-site check-in on your reservation date."
+      : null,
+    reservation.bookingType === "karaoke" ? "Check in here:" : null,
+    reservation.bookingType === "karaoke" ? checkIn : null,
+    "This replaces the time in your previous confirmation.",
+    "Reservations are non-refundable. Change yours again here:",
+    modifyUrl,
+    "Reply STOP to opt out.",
+  ]);
+}
+
+/** Sent when a requested change needs only the positive price difference paid. */
+export function buildModificationPaymentSms(
+  reservation: Reservation,
+  additionalAmountCents: number,
+  payUrl: string,
+): string {
+  return smsLines([
+    `${venueName()}: finish your reservation change`,
+    bookingLine(reservation),
+    `Additional amount due: ${formatMoney(additionalAmountCents)}`,
+    "Your current reservation stays in place until this payment is completed.",
+    "Pay the difference here:",
+    payUrl,
+    "We will text the updated confirmation after payment.",
+    "Reply STOP to opt out.",
+  ]);
 }
 
 /** Sent at check-in with the Singa iPad PIN (remaining minutes). */
@@ -103,11 +145,12 @@ export function buildRoomCodeSms(
   remainingMinutes: number,
 ): string {
   const ends = format(parseISO(reservation.endsAt), "h:mm a");
-  return [
-    `${venueName()}: ${reservation.resourceName} is ready!`,
-    `Enter ${singaCode} on the room iPad.`,
-    `${remainingMinutes} min (ends ${ends}).`,
-    `Confirmation ${reservation.confirmationCode}.`,
-    `Reply STOP to opt out.`,
-  ].join(" ");
+  return smsLines([
+    `${venueName()}: your karaoke code is ${singaCode}`,
+    `Room: ${reservation.resourceName}`,
+    `Enter ${singaCode} on the iPad inside your karaoke room to start your time.`,
+    `Time: ${remainingMinutes} min, ends around ${ends}`,
+    `Confirmation: ${reservation.confirmationCode}`,
+    "Reply STOP to opt out.",
+  ]);
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
 import Image from "next/image";
+import { BellRing } from "lucide-react";
 import { VENUE_LOGO_URL, VENUE_NAME } from "@/lib/constants";
 import { formatTimeRange } from "@/lib/format";
 
@@ -10,6 +11,7 @@ type CheckInResult = {
   resourceName: string;
   guestName: string;
   sessionCode: string;
+  durationMinutes: number;
   remainingMinutes: number;
   endsAt: string;
   alreadyCheckedIn: boolean;
@@ -23,6 +25,7 @@ type KioskReservationMatch = {
   endsAt: string;
   paymentStatus: string;
   status: string;
+  durationMinutes: number;
   remainingMinutes: number;
   canCheckIn: boolean;
   reason: string;
@@ -40,6 +43,8 @@ export default function KaraokeCheckInPage() {
   const [startingId, setStartingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CheckInResult | null>(null);
+  const [helpBusy, setHelpBusy] = useState(false);
+  const [helpSent, setHelpSent] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -118,6 +123,19 @@ export default function KaraokeCheckInPage() {
     setStartingId(null);
   }
 
+  async function requestHelp() {
+    setHelpBusy(true);
+    setError(null);
+    const response = await fetch("/api/help-alerts", { method: "POST" });
+    const body = (await response.json()) as { error?: string };
+    setHelpBusy(false);
+    if (!response.ok) {
+      setError(body.error ?? "Could not alert staff. Please visit the front desk.");
+      return;
+    }
+    setHelpSent(true);
+  }
+
   return (
     <div className="checkin-page">
       <header className="checkin-header">
@@ -152,8 +170,8 @@ export default function KaraokeCheckInPage() {
               {loading ? "Looking..." : "Find my booking"}
             </button>
             <p className="checkin-note">
-              Your timer can start at your reservation time. If you arrive late,
-              you only get the time left until your reservation ends.
+              Your room can start at your reservation time. Staff can help at
+              the desk if anything looks off.
             </p>
           </form>
 
@@ -178,10 +196,7 @@ export default function KaraokeCheckInPage() {
                           </p>
                         </div>
                         <p className="checkin-match-status">
-                          {match.reason}
-                          {match.canCheckIn && match.remainingMinutes > 0
-                            ? ` - ${match.remainingMinutes} min left`
-                            : ""}
+                          {match.reason} - {match.durationMinutes} min booked
                         </p>
                         <button
                           type="button"
@@ -235,8 +250,7 @@ export default function KaraokeCheckInPage() {
           <p className="checkin-guest">Hi {result.guestName}</p>
           <h2>{result.resourceName}</h2>
           <p className="checkin-remaining">
-            {result.remainingMinutes} minutes - ends{" "}
-            {format(parseISO(result.endsAt), "h:mm a")}
+            {result.durationMinutes} minutes booked
           </p>
           <div className="checkin-code-display" aria-label="Room code">
             {result.sessionCode}
@@ -253,6 +267,22 @@ export default function KaraokeCheckInPage() {
           </button>
         </section>
       )}
+
+      <section className="checkin-help">
+        <p>Having trouble with check-in?</p>
+        <button
+          type="button"
+          disabled={helpBusy || helpSent}
+          onClick={requestHelp}
+        >
+          <BellRing size={18} />
+          {helpSent
+            ? "Staff have been alerted"
+            : helpBusy
+              ? "Alerting staff..."
+              : "Need help? Call a staff member"}
+        </button>
+      </section>
     </div>
   );
 }
