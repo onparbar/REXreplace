@@ -4202,29 +4202,26 @@ body:has(.customer-shell) {
 .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
   position: absolute;
   z-index: -1;
-  top: 555px;
-  width: 132px;
-  height: 132px;
-  border: 3px solid #08060a;
-  background-color: var(--vip-acid);
-  background-image: url("/images/on-par-tap-handle-black.png");
+  top: 515px;
+  width: 185px;
+  height: 230px;
+  background-color: transparent;
+  background-image: url("/images/on-par-tap-handle-neon.png");
   background-position: center;
-  background-size: cover;
+  background-size: contain;
   background-repeat: no-repeat;
-  background-blend-mode: multiply;
-  box-shadow: 8px 8px 0 var(--vip-pink),
-    0 0 30px rgb(255 79 179 / 0.52);
+  filter: drop-shadow(0 0 16px rgb(255 30 177 / 0.7));
   content: "";
 }
 
 .customer-shell-vip-details .customer-shell-main.customer-shell-details::before {
-  left: 24px;
-  transform: rotate(-8deg);
+  left: 4px;
+  transform: rotate(-7deg);
 }
 
 .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
-  right: 24px;
-  transform: rotate(8deg);
+  right: 4px;
+  transform: rotate(7deg);
 }
 
 .customer-shell-vip-details .customer-details-rex {
@@ -4298,6 +4295,8 @@ body:has(.customer-shell) {
 .customer-shell-vip-details .customer-vip-tap-mark img {
   width: 78px;
   height: 78px;
+  filter: drop-shadow(0 0 5px rgb(255 42 165 / 0.82));
+  mix-blend-mode: normal;
 }
 
 .customer-shell-vip-details .customer-vip-party-title strong {
@@ -4306,10 +4305,13 @@ body:has(.customer-shell) {
 }
 
 .customer-shell-vip-details .customer-vip-party-title strong span:last-child {
-  color: #c31173;
+  color: #fffaff;
+  -webkit-text-stroke: 2px #d5007d;
+  paint-order: stroke fill;
   text-shadow: 0 0 3px #fff,
-    0 0 9px rgb(255 79 179 / 0.82),
-    0 0 16px rgb(255 79 179 / 0.55);
+    0 0 8px rgb(255 255 255 / 0.96),
+    0 0 16px rgb(255 42 165 / 0.96),
+    0 0 30px rgb(255 42 165 / 0.82);
 }
 
 .customer-shell-vip-details .customer-vip-free-callout p {
@@ -4539,6 +4541,12 @@ body:has(.customer-shell) {
   border-color: var(--vip-pink);
   background: var(--vip-pink);
   color: #15091f;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.65),
+    0 0 12px rgb(255 79 179 / 0.8),
+    0 0 22px rgb(255 79 179 / 0.46);
+  text-shadow: 0 0 7px rgb(255 255 255 / 0.55);
+  transition: border-color 150ms ease, background 150ms ease,
+    box-shadow 150ms ease, transform 150ms ease;
 }
 
 .customer-shell-vip-details .customer-vip-add-item > svg {
@@ -4548,6 +4556,10 @@ body:has(.customer-shell) {
 .customer-shell-vip-details .customer-vip-add-item:hover:not(:disabled) {
   border-color: #ff83ce;
   background: #ff83ce;
+  box-shadow: 0 0 0 1px #fff,
+    0 0 18px rgb(255 79 179 / 0.96),
+    0 0 34px rgb(255 79 179 / 0.7);
+  transform: translateY(-1px);
 }
 
 .customer-shell-vip-details .customer-vip-add-item:disabled,
@@ -4556,6 +4568,8 @@ body:has(.customer-shell) {
   border-color: #4b3b52;
   background: #33293a;
   color: #8f8295;
+  box-shadow: none;
+  text-shadow: none;
 }
 
 .customer-shell-vip-details .customer-vip-purchase-list {
