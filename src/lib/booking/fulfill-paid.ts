@@ -118,6 +118,9 @@ export async function markReservationPaid(
     gotabSyncStatus?: string;
   },
 ): Promise<Reservation | null> {
+  const current = await loadReservation(reservationId);
+  if (!current || current.status === "cancelled") return null;
+
   const statusPatch = {
     paymentStatus: "paid" as const,
     status: "confirmed" as const,
@@ -144,8 +147,9 @@ export async function markReservationPaid(
       gotab_last_sync_at: statusPatch.gotabLastSyncAt,
     })
     .eq("id", reservationId)
+    .neq("status", "cancelled")
     .select("*")
-    .single();
+    .maybeSingle();
 
   return data ? rowToReservation(data as ReservationRow) : null;
 }

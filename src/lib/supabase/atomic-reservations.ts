@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { CHECKOUT_HOLD_MINUTES } from "@/lib/reservations/availability";
 import type { ReservationRow } from "@/lib/reservations/map";
 
 export class ReservationWriteConflictError extends Error {
@@ -10,6 +11,24 @@ export class ReservationWriteConflictError extends Error {
 }
 
 type ReservationInsert = Record<string, unknown>;
+
+async function releaseExpiredCheckoutHolds(
+  supabase: SupabaseClient,
+): Promise<void> {
+  const cutoff = new Date(
+    Date.now() - CHECKOUT_HOLD_MINUTES * 60_000,
+  ).toISOString();
+  const { error } = await supabase
+    .from("reservations")
+    .update({
+      status: "cancelled",
+      gotab_sync_status: "checkout_hold_expired",
+    })
+    .eq("status", "pending_payment")
+    .eq("payment_status", "pending")
+    .lt("created_at", cutoff);
+  if (error) throwWriteError(error);
+}
 
 function isMissingFunction(error: { code?: string; message?: string }): boolean {
   return (
@@ -31,6 +50,7 @@ export async function insertReservationAtomically(
   reservation: ReservationInsert,
   excludeReservationId?: string,
 ): Promise<ReservationRow> {
+  await releaseExpiredCheckoutHolds(supabase);
   const rpc = await supabase.rpc("create_reservation_if_available", {
     p_reservation: reservation,
     p_exclude_reservation_id: excludeReservationId ?? null,
@@ -61,6 +81,7 @@ export async function moveReservationAtomically(
     gotabSyncStatus: string;
   },
 ): Promise<ReservationRow> {
+  await releaseExpiredCheckoutHolds(supabase);
   const rpc = await supabase.rpc("move_reservation_if_available", {
     p_reservation_id: input.reservationId,
     p_confirmation_code: input.confirmationCode,

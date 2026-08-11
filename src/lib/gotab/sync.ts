@@ -62,6 +62,7 @@ async function loadReservationsForMatching(): Promise<Reservation[]> {
     .from("reservations")
     .select("*")
     .or("payment_status.eq.pending,status.eq.pending_payment,gotab_tab_uuid.not.is.null")
+    .neq("status", "cancelled")
     .order("starts_at", { ascending: false })
     .limit(200);
   if (error) throw new Error(error.message);
@@ -75,6 +76,8 @@ async function applyGoTabUpdate(
   requestOrigin?: string,
   allowPaidNotification = true,
 ): Promise<boolean> {
+  if (reservation.status === "cancelled") return false;
+
   const patch: Partial<Reservation> & {
     gotabTabUuid?: string | null;
     gotabLastSyncAt?: string;

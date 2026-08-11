@@ -59,13 +59,39 @@ describe("reservation availability", () => {
     ).toBe(false);
   });
 
-  it("keeps unpaid checkout reservations blocked to prevent double sales", () => {
+  it("holds unpaid checkout reservations for 10 minutes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-11T18:09:59.000Z"));
     const pending = reservation({
       paymentStatus: "pending",
       status: "pending_payment",
+      createdAt: "2026-08-11T18:00:00.000Z",
     });
     expect(
       overlapsExisting([pending], "DI", pending.startsAt, pending.endsAt),
+    ).toBe(true);
+
+    vi.setSystemTime(new Date("2026-08-11T18:10:00.000Z"));
+    expect(
+      overlapsExisting([pending], "DI", pending.startsAt, pending.endsAt),
+    ).toBe(false);
+  });
+
+  it("does not expire a paid reservation awaiting status synchronization", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-11T19:00:00.000Z"));
+    const paidPending = reservation({
+      paymentStatus: "paid",
+      status: "pending_payment",
+      createdAt: "2026-08-11T18:00:00.000Z",
+    });
+    expect(
+      overlapsExisting(
+        [paidPending],
+        "DI",
+        paidPending.startsAt,
+        paidPending.endsAt,
+      ),
     ).toBe(true);
   });
 

@@ -111,10 +111,12 @@ export function CustomerRoomDetails({
   useEffect(() => {
     let requestId = 0;
 
-    async function load() {
+    async function load(background = false) {
       const id = ++requestId;
-      setSlotsLoading(true);
-      setSlotsError(null);
+      if (!background) {
+        setSlotsLoading(true);
+        setSlotsError(null);
+      }
       try {
         const res = await fetch(
           `/api/availability?resourceCode=${resource.code}&date=${date}&durationMinutes=${Math.round(durationHours * 60)}`,
@@ -152,12 +154,16 @@ export function CustomerRoomDetails({
         setSlots([]);
         setSlotsError("Could not load available times. Please try again.");
       } finally {
-        if (id === requestId) setSlotsLoading(false);
+        if (!background && id === requestId) setSlotsLoading(false);
       }
     }
 
     void load();
+    const refreshTimer = window.setInterval(() => {
+      void load(true);
+    }, 30_000);
     return () => {
+      window.clearInterval(refreshTimer);
       requestId += 1;
     };
   }, [resource.code, date, durationHours]);

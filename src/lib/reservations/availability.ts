@@ -12,13 +12,21 @@ import {
 } from "@/lib/venue-time";
 import { isWeekendRateDate } from "@/lib/pricing";
 
-const ACTIVE_STATUSES = new Set([
-  "pending_payment",
-  "confirmed",
-  "checked_in",
-]);
-
 export const CLEANING_BUFFER_MINUTES = 20;
+export const CHECKOUT_HOLD_MINUTES = 10;
+
+export function reservationBlocksAvailability(
+  reservation: Reservation,
+  now = new Date(),
+): boolean {
+  if (["confirmed", "checked_in"].includes(reservation.status)) return true;
+  if (reservation.status !== "pending_payment") return false;
+  if (reservation.paymentStatus === "paid") return true;
+
+  const createdAt = parseISO(reservation.createdAt).getTime();
+  if (Number.isNaN(createdAt)) return true;
+  return now.getTime() < createdAt + CHECKOUT_HOLD_MINUTES * 60_000;
+}
 
 export function overlapsExisting(
   existing: Reservation[],
@@ -32,7 +40,7 @@ export function overlapsExisting(
   return existing.some((r) => {
     if (excludeId && r.id === excludeId) return false;
     if (r.resourceCode !== resourceCode) return false;
-    if (!ACTIVE_STATUSES.has(r.status)) return false;
+    if (!reservationBlocksAvailability(r)) return false;
     return areIntervalsOverlapping(
       { start, end },
       {
@@ -91,7 +99,7 @@ export function bookingSlotsForResource(
   const dayReservations = existing.filter(
     (r) =>
       r.resourceCode === resourceCode &&
-      ACTIVE_STATUSES.has(r.status) &&
+      reservationBlocksAvailability(r, now) &&
       operatingDayInVenue(r.startsAt) === dayIso,
   );
 
