@@ -346,6 +346,22 @@ export default function KaraokeCheckInPage() {
         </section>
       )}
 
+      <section className="checkin-help">
+        <p>Having trouble with check-in?</p>
+        <button
+          type="button"
+          disabled={helpBusy || helpSent}
+          onClick={requestHelp}
+        >
+          <BellRing size={18} />
+          {helpSent
+            ? "Staff have been alerted"
+            : helpBusy
+              ? "Alerting staff..."
+              : "Need help? Call a staff member"}
+        </button>
+      </section>
+
       <section className="checkin-extension">
         {!extensionOpen ? (
           <button
@@ -468,21 +484,6 @@ export default function KaraokeCheckInPage() {
         )}
       </section>
 
-      <section className="checkin-help">
-        <p>Having trouble with check-in?</p>
-        <button
-          type="button"
-          disabled={helpBusy || helpSent}
-          onClick={requestHelp}
-        >
-          <BellRing size={18} />
-          {helpSent
-            ? "Staff have been alerted"
-            : helpBusy
-              ? "Alerting staff..."
-              : "Need help? Call a staff member"}
-        </button>
-      </section>
     </div>
   );
 }

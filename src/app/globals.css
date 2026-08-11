@@ -4118,6 +4118,14 @@ body:has(.customer-shell) {
   font-size: 1.1rem;
 }
 
+.checkin-form .customer-cta,
+.checkin-match-card .customer-cta {
+  width: 100%;
+  border-color: #dcf45f;
+  background: #dcf45f;
+  color: #090909;
+}
+
 .checkin-note {
   margin-top: 1.25rem;
   font-size: 0.85rem;
@@ -4233,7 +4241,7 @@ body:has(.customer-shell) {
 }
 
 .checkin-extension {
-  margin-top: 2.5rem;
+  margin-top: 1rem;
 }
 
 .checkin-extension-trigger {
@@ -4244,11 +4252,11 @@ body:has(.customer-shell) {
   width: 100%;
   min-height: 52px;
   padding: 0.85rem 1rem;
-  border: 1px solid #ff4f70;
+  border: 1px solid #3d3d3d;
   border-radius: 8px;
-  background: #ff4f70;
-  color: #090909;
-  font-weight: 850;
+  background: #171717;
+  color: #fff;
+  font-weight: 750;
   cursor: pointer;
 }
 
@@ -4415,11 +4423,11 @@ body:has(.customer-shell) {
   width: 100%;
   min-height: 48px;
   padding: 0.75rem 1rem;
-  border: 1px solid #f87171;
+  border: 1px solid #3d3d3d;
   border-radius: 8px;
-  background: #7f1d1d;
+  background: transparent;
   color: #fff;
-  font-weight: 800;
+  font-weight: 700;
   cursor: pointer;
 }
 
