@@ -3416,7 +3416,7 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-free-callout p {
-  margin: 0.45rem 0 0;
+  margin: 0.65rem 0 0;
   color: #4f4b4a;
   font-size: 0.84rem;
   font-weight: 700;

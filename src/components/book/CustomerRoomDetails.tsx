@@ -459,8 +459,10 @@ export function CustomerRoomDetails({
               : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
           </p>
           <p className="customer-vip-fees-note">
-            A 6.75% sales tax on food and drinks and a 20% VIP gratuity are
-            added at checkout. Neither counts toward the $500 minimum.
+            Choose any combination of available food platters. After adding an
+            item, use its quantity controls to choose how many you want. A 20%
+            VIP gratuity is added at checkout and does not count toward the
+            $500 minimum.
           </p>
 
           <div className="customer-vip-builder-grid">
@@ -753,11 +755,7 @@ export function CustomerRoomDetails({
               >
                 <strong>{slot.label}</strong>
                 <span>
-                  {slot.available
-                    ? resource.bookingType === "vip"
-                      ? "Free section*"
-                      : `${hourlyLabel} ${priceContext.replace("from ", "")}`
-                    : "Booked"}
+                  {slot.available ? "Available" : "Booked"}
                 </span>
               </button>
             ))}
