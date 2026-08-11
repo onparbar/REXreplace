@@ -4244,12 +4244,17 @@ body:has(.customer-shell) {
 }
 
 .customer-shell-vip-details .customer-details-kicker {
-  color: #f4dfff;
+  color: var(--vip-acid);
+  text-shadow: 0 0 5px rgb(237 255 47 / 0.95),
+    0 0 14px rgb(237 255 47 / 0.72);
 }
 
 .customer-shell-vip-details .customer-details-header-body h1 {
   color: var(--vip-white);
-  text-shadow: 0 2px 18px rgb(0 0 0 / 0.65);
+  text-shadow: 0 0 3px #fff,
+    0 0 10px rgb(255 79 179 / 0.95),
+    0 0 24px rgb(255 79 179 / 0.78),
+    0 2px 18px rgb(0 0 0 / 0.72);
 }
 
 .customer-shell-vip-details .customer-details-hero-meta {
@@ -4301,7 +4306,10 @@ body:has(.customer-shell) {
 }
 
 .customer-shell-vip-details .customer-vip-party-title strong span:last-child {
-  color: #b71968;
+  color: #c31173;
+  text-shadow: 0 0 3px #fff,
+    0 0 9px rgb(255 79 179 / 0.82),
+    0 0 16px rgb(255 79 179 / 0.55);
 }
 
 .customer-shell-vip-details .customer-vip-free-callout p {
@@ -4340,6 +4348,14 @@ body:has(.customer-shell) {
 
 .customer-shell-vip-details .customer-eyebrow {
   color: var(--vip-pink-soft);
+  text-shadow: 0 0 8px rgb(255 79 179 / 0.58);
+}
+
+.customer-shell-vip-details .customer-vip-builder-heading .customer-details-subhead {
+  color: #fff;
+  text-shadow: 0 0 4px rgb(255 255 255 / 0.78),
+    0 0 12px rgb(143 99 255 / 0.75),
+    0 0 22px rgb(255 79 179 / 0.45);
 }
 
 .customer-shell-vip-details .customer-date-choices button {
