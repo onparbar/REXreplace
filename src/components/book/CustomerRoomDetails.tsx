@@ -362,24 +362,10 @@ export function CustomerRoomDetails({
                 : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
           </p>
 
-          <div className="customer-vip-price-breakdown">
-            <span>
-              <small>Spend toward $500 minimum</small>
-              <strong>{formatMoney(vipQuote.spendSubtotalCents)}</strong>
-            </span>
-            <span>
-              <small>Sales tax on food &amp; drinks (6.75%)</small>
-              <strong>{formatMoney(vipQuote.salesTaxCents)}</strong>
-            </span>
-            <span>
-              <small>VIP gratuity (20%)</small>
-              <strong>{formatMoney(vipQuote.gratuityCents)}</strong>
-            </span>
-            <span className="total">
-              <small>Total due</small>
-              <strong>{formatMoney(vipQuote.totalCents)}</strong>
-            </span>
-          </div>
+          <p className="customer-vip-fees-note">
+            A 6.75% sales tax on food and drinks and a 20% VIP gratuity are
+            added at checkout. Neither counts toward the $500 minimum.
+          </p>
 
           <div className="customer-vip-builder-grid">
             {(["one", "two"] as const).map((position, index) => {

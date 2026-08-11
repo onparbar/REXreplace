@@ -75,3 +75,18 @@ export function vipPackagePricingLines(
     `Total: ${formatMoney(vipPackage.totalCents)}`,
   ];
 }
+
+export function vipPackageCheckoutLabel(
+  code: string | null | undefined,
+): string | null {
+  const vipPackage = parseVipPackage(code);
+  if (
+    !vipPackage ||
+    vipPackage.spendSubtotalCents === undefined ||
+    vipPackage.salesTaxCents === undefined ||
+    vipPackage.gratuityCents === undefined
+  ) {
+    return null;
+  }
+  return `${formatMoney(vipPackage.spendSubtotalCents)} package + ${formatMoney(vipPackage.salesTaxCents)} tax + ${formatMoney(vipPackage.gratuityCents)} gratuity`;
+}
