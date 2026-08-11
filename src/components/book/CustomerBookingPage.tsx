@@ -397,7 +397,13 @@ export function CustomerBookingPage() {
                                     : "Private karaoke"}
                                 </span>
                               </div>
-                              <div className="customer-package-body">
+                              <div
+                                className={cn(
+                                  "customer-package-body",
+                                  room.bookingType === "vip" &&
+                                    "customer-package-body-vip",
+                                )}
+                              >
                                 <div className="customer-package-title-row">
                                   <h3>{resourcePublicName(room)}</h3>
                                   <ArrowRight size={20} aria-hidden="true" />
@@ -413,23 +419,23 @@ export function CustomerBookingPage() {
                                       : `${room.minHours}-${room.maxHours} hrs`}
                                   </span>
                                 </div>
-                                <div className="customer-package-footer">
-                                  <p className="customer-package-price">
-                                    {room.bookingType === "vip" ? (
-                                      <>
-                                        Free* <span>$500 minimum spend</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        {formatMoney(
-                                          displayHourlyRateCents(room, date),
-                                        )}{" "}
-                                        <span>
-                                          {displayPriceContext(room, date)}
-                                        </span>
-                                      </>
-                                    )}
-                                  </p>
+                                <div
+                                  className={cn(
+                                    "customer-package-footer",
+                                    room.bookingType === "vip" &&
+                                      "customer-package-footer-vip",
+                                  )}
+                                >
+                                  {room.bookingType !== "vip" && (
+                                    <p className="customer-package-price">
+                                      {formatMoney(
+                                        displayHourlyRateCents(room, date),
+                                      )}{" "}
+                                      <span>
+                                        {displayPriceContext(room, date)}
+                                      </span>
+                                    </p>
+                                  )}
                                   <span className="customer-package-action">
                                     View times
                                   </span>

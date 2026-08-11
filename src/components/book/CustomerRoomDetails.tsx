@@ -12,6 +12,7 @@ import {
   LockKeyhole,
   Minus,
   Plus,
+  Sparkles,
   Trash2,
   UtensilsCrossed,
   Users,
@@ -26,10 +27,7 @@ import {
   displayHourlyRateCents,
   displayPriceContext,
 } from "@/lib/pricing";
-import {
-  VIP_PACKAGE_INCLUDED,
-  VIP_PACKAGE_NOTE,
-} from "@/lib/vip-addons";
+import { VIP_PACKAGE_INCLUDED } from "@/lib/vip-addons";
 import {
   EVENT_HOST_VIP_CATALOG_SNAPSHOT,
   VIP_DRINK_CARD_UNIT_CENTS,
@@ -65,6 +63,14 @@ type Props = {
 };
 
 const SLOTS_PER_PAGE = 12;
+const VIP_PLATTER_ORDER = [
+  "chicken-tenders",
+  "mozzarella-sticks",
+  "tater-kegs",
+  "wings",
+  "veggie-tray",
+  "fry-platters",
+] as const;
 
 export function CustomerRoomDetails({
   resource,
@@ -206,6 +212,16 @@ export function CustomerRoomDetails({
     (vipQuote.spendSubtotalCents / VIP_MINIMUM_SPEND_CENTS) * 100,
   );
   const selectedFoodItems = vipPackage.foodItems ?? [];
+  const orderedVipPlatters = useMemo(() => {
+    const order = new Map(
+      VIP_PLATTER_ORDER.map((code, index) => [code, index]),
+    );
+    return [...vipCatalog.platters].sort(
+      (a, b) =>
+        (order.get(a.code as (typeof VIP_PLATTER_ORDER)[number]) ?? 999) -
+        (order.get(b.code as (typeof VIP_PLATTER_ORDER)[number]) ?? 999),
+    );
+  }, [vipCatalog.platters]);
   const vipFoodQuantity = selectedFoodItems.reduce(
     (total, item) => total + item.quantity,
     0,
@@ -360,7 +376,13 @@ export function CustomerRoomDetails({
           ) : null}
         </div>
         <div className="customer-details-header-shade" />
-        <div className="customer-details-header-body">
+        <div
+          className={cn(
+            "customer-details-header-body",
+            resource.bookingType === "vip" &&
+              "customer-details-header-body-vip",
+          )}
+        >
           <p className="customer-details-kicker">
             {resource.bookingType === "vip" ? "VIP section" : "Private karaoke"}
           </p>
@@ -375,31 +397,31 @@ export function CustomerRoomDetails({
                 : `${resource.minHours}-${resource.maxHours} hours`}
             </span>
           </div>
-          <p className="customer-details-hero-price">
-            {resource.bookingType === "vip" ? (
-              <>
-                Free* <span>$500 minimum spend</span>
-              </>
-            ) : (
-              <>
-                {hourlyLabel} <span>{priceContext}</span>
-              </>
-            )}
-          </p>
+          {resource.bookingType !== "vip" && (
+            <p className="customer-details-hero-price">
+              {hourlyLabel} <span>{priceContext}</span>
+            </p>
+          )}
         </div>
       </div>
 
       {resource.bookingType === "vip" && (
         <div className="customer-vip-free-callout">
           <div>
-            <strong>Your party starts here.</strong>
+            <div className="customer-vip-party-title">
+              <Sparkles size={24} strokeWidth={2.5} aria-hidden="true" />
+              <strong>
+                <span>Your party</span>
+                <span>starts here.</span>
+              </strong>
+              <Sparkles size={24} strokeWidth={2.5} aria-hidden="true" />
+            </div>
             <p>Everything below is included free:</p>
             <ul>
               {VIP_PACKAGE_INCLUDED.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
-            <p>{VIP_PACKAGE_NOTE}</p>
           </div>
         </div>
       )}
@@ -493,7 +515,7 @@ export function CustomerRoomDetails({
                     onChange={(event) => setFoodItemToAdd(event.target.value)}
                   >
                     <option value="">Choose a food item</option>
-                    {vipCatalog.platters.map((item) => (
+                    {orderedVipPlatters.map((item) => (
                       <option value={item.code} key={item.code}>
                         {item.label} · {formatMoney(item.unitPriceCents)}
                       </option>
