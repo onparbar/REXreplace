@@ -19,10 +19,10 @@ export type VipAddonCode = (typeof VIP_ADDONS)[number]["code"];
 export type VipBookingKind = "online" | "walk_in" | "event";
 
 export const VIP_PACKAGE_INCLUDED = [
-  "Guaranteed VIP seating for two hours",
+  "VIP seating for two hours",
   "One-time skip-the-line pass",
   "Brand-new Brunswick bowling pin",
-  "Free soda",
+  "Free soda for the whole group",
 ] as const;
 
 export const VIP_PACKAGE_NOTE =

@@ -3534,8 +3534,8 @@ body:has(.customer-shell) {
 
 .customer-shell .customer-vip-builder-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
   margin-top: 1.15rem;
   padding-top: 1.15rem;
   border-top: 1px solid #ddd9d1;
@@ -3628,10 +3628,20 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-food-picker {
-  grid-column: 1;
+  min-width: 0;
 }
 
-.customer-shell .customer-vip-add-food {
+.customer-shell .customer-vip-option-value {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  color: #111;
+  font-size: 0.86rem;
+  font-weight: 750;
+  text-transform: none;
+}
+
+.customer-shell .customer-vip-add-item {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3645,10 +3655,11 @@ body:has(.customer-shell) {
   color: #fff;
   font-size: 0.78rem;
   font-weight: 850;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.customer-shell .customer-vip-add-food:disabled {
+.customer-shell .customer-vip-add-item:disabled {
   border-color: #c7c1ba;
   background: #ddd8d1;
   color: #8b8680;
@@ -3778,6 +3789,13 @@ body:has(.customer-shell) {
   gap: 1rem;
 }
 
+.customer-shell .customer-vip-purchase-list .customer-vip-order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 78px 36px;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .customer-shell .customer-vip-purchase-heading {
   color: #5d5753;
   font-size: 0.74rem;
@@ -3817,6 +3835,16 @@ body:has(.customer-shell) {
   color: #77706b;
   font-size: 0.7rem;
   font-weight: 750;
+}
+
+.customer-shell .customer-vip-fixed-quantity {
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.customer-shell .customer-vip-order-total {
+  font-size: 0.84rem;
+  text-align: right;
 }
 
 .customer-shell .customer-vip-quantity-input {
@@ -4216,24 +4244,19 @@ body:has(.customer-shell) {
     min-height: 72px;
   }
 
-  .customer-shell .customer-vip-food-picker {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .customer-shell .customer-vip-food-picker .customer-vip-add-food {
-    grid-column: 2;
-    width: fit-content;
-    justify-self: center;
-  }
-
-  .customer-shell .customer-vip-food-row {
+  .customer-shell .customer-vip-purchase-list .customer-vip-order-row {
     grid-template-columns: minmax(0, 1fr) 112px 36px;
   }
 
-  .customer-shell .customer-vip-food-line-total {
+  .customer-shell .customer-vip-order-row .customer-vip-order-total {
     grid-row: 2;
     grid-column: 1;
     text-align: left;
+  }
+
+  .customer-shell .customer-vip-order-row .customer-vip-remove-food {
+    grid-column: 3;
+    grid-row: 1;
   }
 
   .customer-shell .customer-details-selects {
