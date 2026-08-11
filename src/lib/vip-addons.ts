@@ -19,7 +19,7 @@ export type VipAddonCode = (typeof VIP_ADDONS)[number]["code"];
 export type VipBookingKind = "online" | "walk_in" | "event";
 
 export const VIP_PACKAGE_NOTE =
-  "Guaranteed VIP seating for two hours is free. Free soda, a brand-new Brunswick bowling pin, and a one-time skip-the-line pass are also included at no charge. Your $500 minimum goes entirely toward the food, drinks, mini golf, and extras your group chooses.";
+  "Guaranteed VIP seating for two hours is free. A one-time skip-the-line pass, a brand-new Brunswick bowling pin, and free soda are also included at no charge. Your $500 minimum goes entirely toward the food, drinks, mini golf, and extras your group chooses.";
 
 export function vipAddonLabel(code: string | null | undefined): string | null {
   if (!code) return null;

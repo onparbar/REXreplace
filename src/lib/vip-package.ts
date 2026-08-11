@@ -116,10 +116,6 @@ export function buildVipPackage(
   if (!request.platterOneCode || !request.platterTwoCode) {
     throw new VipPackageValidationError("Choose two food platter types");
   }
-  if (request.platterOneCode === request.platterTwoCode) {
-    throw new VipPackageValidationError("Choose two different food platter types");
-  }
-
   const platterOne = catalog.platters.find(
     (item) => item.code === request.platterOneCode,
   );

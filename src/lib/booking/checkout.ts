@@ -19,7 +19,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import type { Reservation } from "@/lib/types/reservation";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue } from "@/lib/venue-time";
 import {
   buildVipPackage,
   encodeVipPackage,
@@ -36,6 +36,7 @@ export type BookCheckoutInput = {
   durationMinutes: number;
   vipPackage?: VipPackageRequest | null;
   checkoutOrigin?: string;
+  excludeReservationId?: string;
 };
 
 export class BookingCheckoutInputError extends Error {}
@@ -56,7 +57,7 @@ export function reservationTotalCents(
 ): number {
   return displayBookingTotalCents(
     resource,
-    reservationDayInVenue(startsAt),
+    operatingDayInVenue(startsAt),
     durationMinutes / 60,
   );
 }
@@ -103,7 +104,7 @@ async function persistReservation(
   const priceCents =
     selectedVipPackage?.totalCents ??
     reservationTotalCents(resource, input.startsAt, input.durationMinutes);
-  const venueDay = reservationDayInVenue(input.startsAt);
+  const venueDay = operatingDayInVenue(input.startsAt);
   const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
 
   if (!isSupabaseConfigured()) {
@@ -120,6 +121,7 @@ async function persistReservation(
         input.resourceCode,
         input.startsAt,
         endsAt,
+        input.excludeReservationId,
       )
     ) {
       throw new Error("That time is no longer available, including the 20-minute room reset");
@@ -162,6 +164,7 @@ async function persistReservation(
       input.resourceCode,
       input.startsAt,
       endsAt,
+      input.excludeReservationId,
     )
   ) {
     throw new Error("That time is no longer available, including the 20-minute room reset");

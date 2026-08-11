@@ -196,8 +196,7 @@ export function CustomerRoomDetails({
   );
   const vipHasRequiredPlatters = Boolean(
     vipPackage.platterOneCode &&
-      vipPackage.platterTwoCode &&
-      vipPackage.platterOneCode !== vipPackage.platterTwoCode,
+      vipPackage.platterTwoCode,
   );
   const vipPackageReady =
     resource.bookingType !== "vip" ||
@@ -358,7 +357,7 @@ export function CustomerRoomDetails({
             {vipPackageReady
               ? "Minimum reached. Your VIP section is ready to reserve."
               : !vipHasRequiredPlatters
-                ? "Choose two different food platter types to build your package."
+                ? "Choose both food platters to build your package."
                 : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
           </p>
 
@@ -375,10 +374,6 @@ export function CustomerRoomDetails({
                 position === "one"
                   ? "platterOneQuantity"
                   : "platterTwoQuantity";
-              const otherCode =
-                position === "one"
-                  ? vipPackage.platterTwoCode
-                  : vipPackage.platterOneCode;
               return (
                 <div className="customer-vip-builder-control" key={position}>
                   <UtensilsCrossed size={19} aria-hidden="true" />
@@ -398,7 +393,6 @@ export function CustomerRoomDetails({
                           <option
                             value={item.code}
                             key={item.code}
-                            disabled={item.code === otherCode}
                           >
                             {item.label} · {formatMoney(item.unitPriceCents)}
                           </option>

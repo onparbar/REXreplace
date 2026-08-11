@@ -4232,11 +4232,173 @@ body:has(.customer-shell) {
   margin-bottom: 1.5rem;
 }
 
+.checkin-extension {
+  margin-top: 2.5rem;
+}
+
+.checkin-extension-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.85rem 1rem;
+  border: 1px solid #ff4f70;
+  border-radius: 8px;
+  background: #ff4f70;
+  color: #090909;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.checkin-extension-panel {
+  padding: 1.1rem;
+  border: 1px solid #343434;
+  border-radius: 8px;
+  background: #111;
+}
+
+.checkin-extension-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin-bottom: 1.1rem;
+}
+
+.checkin-extension-heading > svg {
+  flex: 0 0 auto;
+  color: #dcf45f;
+}
+
+.checkin-extension-heading h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.checkin-extension-heading p {
+  margin: 0.35rem 0 0;
+  color: #aaa;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.checkin-extension-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px;
+  gap: 0.75rem;
+}
+
+.checkin-extension-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: #ccc;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.checkin-extension-form input,
+.checkin-extension-form select {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.75rem;
+  border: 1px solid #3d3d3d;
+  border-radius: 7px;
+  background: #090909;
+  color: #fff;
+}
+
+.checkin-extension-form .customer-cta {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+
+.checkin-extension-rooms {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.2rem;
+}
+
+.checkin-extension-rooms > p,
+.checkin-extension-empty {
+  margin: 0;
+  color: #aaa;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.checkin-extension-rooms > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.75rem;
+  border: 1px solid #383838;
+  border-radius: 7px;
+  background: #181818;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.checkin-extension-rooms > button > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.checkin-extension-rooms > button > span:last-child {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.checkin-extension-rooms small {
+  color: #aaa;
+  font-size: 0.72rem;
+}
+
+.checkin-extension-success {
+  padding: 0.9rem;
+  border-left: 3px solid #4ade80;
+  background: #0b2117;
+}
+
+.checkin-extension-success p {
+  margin: 0 0 0.9rem;
+  color: #d8fbe7;
+  line-height: 1.5;
+}
+
+.checkin-extension-close {
+  width: 100%;
+  margin-top: 0.9rem;
+  padding: 0.65rem;
+  border: 0;
+  background: transparent;
+  color: #aaa;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .checkin-help {
-  margin-top: 2rem;
+  margin-top: 6rem;
   padding-top: 1.25rem;
   border-top: 1px solid #2a2a2a;
   text-align: center;
+}
+
+@media (max-width: 420px) {
+  .checkin-extension-form {
+    grid-template-columns: 1fr;
+  }
+
+  .checkin-extension-form .customer-cta {
+    grid-column: 1;
+  }
 }
 
 .checkin-help p {

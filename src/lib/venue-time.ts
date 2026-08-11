@@ -85,6 +85,20 @@ export function reservationDayInVenue(iso: string): string {
   }).format(new Date(iso));
 }
 
+/** Treat post-midnight service through 1:59 AM as the prior operating day. */
+export function operatingDayInVenue(iso: string): string {
+  const date = new Date(iso);
+  const day = reservationDayInVenue(iso);
+  if (partsInVenue(date).hour >= 2) return day;
+  const previous = new Date(`${day}T12:00:00Z`);
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  return previous.toISOString().slice(0, 10);
+}
+
 export function todayInVenue(): string {
   return reservationDayInVenue(new Date().toISOString());
+}
+
+export function operatingDayNowInVenue(): string {
+  return operatingDayInVenue(new Date().toISOString());
 }
