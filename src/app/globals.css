@@ -4262,16 +4262,6 @@ body:has(.customer-shell) {
   pointer-events: none;
 }
 
-.customer-shell-vip-details .customer-vip-free-callout::after {
-  position: absolute;
-  inset: -125px -145px;
-  z-index: 0;
-  pointer-events: none;
-  background: url("/images/vip-neon-smoke-tendrils.png") center / contain no-repeat;
-  content: "";
-  opacity: 0.2;
-}
-
 .customer-shell-vip-details .customer-vip-party-title {
   display: block;
   max-width: 470px;
@@ -4343,11 +4333,25 @@ body:has(.customer-shell) {
   .customer-vip-party-title
   strong
   span.customer-vip-neon-line-pink {
-  --vip-neon-core: #ff78c9;
-  --vip-neon-glow: #ff2fa8;
+  --vip-neon-core: #ff3fb5;
+  --vip-neon-glow: #ff1493;
   margin-top: 0.08em;
   color: var(--vip-neon-core);
   text-shadow: 0 0 1px rgb(255 255 255 / 0.72);
+}
+
+.customer-shell-vip-details
+  .customer-vip-party-title
+  .customer-vip-neon-line-pink::before {
+  filter: blur(8px);
+  opacity: 0.94;
+}
+
+.customer-shell-vip-details
+  .customer-vip-party-title
+  .customer-vip-neon-line-pink::after {
+  filter: blur(2px);
+  opacity: 0.88;
 }
 
 .customer-shell-vip-details .customer-vip-free-callout p {
@@ -5037,12 +5041,6 @@ body:has(.customer-shell) {
     box-shadow: 0 0 0 1px rgb(255 79 179 / 0.25),
       0 0 22px rgb(255 79 179 / 0.34),
       inset 0 0 22px rgb(143 99 255 / 0.12);
-  }
-
-  .customer-shell-vip-details .customer-vip-free-callout::after {
-    inset: -58px -42px;
-    background-size: cover;
-    opacity: 0.16;
   }
 
   .customer-shell-vip-details .customer-vip-free-callout li::before {
