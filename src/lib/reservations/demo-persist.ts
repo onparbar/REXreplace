@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 
-const DATA_DIR = join(process.cwd(), ".data");
+const DATA_DIR = process.env.VERCEL
+  ? join(tmpdir(), "rexreplace-demo")
+  : join(process.cwd(), ".data");
 const RESERVATIONS_FILE = join(DATA_DIR, "demo-reservations.json");
 const SINGA_FILE = join(DATA_DIR, "demo-singa.json");
 
