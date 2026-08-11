@@ -3391,7 +3391,7 @@ body:has(.customer-shell) {
 
 .customer-shell .customer-vip-free-callout {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   flex-direction: column;
   gap: 0.9rem;
   margin: 1.35rem 0 0;
@@ -3401,11 +3401,11 @@ body:has(.customer-shell) {
   border-radius: 8px;
   background: #fff;
   color: #111;
-  text-align: center;
   box-shadow: 6px 6px 0 #111;
 }
 
 .customer-shell .customer-vip-free-callout > svg {
+  align-self: center;
   flex: 0 0 auto;
   color: #087455;
 }
@@ -3415,6 +3415,7 @@ body:has(.customer-shell) {
   font-family: var(--font-display), sans-serif;
   font-size: 1.55rem;
   line-height: 1;
+  text-align: center;
   text-transform: uppercase;
 }
 
@@ -3434,9 +3435,9 @@ body:has(.customer-shell) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.35rem 1.5rem;
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
-  margin: 0.75rem auto;
+  margin: 0.75rem 0;
   padding: 0;
   color: #111;
   font-size: 0.86rem;
@@ -3541,7 +3542,7 @@ body:has(.customer-shell) {
 
 .customer-shell .customer-vip-builder-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   margin-top: 1.15rem;
   padding-top: 1.15rem;
@@ -3635,7 +3636,7 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-food-picker {
-  grid-column: 1 / -1;
+  grid-column: 1;
 }
 
 .customer-shell .customer-vip-add-food {
@@ -3662,7 +3663,7 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-food-list {
-  grid-column: 1 / -1;
+  grid-column: 1;
   padding: 0.25rem 0;
   border-top: 1px solid #ddd9d1;
   border-bottom: 1px solid #ddd9d1;
@@ -3685,7 +3686,7 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-food-row {
-  grid-template-columns: minmax(0, 1fr) 52px 78px 36px;
+  grid-template-columns: minmax(0, 1fr) 112px 78px 36px;
   border-top: 1px solid #ede9e3;
   color: #111;
 }
@@ -3706,14 +3707,44 @@ body:has(.customer-shell) {
   font-weight: 700;
 }
 
-.customer-shell .customer-vip-food-row .customer-vip-quantity {
+.customer-shell .customer-vip-food-stepper {
   display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: #66615f;
-  font-size: 0.62rem;
-  font-weight: 800;
-  text-transform: uppercase;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  min-width: 112px;
+}
+
+.customer-shell .customer-vip-food-stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #aaa39c;
+  border-radius: 5px;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+}
+
+.customer-shell .customer-vip-food-stepper button:hover:not(:disabled) {
+  border-color: #111;
+  background: #f5f1ed;
+}
+
+.customer-shell .customer-vip-food-stepper button:disabled {
+  border-color: #ddd8d2;
+  background: #eeeae5;
+  color: #a39d97;
+  cursor: not-allowed;
+}
+
+.customer-shell .customer-vip-food-stepper > strong {
+  min-width: 24px;
+  font-size: 0.9rem;
+  text-align: center;
 }
 
 .customer-shell .customer-vip-food-line-total {
@@ -3740,14 +3771,59 @@ body:has(.customer-shell) {
   background: #fff5f7;
 }
 
-.customer-shell .customer-vip-running-total {
+.customer-shell .customer-vip-purchase-list {
   margin-top: 1.25rem;
   padding-top: 1.15rem;
   border-top: 2px solid #111;
 }
 
-.customer-shell .customer-vip-running-total .customer-vip-spend-total {
-  align-items: flex-end;
+.customer-shell .customer-vip-purchase-heading,
+.customer-shell .customer-vip-purchase-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.customer-shell .customer-vip-purchase-heading {
+  color: #5d5753;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.customer-shell .customer-vip-purchase-list > p {
+  margin: 0.85rem 0 0;
+  color: #746e69;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.customer-shell .customer-vip-purchase-list ul {
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-shell .customer-vip-purchase-list li {
+  padding: 0.65rem 0;
+  border-top: 1px solid #e1dcd6;
+}
+
+.customer-shell .customer-vip-purchase-list li > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.customer-shell .customer-vip-purchase-list li > span strong {
+  font-size: 0.86rem;
+}
+
+.customer-shell .customer-vip-purchase-list li small {
+  color: #77706b;
+  font-size: 0.7rem;
+  font-weight: 750;
 }
 
 .customer-shell .customer-vip-quantity-input {
@@ -4157,6 +4233,16 @@ body:has(.customer-shell) {
 
   .customer-shell .customer-vip-food-picker .customer-vip-add-food {
     grid-column: 2;
+  }
+
+  .customer-shell .customer-vip-food-row {
+    grid-template-columns: minmax(0, 1fr) 112px 36px;
+  }
+
+  .customer-shell .customer-vip-food-line-total {
+    grid-row: 2;
+    grid-column: 1;
+    text-align: left;
   }
 
   .customer-shell .customer-details-selects {

@@ -11,6 +11,7 @@ import {
   Clock3,
   Flag,
   LockKeyhole,
+  Minus,
   Plus,
   Trash2,
   UtensilsCrossed,
@@ -221,6 +222,56 @@ export function CustomerRoomDetails({
   const maximumDrinkCardQuantity = Math.floor(
     vipCatalog.drinkCardMaximumCents / VIP_DRINK_CARD_UNIT_CENTS,
   );
+  const vipPurchaseItems = [
+    ...selectedFoodItems.flatMap((selection) => {
+      const item = vipCatalog.platters.find(
+        (catalogItem) => catalogItem.code === selection.code,
+      );
+      return item
+        ? [
+            {
+              code: item.code,
+              label: item.label,
+              quantity: selection.quantity,
+              totalCents: item.unitPriceCents * selection.quantity,
+            },
+          ]
+        : [];
+    }),
+    ...(vipPackage.dessertQuantity > 0
+      ? [
+          {
+            code: vipCatalog.dessert.code,
+            label: vipCatalog.dessert.label,
+            quantity: vipPackage.dessertQuantity,
+            totalCents:
+              vipCatalog.dessert.unitPriceCents * vipPackage.dessertQuantity,
+          },
+        ]
+      : []),
+    ...(vipPackage.miniGolfQuantity > 0
+      ? [
+          {
+            code: vipCatalog.miniGolf.code,
+            label: "Mini golf passes",
+            quantity: vipPackage.miniGolfQuantity,
+            totalCents:
+              vipCatalog.miniGolf.unitPriceCents *
+              vipPackage.miniGolfQuantity,
+          },
+        ]
+      : []),
+    ...(drinkCardSelected
+      ? [
+          {
+            code: "prepaid-drink-card",
+            label: "$50 prepaid drink card",
+            quantity: drinkCardQuantity,
+            totalCents: vipPackage.drinkCardCents,
+          },
+        ]
+      : []),
+  ];
 
   function handleContinue() {
     if (!selectedStartsAt) return;
@@ -389,7 +440,31 @@ export function CustomerRoomDetails({
               <p className="customer-eyebrow">Build your package</p>
               <h2 className="customer-details-subhead">Make the night yours</h2>
             </div>
+            <div className="customer-vip-spend-total">
+              <span>Spend toward $500 minimum</span>
+              <strong>{formatMoney(vipQuote.spendSubtotalCents)}</strong>
+            </div>
           </div>
+
+          <div className="customer-vip-spend-meter" aria-live="polite">
+            <span style={{ width: `${vipSpendProgress}%` }} />
+          </div>
+          <p
+            className={cn(
+              "customer-vip-spend-status",
+              vipPackageReady && "ready",
+            )}
+          >
+            {vipPackageReady
+              ? "Minimum reached. Your VIP section is ready to reserve."
+              : !vipHasRequiredPlatters
+                ? "Add at least 2 food platters to build your package."
+                : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
+          </p>
+          <p className="customer-vip-fees-note">
+            A 6.75% sales tax on food and drinks and a 20% VIP gratuity are
+            added at checkout. Neither counts toward the $500 minimum.
+          </p>
 
           <div className="customer-vip-builder-grid">
             <div className="customer-vip-builder-control customer-vip-food-picker">
@@ -443,30 +518,38 @@ export function CustomerRoomDetails({
                         <strong>{item.label}</strong>
                         <span>{formatMoney(item.unitPriceCents)} each</span>
                       </div>
-                      <label className="customer-vip-quantity">
-                        <span>Qty</span>
-                        <span className="customer-vip-select-wrap compact">
-                          <select
-                            value={selection.quantity}
-                            onChange={(event) =>
-                              updateFoodQuantity(
-                                selection.code,
-                                Number(event.target.value),
-                              )
-                            }
-                          >
-                            {Array.from(
-                              { length: maximumQuantity },
-                              (_, quantity) => quantity + 1,
-                            ).map((quantity) => (
-                              <option value={quantity} key={quantity}>
-                                {quantity}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown size={14} aria-hidden="true" />
-                        </span>
-                      </label>
+                      <div
+                        className="customer-vip-food-stepper"
+                        aria-label={`${item.label} quantity`}
+                      >
+                        <button
+                          type="button"
+                          disabled={selection.quantity <= 1}
+                          onClick={() =>
+                            updateFoodQuantity(
+                              selection.code,
+                              selection.quantity - 1,
+                            )
+                          }
+                          aria-label={`Decrease ${item.label} quantity`}
+                        >
+                          <Minus size={16} aria-hidden="true" />
+                        </button>
+                        <strong>{selection.quantity}</strong>
+                        <button
+                          type="button"
+                          disabled={selection.quantity >= maximumQuantity}
+                          onClick={() =>
+                            updateFoodQuantity(
+                              selection.code,
+                              selection.quantity + 1,
+                            )
+                          }
+                          aria-label={`Increase ${item.label} quantity`}
+                        >
+                          <Plus size={16} aria-hidden="true" />
+                        </button>
+                      </div>
                       <strong className="customer-vip-food-line-total">
                         {formatMoney(item.unitPriceCents * selection.quantity)}
                       </strong>
@@ -608,30 +691,26 @@ export function CustomerRoomDetails({
             </div>
           </div>
 
-          <div className="customer-vip-running-total" aria-live="polite">
-            <div className="customer-vip-spend-total">
-              <span>Spend toward $500 minimum</span>
-              <strong>{formatMoney(vipQuote.spendSubtotalCents)}</strong>
+          <div className="customer-vip-purchase-list" aria-live="polite">
+            <div className="customer-vip-purchase-heading">
+              <strong>Your selections</strong>
+              <span>{vipPurchaseItems.length} items</span>
             </div>
-            <div className="customer-vip-spend-meter">
-              <span style={{ width: `${vipSpendProgress}%` }} />
-            </div>
-            <p
-              className={cn(
-                "customer-vip-spend-status",
-                vipPackageReady && "ready",
-              )}
-            >
-              {vipPackageReady
-                ? "Minimum reached. Your VIP section is ready to reserve."
-                : !vipHasRequiredPlatters
-                  ? "Add at least 2 food platters to build your package."
-                  : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
-            </p>
-            <p className="customer-vip-fees-note">
-              A 6.75% sales tax on food and drinks and a 20% VIP gratuity are
-              added at checkout. Neither counts toward the $500 minimum.
-            </p>
+            {vipPurchaseItems.length === 0 ? (
+              <p>Items you add will appear here.</p>
+            ) : (
+              <ul>
+                {vipPurchaseItems.map((item) => (
+                  <li key={item.code}>
+                    <span>
+                      <strong>{item.label}</strong>
+                      <small>Qty {item.quantity}</small>
+                    </span>
+                    <strong>{formatMoney(item.totalCents)}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}
