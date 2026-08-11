@@ -4240,31 +4240,36 @@ body:has(.customer-shell) {
 
 .customer-shell-vip-details .customer-vip-free-callout {
   isolation: isolate;
-  overflow: visible;
-  padding: 2.2rem 2.3rem 2rem;
-  border-color: rgb(255 112 198 / 0.72);
-  background: #160a27;
+  width: min(820px, calc(100% - 2rem));
+  margin-top: 1rem;
+  overflow: hidden;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid #66427d;
+  background: #211132;
   color: var(--vip-white);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12),
-    0 0 14px rgb(255 79 179 / 0.44),
-    0 0 38px rgb(143 99 255 / 0.28),
-    inset 0 0 34px rgb(143 99 255 / 0.1);
+  box-shadow: 0 12px 28px rgb(8 3 15 / 0.28);
 }
 
 .customer-shell-vip-details .customer-vip-free-callout::before {
-  inset: -1px;
-  z-index: 0;
-  height: auto;
-  border: 1px solid rgb(255 178 224 / 0.62);
-  border-radius: 8px;
-  background: transparent;
-  box-shadow: inset 0 0 9px rgb(255 79 179 / 0.34);
-  pointer-events: none;
+  content: none;
+}
+
+.customer-shell-vip-details .customer-vip-free-callout-inner {
+  display: grid;
+  grid-template-columns: minmax(185px, 0.72fr) minmax(0, 1.55fr);
+  align-items: center;
+  gap: 1.35rem;
+}
+
+.customer-shell-vip-details .customer-vip-free-callout-intro {
+  padding-right: 1.25rem;
+  border-right: 1px solid rgb(255 255 255 / 0.14);
 }
 
 .customer-shell-vip-details .customer-vip-party-title {
   display: block;
-  max-width: 470px;
+  max-width: none;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -4284,110 +4289,55 @@ body:has(.customer-shell) {
 }
 
 .customer-shell-vip-details .customer-vip-party-title strong {
-  position: relative;
-  isolation: isolate;
   color: var(--vip-white);
-  font-size: clamp(2rem, 4.8vw, 2.85rem);
-  line-height: 0.94;
+  font-size: clamp(1.45rem, 2.6vw, 1.85rem);
+  line-height: 1;
+  text-align: left;
   text-shadow: none;
 }
 
-.customer-shell-vip-details .customer-vip-neon-line {
-  --vip-neon-core: #fff;
-  --vip-neon-glow: #ad7bff;
-  position: relative;
-  z-index: 0;
-  display: block;
-  color: var(--vip-neon-core);
-  -webkit-font-smoothing: antialiased;
-  text-shadow: none;
-}
-
-.customer-shell-vip-details .customer-vip-neon-line::before,
-.customer-shell-vip-details .customer-vip-neon-line::after {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  color: var(--vip-neon-glow);
-  content: attr(data-text);
-}
-
-.customer-shell-vip-details .customer-vip-neon-line::before {
-  filter: blur(7px);
-  opacity: 0.78;
-  transform: scale(1.015);
-}
-
-.customer-shell-vip-details .customer-vip-neon-line::after {
-  filter: blur(2px);
-  opacity: 0.72;
-}
-
-.customer-shell-vip-details .customer-vip-neon-line-white {
-  --vip-neon-core: #fffaff;
-  --vip-neon-glow: #b788ff;
-}
-
-.customer-shell-vip-details
-  .customer-vip-party-title
-  strong
-  span.customer-vip-neon-line-pink {
-  --vip-neon-core: #ff3fb5;
-  --vip-neon-glow: #ff1493;
-  margin-top: 0.08em;
-  color: var(--vip-neon-core);
-  text-shadow: 0 0 1px rgb(255 255 255 / 0.72);
-}
-
-.customer-shell-vip-details
-  .customer-vip-party-title
-  .customer-vip-neon-line-pink::before {
-  filter: blur(8px);
-  opacity: 0.94;
-}
-
-.customer-shell-vip-details
-  .customer-vip-party-title
-  .customer-vip-neon-line-pink::after {
-  filter: blur(2px);
-  opacity: 0.88;
+.customer-shell-vip-details .customer-vip-party-accent {
+  margin-top: 0.12em;
+  color: var(--vip-pink-soft);
 }
 
 .customer-shell-vip-details .customer-vip-free-callout p {
-  margin-top: 1.25rem;
-  color: #d8cce0;
-  font-weight: 750;
+  margin: 0.55rem 0 0;
+  color: var(--vip-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
 }
 
 .customer-shell-vip-details .customer-vip-free-callout ul {
-  gap: 0.3rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 0.75rem;
+  max-width: none;
+  margin: 0;
   color: var(--vip-white);
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-align: left;
 }
 
 .customer-shell-vip-details .customer-vip-free-callout li {
   position: relative;
-  min-height: 40px;
-  padding: 0.55rem 0.5rem 0.55rem 0.25rem;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  min-height: 36px;
+  padding: 0.25rem;
   border-bottom: 0;
 }
 
 .customer-shell-vip-details .customer-vip-free-callout li::before {
-  width: 22px;
-  height: 34px;
+  width: 15px;
+  height: 24px;
   border: 0;
   border-radius: 0;
   background: url("/images/on-par-tap-handle-neon.png") center / 184% no-repeat;
   box-shadow: none;
-  filter: drop-shadow(0 0 4px rgb(255 42 165 / 0.72));
-}
-
-.customer-shell-vip-details .customer-details-date-picker {
-  padding: 1.25rem;
-  border: 1px solid #74478e;
-  border-left: 5px solid var(--vip-violet);
-  border-radius: 8px;
-  background: #2b1243;
+  filter: drop-shadow(0 0 2px rgb(255 79 179 / 0.45));
 }
 
 .customer-shell-vip-details .customer-control-label,
@@ -5037,15 +4987,22 @@ body:has(.customer-shell) {
   }
 
   .customer-shell-vip-details .customer-vip-free-callout {
-    padding: 1.7rem 1.15rem 1.45rem;
-    box-shadow: 0 0 0 1px rgb(255 79 179 / 0.25),
-      0 0 22px rgb(255 79 179 / 0.34),
-      inset 0 0 22px rgb(143 99 255 / 0.12);
+    padding: 1rem;
+    box-shadow: 0 10px 24px rgb(8 3 15 / 0.24);
+  }
+
+  .customer-shell-vip-details .customer-vip-free-callout-inner {
+    grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.4fr);
+    gap: 0.85rem;
+  }
+
+  .customer-shell-vip-details .customer-vip-free-callout-intro {
+    padding-right: 0.85rem;
   }
 
   .customer-shell-vip-details .customer-vip-free-callout li::before {
-    width: 18px;
-    height: 29px;
+    width: 14px;
+    height: 22px;
     background-size: 186%;
   }
 
@@ -5065,7 +5022,7 @@ body:has(.customer-shell) {
   }
 
   .customer-shell-vip-details .customer-vip-party-title strong {
-    font-size: 2rem;
+    font-size: 1.45rem;
   }
 
   .customer-shell-vip-details .customer-vip-builder-heading {
@@ -5078,8 +5035,19 @@ body:has(.customer-shell) {
 }
 
 @media (max-width: 390px) {
+  .customer-shell-vip-details .customer-vip-free-callout-inner {
+    grid-template-columns: 1fr;
+    gap: 0.8rem;
+  }
+
+  .customer-shell-vip-details .customer-vip-free-callout-intro {
+    padding: 0 0 0.8rem;
+    border-right: 0;
+    border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  }
+
   .customer-shell-vip-details .customer-vip-party-title strong {
-    font-size: 1.78rem;
+    font-size: 1.45rem;
   }
 
   .customer-shell .customer-hero h1 {

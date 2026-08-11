@@ -404,26 +404,25 @@ export function CustomerRoomDetails({
         </div>
       </div>
 
+      <div className="customer-details-date-picker">
+        <p className="customer-control-label">Choose your date</p>
+        <CustomerDatePicker date={date} onChange={onDateChange} compact />
+      </div>
+
       {resource.bookingType === "vip" && (
         <div className="customer-vip-free-callout">
-          <div>
-            <div className="customer-vip-party-title">
-              <strong>
-                <span
-                  className="customer-vip-neon-line customer-vip-neon-line-white"
-                  data-text="Your party"
-                >
-                  Your party
-                </span>
-                <span
-                  className="customer-vip-neon-line customer-vip-neon-line-pink"
-                  data-text="Starts here."
-                >
-                  Starts here.
-                </span>
-              </strong>
+          <div className="customer-vip-free-callout-inner">
+            <div className="customer-vip-free-callout-intro">
+              <div className="customer-vip-party-title">
+                <strong>
+                  <span>Your party</span>
+                  <span className="customer-vip-party-accent">
+                    starts here.
+                  </span>
+                </strong>
+              </div>
+              <p>Everything below is included free:</p>
             </div>
-            <p>Everything below is included free:</p>
             <ul>
               {VIP_PACKAGE_INCLUDED.map((item) => (
                 <li key={item}>{item}</li>
@@ -432,11 +431,6 @@ export function CustomerRoomDetails({
           </div>
         </div>
       )}
-
-      <div className="customer-details-date-picker">
-        <p className="customer-control-label">Choose your date</p>
-        <CustomerDatePicker date={date} onChange={onDateChange} compact />
-      </div>
 
       {resource.bookingType === "karaoke" && (
         <div className="customer-details-selects">
