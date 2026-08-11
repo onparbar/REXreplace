@@ -409,8 +409,18 @@ export function CustomerRoomDetails({
           <div>
             <div className="customer-vip-party-title">
               <strong>
-                <span>Your party</span>
-                <span>starts here.</span>
+                <span
+                  className="customer-vip-neon-line customer-vip-neon-line-white"
+                  data-text="Your party"
+                >
+                  Your party
+                </span>
+                <span
+                  className="customer-vip-neon-line customer-vip-neon-line-pink"
+                  data-text="Starts here."
+                >
+                  Starts here.
+                </span>
               </strong>
             </div>
             <p>Everything below is included free:</p>
