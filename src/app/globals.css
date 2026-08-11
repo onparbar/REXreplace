@@ -2457,6 +2457,16 @@ body:has(.customer-shell) {
   background: rgb(5 5 5 / 0.58);
 }
 
+.customer-shell .customer-topbar.vip-detail {
+  border-bottom-color: var(--customer-lime);
+  background: #083f48;
+}
+
+.customer-shell .customer-topbar.vip-detail .customer-icon-btn {
+  border-color: rgb(255 255 255 / 0.62);
+  background: rgb(0 0 0 / 0.22);
+}
+
 .customer-shell .customer-logo-img {
   width: auto;
   height: 48px;
@@ -3404,7 +3414,7 @@ body:has(.customer-shell) {
 .customer-shell .customer-vip-free-callout {
   position: relative;
   display: block;
-  width: min(860px, calc(100% - 2rem));
+  width: min(660px, calc(100% - 2rem));
   margin: 1.6rem auto 0;
   overflow: hidden;
   padding: 1.75rem 2rem 1.55rem;
@@ -3443,7 +3453,7 @@ body:has(.customer-shell) {
   grid-template-columns: 32px minmax(0, 1fr) 32px;
   align-items: center;
   gap: 0.55rem;
-  max-width: 660px;
+  max-width: 560px;
   margin: 0 auto;
   padding: 0.8rem 1rem;
   border: 2px solid #111;
@@ -3498,7 +3508,7 @@ body:has(.customer-shell) {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   width: 100%;
-  max-width: 660px;
+  max-width: 560px;
   margin: 0.85rem auto 0;
   padding: 0;
   color: #111;
@@ -3506,13 +3516,16 @@ body:has(.customer-shell) {
   font-weight: 900;
   line-height: 1.3;
   list-style: none;
-  text-align: left;
+  text-align: center;
 }
 
 .customer-shell .customer-vip-free-callout li {
-  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
   min-height: 46px;
-  padding: 0.7rem 0.5rem 0.7rem 2.25rem;
+  padding: 0.7rem 0.5rem;
   border-bottom: 2px solid rgb(17 17 17 / 0.2);
 }
 
@@ -3521,16 +3534,13 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-free-callout li::before {
-  position: absolute;
-  top: 50%;
-  left: 0.35rem;
+  flex: 0 0 auto;
   width: 13px;
   height: 13px;
   border: 2px solid #111;
   border-radius: 50%;
   background: var(--customer-lime);
   content: "";
-  transform: translateY(-50%);
 }
 
 .customer-shell .customer-vip-addon-option {

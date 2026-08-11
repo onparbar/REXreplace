@@ -237,7 +237,15 @@ export function CustomerBookingPage() {
 
   return (
     <div className="customer-shell">
-      <header className={cn("customer-topbar", step === "packages" && "over-hero")}>
+      <header
+        className={cn(
+          "customer-topbar",
+          step === "packages" && "over-hero",
+          step === "details" &&
+            selectedResource?.bookingType === "vip" &&
+            "vip-detail",
+        )}
+      >
         {step === "details" ? (
           <button
             type="button"
