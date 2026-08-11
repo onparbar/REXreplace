@@ -27,8 +27,10 @@ import {
 import { VIP_PACKAGE_NOTE } from "@/lib/vip-addons";
 import {
   EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+  VIP_DRINK_CARD_UNIT_CENTS,
+  VIP_MINI_GOLF_BUNDLE_QUANTITY,
   VIP_MINIMUM_SPEND_CENTS,
-  vipPackageRequestTotalCents,
+  vipPackageRequestQuote,
   type VipCatalog,
   type VipPackageRequest,
 } from "@/lib/vip-package";
@@ -183,14 +185,14 @@ export function CustomerRoomDetails({
   const hourlyRateCents = displayHourlyRateCents(resource, date);
   const hourlyLabel = formatMoney(hourlyRateCents);
   const priceContext = displayPriceContext(resource, date);
-  const vipTotalCents = vipPackageRequestTotalCents(vipPackage, vipCatalog);
+  const vipQuote = vipPackageRequestQuote(vipPackage, vipCatalog);
   const vipSpendRemainingCents = Math.max(
     0,
-    VIP_MINIMUM_SPEND_CENTS - vipTotalCents,
+    VIP_MINIMUM_SPEND_CENTS - vipQuote.spendSubtotalCents,
   );
   const vipSpendProgress = Math.min(
     100,
-    (vipTotalCents / VIP_MINIMUM_SPEND_CENTS) * 100,
+    (vipQuote.spendSubtotalCents / VIP_MINIMUM_SPEND_CENTS) * 100,
   );
   const vipHasRequiredPlatters = Boolean(
     vipPackage.platterOneCode &&
@@ -200,6 +202,13 @@ export function CustomerRoomDetails({
   const vipPackageReady =
     resource.bookingType !== "vip" ||
     (vipHasRequiredPlatters && vipSpendRemainingCents === 0);
+  const drinkCardSelected = vipPackage.drinkCardCents > 0;
+  const drinkCardQuantity = drinkCardSelected
+    ? vipPackage.drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS
+    : 1;
+  const maximumDrinkCardQuantity = Math.floor(
+    vipCatalog.drinkCardMaximumCents / VIP_DRINK_CARD_UNIT_CENTS,
+  );
 
   function handleContinue() {
     if (!selectedStartsAt) return;
@@ -250,7 +259,9 @@ export function CustomerRoomDetails({
               <Users size={16} /> Up to {resource.capacityMax} guests
             </span>
             <span>
-              <Clock3 size={16} /> {resource.minHours}-{resource.maxHours} hours
+              <Clock3 size={16} /> {resource.bookingType === "vip"
+                ? `${resource.minHours}-hour reservation`
+                : `${resource.minHours}-${resource.maxHours} hours`}
             </span>
           </div>
           <p className="customer-details-hero-price">
@@ -271,7 +282,7 @@ export function CustomerRoomDetails({
         <div className="customer-vip-free-callout">
           <BadgeCheck size={26} aria-hidden="true" />
           <div>
-            <strong>Your VIP section is 100% free.</strong>
+            <strong>Your party starts here.</strong>
             <p>{VIP_PACKAGE_NOTE}</p>
           </div>
         </div>
@@ -282,43 +293,45 @@ export function CustomerRoomDetails({
         <CustomerDatePicker date={date} onChange={onDateChange} compact />
       </div>
 
-      <div className="customer-details-selects">
-        <label>
-          <Users className="customer-details-select-icon" size={20} />
-          <span className="customer-details-select-copy">
-            <span>Guests</span>
-            <select
-              value={guests}
-              onChange={(e) => onGuestsChange(Number(e.target.value))}
-            >
-              {Array.from(
-                { length: resource.capacityMax - resource.capacityMin + 1 },
-                (_, i) => resource.capacityMin + i,
-              ).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </span>
-        </label>
-        <label>
-          <Clock3 className="customer-details-select-icon" size={20} />
-          <span className="customer-details-select-copy">
-            <span>Duration</span>
-            <select
-              value={durationHours}
-              onChange={(e) => setDurationHours(Number(e.target.value))}
-            >
-              {durationOptions.map((h) => (
-                <option key={h} value={h}>
-                  {h} Hour{h === 1 ? "" : "s"}
-                </option>
-              ))}
-            </select>
-          </span>
-        </label>
-      </div>
+      {resource.bookingType === "karaoke" && (
+        <div className="customer-details-selects">
+          <label>
+            <Users className="customer-details-select-icon" size={20} />
+            <span className="customer-details-select-copy">
+              <span>Guests</span>
+              <select
+                value={guests}
+                onChange={(e) => onGuestsChange(Number(e.target.value))}
+              >
+                {Array.from(
+                  { length: resource.capacityMax - resource.capacityMin + 1 },
+                  (_, i) => resource.capacityMin + i,
+                ).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+          <label>
+            <Clock3 className="customer-details-select-icon" size={20} />
+            <span className="customer-details-select-copy">
+              <span>Duration</span>
+              <select
+                value={durationHours}
+                onChange={(e) => setDurationHours(Number(e.target.value))}
+              >
+                {durationOptions.map((h) => (
+                  <option key={h} value={h}>
+                    {h} Hour{h === 1 ? "" : "s"}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+        </div>
+      )}
 
       {resource.bookingType === "vip" && (
         <div className="customer-vip-builder">
@@ -328,8 +341,8 @@ export function CustomerRoomDetails({
               <h2 className="customer-details-subhead">Make the night yours</h2>
             </div>
             <div className="customer-vip-spend-total">
-              <span>Package total</span>
-              <strong>{formatMoney(vipTotalCents)}</strong>
+              <span>Toward minimum</span>
+              <strong>{formatMoney(vipQuote.spendSubtotalCents)}</strong>
             </div>
           </div>
 
@@ -348,6 +361,25 @@ export function CustomerRoomDetails({
                 ? "Choose two different food platter types to build your package."
                 : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
           </p>
+
+          <div className="customer-vip-price-breakdown">
+            <span>
+              <small>Spend toward $500 minimum</small>
+              <strong>{formatMoney(vipQuote.spendSubtotalCents)}</strong>
+            </span>
+            <span>
+              <small>Sales tax on food &amp; drinks (6.75%)</small>
+              <strong>{formatMoney(vipQuote.salesTaxCents)}</strong>
+            </span>
+            <span>
+              <small>VIP gratuity (20%)</small>
+              <strong>{formatMoney(vipQuote.gratuityCents)}</strong>
+            </span>
+            <span className="total">
+              <small>Total due</small>
+              <strong>{formatMoney(vipQuote.totalCents)}</strong>
+            </span>
+          </div>
 
           <div className="customer-vip-builder-grid">
             {(["one", "two"] as const).map((position, index) => {
@@ -421,49 +453,72 @@ export function CustomerRoomDetails({
                 <span>Dessert platter</span>
                 <span className="customer-vip-select-wrap">
                   <select
-                    value={vipPackage.dessertQuantity}
+                    value={vipPackage.dessertQuantity > 0 ? "dessert" : "none"}
+                    onChange={(event) =>
+                      updateVipPackage({
+                        dessertQuantity:
+                          event.target.value === "dessert" ? 1 : 0,
+                      })
+                    }
+                  >
+                    <option value="none">No dessert platter</option>
+                    <option value="dessert">
+                      Dessert Platter · {formatMoney(vipCatalog.dessert.unitPriceCents)}
+                    </option>
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </span>
+              </label>
+              <label className="customer-vip-quantity">
+                <span>Qty</span>
+                <span className="customer-vip-select-wrap compact">
+                  <select
+                    value={vipPackage.dessertQuantity || 1}
+                    disabled={vipPackage.dessertQuantity === 0}
                     onChange={(event) =>
                       updateVipPackage({
                         dessertQuantity: Number(event.target.value),
                       })
                     }
                   >
-                    <option value={0}>No dessert platter</option>
                     {Array.from({ length: 5 }, (_, quantity) => quantity + 1).map(
                       (quantity) => (
                         <option value={quantity} key={quantity}>
-                          {quantity} × {formatMoney(vipCatalog.dessert.unitPriceCents)}
+                          {quantity}
                         </option>
                       ),
                     )}
                   </select>
-                  <ChevronDown size={16} aria-hidden="true" />
+                  <ChevronDown size={14} aria-hidden="true" />
                 </span>
               </label>
             </div>
 
-            <div className="customer-vip-builder-control">
+            <div className="customer-vip-builder-control customer-vip-bundle-control">
               <Flag size={19} aria-hidden="true" />
-              <label>
-                <span>Mini golf passes</span>
-                <span className="customer-vip-select-wrap">
-                  <select
-                    value={vipPackage.miniGolfQuantity}
-                    onChange={(event) =>
-                      updateVipPackage({
-                        miniGolfQuantity: Number(event.target.value),
-                      })
-                    }
-                  >
-                    {Array.from({ length: 51 }, (_, quantity) => quantity).map(
-                      (quantity) => (
-                        <option value={quantity} key={quantity}>
-                          {quantity} {quantity === 1 ? "pass" : "passes"} · {formatMoney(quantity * vipCatalog.miniGolf.unitPriceCents)}
-                        </option>
-                      ),
+              <label className="customer-vip-bundle-option">
+                <input
+                  type="checkbox"
+                  checked={
+                    vipPackage.miniGolfQuantity ===
+                    VIP_MINI_GOLF_BUNDLE_QUANTITY
+                  }
+                  onChange={(event) =>
+                    updateVipPackage({
+                      miniGolfQuantity: event.target.checked
+                        ? VIP_MINI_GOLF_BUNDLE_QUANTITY
+                        : 0,
+                    })
+                  }
+                />
+                <span>
+                  <strong>Add 16 mini golf passes</strong>
+                  <small>
+                    {formatMoney(
+                      VIP_MINI_GOLF_BUNDLE_QUANTITY *
+                        vipCatalog.miniGolf.unitPriceCents,
                     )}
-                  </select>
-                  <ChevronDown size={16} aria-hidden="true" />
+                  </small>
                 </span>
               </label>
             </div>
@@ -471,32 +526,46 @@ export function CustomerRoomDetails({
             <div className="customer-vip-builder-control">
               <CircleDollarSign size={19} aria-hidden="true" />
               <label>
-                <span>Prepaid drink card</span>
+                <span>Prepaid drink cards</span>
                 <span className="customer-vip-select-wrap">
                   <select
-                    value={vipPackage.drinkCardCents}
+                    value={drinkCardSelected ? "card" : "none"}
                     onChange={(event) =>
                       updateVipPackage({
-                        drinkCardCents: Number(event.target.value),
+                        drinkCardCents:
+                          event.target.value === "card"
+                            ? VIP_DRINK_CARD_UNIT_CENTS
+                            : 0,
                       })
                     }
                   >
-                    {Array.from(
-                      {
-                        length:
-                          vipCatalog.drinkCardMaximumCents /
-                            vipCatalog.drinkCardIncrementCents +
-                          1,
-                      },
-                      (_, index) => index * vipCatalog.drinkCardIncrementCents,
-                    ).map((amount) => (
-                      <option value={amount} key={amount}>
-                        {amount === 0 ? "No drink card" : formatMoney(amount)}
-                      </option>
-                    ))}
+                    <option value="none">No prepaid drink card</option>
+                    <option value="card">$50 prepaid drink card</option>
                   </select>
                   <ChevronDown size={16} aria-hidden="true" />
                 </span>
+              </label>
+              <label className="customer-vip-quantity">
+                <span>Qty</span>
+                <input
+                  className="customer-vip-quantity-input"
+                  type="number"
+                  min={1}
+                  max={maximumDrinkCardQuantity}
+                  value={drinkCardQuantity}
+                  disabled={!drinkCardSelected}
+                  onChange={(event) => {
+                    const quantity = Math.min(
+                      maximumDrinkCardQuantity,
+                      Math.max(1, Number(event.target.value) || 1),
+                    );
+                    updateVipPackage({
+                      drinkCardCents:
+                        quantity * VIP_DRINK_CARD_UNIT_CENTS,
+                    });
+                  }}
+                  aria-label="Prepaid drink card quantity"
+                />
               </label>
             </div>
           </div>
@@ -629,7 +698,7 @@ export function CustomerRoomDetails({
               <strong>
                 {formatMoney(
                   resource.bookingType === "vip"
-                    ? vipTotalCents
+                    ? vipQuote.totalCents
                     : displayBookingTotalCents(resource, date, durationHours),
                 )}
               </strong>

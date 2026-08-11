@@ -55,11 +55,16 @@ export function CustomerBookingPage() {
 
   const initialDate =
     searchParams.get("date") ?? todayInVenue();
-  const initialGuests = Math.max(
+  const initialRoom = searchParams.get("room") ?? "";
+  const initialResource = RESOURCES.find((r) => r.code === initialRoom) ?? null;
+  const requestedInitialGuests = Math.max(
     1,
     Number(searchParams.get("guests")) || 1,
   );
-  const initialRoom = searchParams.get("room") ?? "";
+  const initialGuests =
+    initialResource?.bookingType === "vip"
+      ? initialResource.capacityMax
+      : requestedInitialGuests;
   const initialEmail =
     searchParams.get("email") ?? searchParams.get("guestEmail") ?? "";
 
@@ -70,7 +75,7 @@ export function CustomerBookingPage() {
   const [date, setDate] = useState(initialDate);
   const [guests, setGuests] = useState(initialGuests);
   const [selectedResource, setSelectedResource] = useState<ResourceDef | null>(
-    () => RESOURCES.find((r) => r.code === initialRoom) ?? null,
+    initialResource,
   );
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState(initialEmail);
@@ -157,7 +162,11 @@ export function CustomerBookingPage() {
       );
     }
     setSelectedResource(room);
-    setGuests(Math.min(guests, room.capacityMax));
+    setGuests(
+      room.bookingType === "vip"
+        ? room.capacityMax
+        : Math.min(guests, room.capacityMax),
+    );
     setStep("details");
     setError(null);
     syncUrl({ room: room.code });
@@ -258,7 +267,7 @@ export function CustomerBookingPage() {
         <>
           <section className="customer-hero" aria-labelledby="booking-hero-title">
             <Image
-              src="/images/karaoke-nightlife.jpg"
+              src="/images/customer-karaoke-hero.jpg"
               alt="A lively neon-lit night out with friends"
               fill
               sizes="100vw"
@@ -279,11 +288,6 @@ export function CustomerBookingPage() {
               <a className="customer-hero-cta" href="#customer-booking">
                 Find your space <ArrowDown size={18} />
               </a>
-            </div>
-            <div className="customer-hero-facts" aria-hidden="true">
-              <span />
-              <span />
-              <span />
             </div>
           </section>
 

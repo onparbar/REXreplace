@@ -5,7 +5,10 @@ import { gotabRest } from "./client";
 import { getGoTabConfig } from "./config";
 import { resolveGoTabMap } from "./map-resolver";
 import { reservationToken } from "./match";
-import { vipPackageSummaryLines } from "@/lib/vip-addons";
+import {
+  vipPackagePricingLines,
+  vipPackageSummaryLines,
+} from "@/lib/vip-addons";
 
 function formatGoTabDateTime(iso: string): string {
   const [year, month, day] = reservationDayInVenue(iso).split("-");
@@ -73,6 +76,9 @@ export async function createDepositTab(
   const vipPackageSummary = vipPackageSummaryLines(reservation.vipAddon).join(
     "; ",
   );
+  const vipPackagePricing = vipPackagePricingLines(reservation.vipAddon).join(
+    "; ",
+  );
   const body = {
     openTab: true,
     phoneNumber: phoneNumber || reservation.guestPhone,
@@ -82,7 +88,7 @@ export async function createDepositTab(
       {
         product: { productUuid: depositProductUuid },
         quantity: 1,
-        name: `${resource?.name ?? reservation.resourceCode} · ${formatGoTabDateTime(reservation.startsAt)}`,
+        name: `${resource?.name ?? reservation.resourceCode} · ${formatGoTabDateTime(reservation.startsAt)}${reservation.bookingType === "vip" ? " · incl. tax + gratuity" : ""}`,
         unitPrice: depositCents,
         notes: {
           [cfg.notesPlatformKey]: {
@@ -93,6 +99,7 @@ export async function createDepositTab(
             reservation_start: formatGoTabDateTime(reservation.startsAt),
             reservation_end: formatGoTabDateTime(reservation.endsAt),
             vip_package: vipPackageSummary || undefined,
+            vip_pricing: vipPackagePricing || undefined,
           },
         },
       },

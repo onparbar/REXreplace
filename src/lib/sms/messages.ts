@@ -4,7 +4,10 @@ import { formatMoney, formatTimeRange } from "@/lib/format";
 import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
 import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
-import { vipPackageSummaryLines } from "@/lib/vip-addons";
+import {
+  vipPackagePricingLines,
+  vipPackageSummaryLines,
+} from "@/lib/vip-addons";
 
 function venueName(): string {
   return process.env.VENUE_NAME?.trim() || VENUE_NAME;
@@ -48,7 +51,7 @@ export function buildCheckoutBookingSms(
     bookingLine(reservation),
     "Your VIP section is free. Package selections:",
     ...vipPackageSummaryLines(reservation.vipAddon),
-    `Total: ${formatMoney(reservation.priceCents)}`,
+    ...vipPackagePricingLines(reservation.vipAddon),
     `Confirmation: ${reservation.confirmationCode}`,
     payUrl ? "Pay here:" : "Payment link is being prepared.",
     payUrl,
@@ -89,6 +92,7 @@ export function buildPaidBookingSms(
     bookingLine(reservation),
     "Package selections:",
     ...vipPackageSummaryLines(reservation.vipAddon),
+    ...vipPackagePricingLines(reservation.vipAddon),
     `Paid: ${formatMoney(reservation.priceCents)}`,
     `Confirmation: ${reservation.confirmationCode}`,
     "Reservations are non-refundable, but you can move yours to an available time:",
@@ -111,6 +115,9 @@ export function buildModifiedBookingSms(
     reservation.bookingType === "vip" ? "Package selections:" : null,
     ...(reservation.bookingType === "vip"
       ? vipPackageSummaryLines(reservation.vipAddon)
+      : []),
+    ...(reservation.bookingType === "vip"
+      ? vipPackagePricingLines(reservation.vipAddon)
       : []),
     reservation.bookingType === "vip"
       ? `Package total: ${formatMoney(reservation.priceCents)}`

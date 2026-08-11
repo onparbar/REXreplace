@@ -299,6 +299,30 @@ export function ReservationPanel({
                       <small>{formatMoney(item.totalCents)}</small>
                     </span>
                   ))}
+                  {selectedVipPackage.spendSubtotalCents !== undefined && (
+                    <span>
+                      <strong>Spend subtotal</strong>
+                      <small>
+                        {formatMoney(selectedVipPackage.spendSubtotalCents)}
+                      </small>
+                    </span>
+                  )}
+                  {selectedVipPackage.salesTaxCents !== undefined && (
+                    <span>
+                      <strong>Sales tax (6.75%)</strong>
+                      <small>{formatMoney(selectedVipPackage.salesTaxCents)}</small>
+                    </span>
+                  )}
+                  {selectedVipPackage.gratuityCents !== undefined && (
+                    <span>
+                      <strong>VIP gratuity (20%)</strong>
+                      <small>{formatMoney(selectedVipPackage.gratuityCents)}</small>
+                    </span>
+                  )}
+                  <span>
+                    <strong>Total</strong>
+                    <small>{formatMoney(selectedVipPackage.totalCents)}</small>
+                  </span>
                 </div>
               ) : reservation.vipAddon ? (
                 <span className="addon-badge">

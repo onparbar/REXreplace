@@ -4,13 +4,13 @@ import { parseVipPackage } from "@/lib/vip-package";
 export const VIP_ADDONS = [
   {
     code: "drink_card",
-    label: "$150 prepaid drink card",
+    label: "$50 prepaid drink card",
     shortLabel: "Drink card",
   },
   {
     code: "mini_golf_tokens",
-    label: "16 mini golf tokens",
-    shortLabel: "Mini golf tokens",
+    label: "16 mini golf passes",
+    shortLabel: "Mini golf passes",
   },
 ] as const;
 
@@ -19,7 +19,7 @@ export type VipAddonCode = (typeof VIP_ADDONS)[number]["code"];
 export type VipBookingKind = "online" | "walk_in" | "event";
 
 export const VIP_PACKAGE_NOTE =
-  "The VIP section itself is completely free. Your $500 minimum goes entirely toward the food, drinks, mini golf, and extras your group chooses. Guaranteed seating, a brand new Brunswick bowling pin, and a one-time skip-the-line pass for entertainment are included at no additional charge.";
+  "Guaranteed VIP seating for two hours is free. Free soda, a brand-new Brunswick bowling pin, and a one-time skip-the-line pass are also included at no charge. Your $500 minimum goes entirely toward the food, drinks, mini golf, and extras your group chooses.";
 
 export function vipAddonLabel(code: string | null | undefined): string | null {
   if (!code) return null;
@@ -54,4 +54,24 @@ export function vipPackageSummaryLines(
     (item) =>
       `${item.quantity}x ${item.label}: ${formatMoney(item.totalCents)}`,
   );
+}
+
+export function vipPackagePricingLines(
+  code: string | null | undefined,
+): string[] {
+  const vipPackage = parseVipPackage(code);
+  if (
+    !vipPackage ||
+    vipPackage.spendSubtotalCents === undefined ||
+    vipPackage.salesTaxCents === undefined ||
+    vipPackage.gratuityCents === undefined
+  ) {
+    return [];
+  }
+  return [
+    `Spend subtotal: ${formatMoney(vipPackage.spendSubtotalCents)}`,
+    `Sales tax (6.75%): ${formatMoney(vipPackage.salesTaxCents)}`,
+    `VIP gratuity (20%): ${formatMoney(vipPackage.gratuityCents)}`,
+    `Total: ${formatMoney(vipPackage.totalCents)}`,
+  ];
 }

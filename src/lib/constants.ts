@@ -2,8 +2,7 @@ export const VENUE_NAME = "On Par Entertainment";
 export const VENUE_ADDRESS = "4464 Indian Ripple Rd, Beavercreek, OH 45440";
 export const VENUE_PHONE = "(937) 705-6024";
 export const VENUE_LOGO_URL = "/images/on-par-logo.png";
-export const VENUE_HERO_URL =
-  "https://assets.reservewithrex.com/1773778713857.jpeg";
+export const VENUE_HERO_URL = "/images/customer-karaoke-hero.jpg";
 
 export type ResourceDef = {
   code: string;
@@ -93,7 +92,7 @@ export const RESOURCES: ResourceDef[] = [
   {
     code: "VIPL",
     name: "VIP 2",
-    publicName: "VIP 2",
+    publicName: "VIP 1",
     bookingType: "vip",
     capacityMax: 16,
     capacityMin: 1,
@@ -107,7 +106,7 @@ export const RESOURCES: ResourceDef[] = [
   {
     code: "VIPS",
     name: "VIP 1",
-    publicName: "VIP 1",
+    publicName: "VIP 2",
     bookingType: "vip",
     capacityMax: 16,
     capacityMin: 1,
