@@ -17,7 +17,7 @@ export type ResourceDef = {
   maxHours: number;
   hourlyRateCents: number;
   sortOrder: number;
-  /** Package card image (REX CDN). */
+  /** Package card image. */
   imageUrl?: string;
   /** CSS gradient fallback when imageUrl is absent */
   imageGradient?: string;
@@ -92,30 +92,30 @@ export const RESOURCES: ResourceDef[] = [
   },
   {
     code: "VIPL",
-    name: "VIP Large",
+    name: "VIP 2",
     publicName: "VIP 2",
     bookingType: "vip",
     capacityMax: 16,
     capacityMin: 1,
     minHours: 2,
     maxHours: 4,
-    hourlyRateCents: 11250,
+    hourlyRateCents: 0,
     sortOrder: 60,
-    imageUrl: "https://assets.reservewithrex.com/1696351075825.jpeg",
+    imageUrl: "/images/vip-2.jpg",
     imageGradient: "linear-gradient(135deg, #0d0d0d 0%, #2d2d2d 50%, #c9a227 100%)",
   },
   {
     code: "VIPS",
-    name: "VIP Small",
+    name: "VIP 1",
     publicName: "VIP 1",
     bookingType: "vip",
     capacityMax: 16,
     capacityMin: 1,
     minHours: 2,
     maxHours: 4,
-    hourlyRateCents: 11250,
+    hourlyRateCents: 0,
     sortOrder: 70,
-    imageUrl: "https://assets.reservewithrex.com/1696351066995.jpeg",
+    imageUrl: "/images/vip-1.jpg",
     imageGradient: "linear-gradient(135deg, #1c1c1c 0%, #3d3d3d 50%, #8b7355 100%)",
   },
 ];

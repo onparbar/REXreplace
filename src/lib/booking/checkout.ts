@@ -4,10 +4,11 @@ import {
   getImportedSchedule,
   mergeImportedReservations,
 } from "@/lib/entertainment-schedule/client";
+import { getVipCatalog } from "@/lib/event-host/vip-catalog";
 import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
-import { displayBookingTotalCents } from "@/lib/pricing";
+import { displayBookingTotalCents, paymentChargeCents } from "@/lib/pricing";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
@@ -19,6 +20,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import type { Reservation } from "@/lib/types/reservation";
 import { reservationDayInVenue } from "@/lib/venue-time";
+import {
+  buildVipPackage,
+  encodeVipPackage,
+  type VipPackageRequest,
+} from "@/lib/vip-package";
 
 export type BookCheckoutInput = {
   resourceCode: string;
@@ -28,9 +34,11 @@ export type BookCheckoutInput = {
   partySize: number;
   startsAt: string;
   durationMinutes: number;
-  vipAddon?: Reservation["vipAddon"];
+  vipPackage?: VipPackageRequest | null;
   checkoutOrigin?: string;
 };
+
+export class BookingCheckoutInputError extends Error {}
 
 export type BookCheckoutResult = {
   reservation: Reservation;
@@ -59,6 +67,16 @@ export function checkoutChargeCents(totalOrDifferenceCents: number): number {
   return totalOrDifferenceCents;
 }
 
+export function bookingCheckoutChargeCents(
+  reservation: Pick<Reservation, "bookingType" | "priceCents">,
+): number {
+  return paymentChargeCents(
+    reservation.bookingType,
+    reservation.priceCents,
+    Number(process.env.BOOKING_TEST_AMOUNT_CENTS),
+  );
+}
+
 async function persistReservation(
   input: BookCheckoutInput,
   resource: NonNullable<ReturnType<typeof resourceByCode>>,
@@ -67,11 +85,24 @@ async function persistReservation(
     new Date(input.startsAt),
     input.durationMinutes,
   ).toISOString();
-  const priceCents = reservationTotalCents(
-    resource,
-    input.startsAt,
-    input.durationMinutes,
-  );
+  if (resource.bookingType === "vip" && !input.vipPackage) {
+    throw new BookingCheckoutInputError(
+      "Build a VIP package before continuing to payment",
+    );
+  }
+  const selectedVipPackage =
+    resource.bookingType === "vip"
+      ? buildVipPackage(
+          input.vipPackage as VipPackageRequest,
+          await getVipCatalog(),
+        )
+      : null;
+  const encodedVipPackage = selectedVipPackage
+    ? encodeVipPackage(selectedVipPackage)
+    : null;
+  const priceCents =
+    selectedVipPackage?.totalCents ??
+    reservationTotalCents(resource, input.startsAt, input.durationMinutes);
   const venueDay = reservationDayInVenue(input.startsAt);
   const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
 
@@ -103,7 +134,7 @@ async function persistReservation(
       startsAt: input.startsAt,
       durationMinutes: input.durationMinutes,
       markPaid: false,
-      vipAddon: input.vipAddon ?? null,
+      vipAddon: encodedVipPackage as Reservation["vipAddon"],
       vipBookingKind: resource.bookingType === "vip" ? "online" : null,
     });
     reservation.priceCents = priceCents;
@@ -155,7 +186,7 @@ async function persistReservation(
       price_cents: priceCents,
       payment_status: "pending",
       status: "pending_payment",
-      vip_addon: input.vipAddon ?? null,
+      vip_addon: encodedVipPackage,
       vip_booking_kind: resource.bookingType === "vip" ? "online" : null,
     })
     .select("*")
@@ -232,7 +263,26 @@ export async function bookWithCheckout(
   input: BookCheckoutInput,
 ): Promise<BookCheckoutResult> {
   const resource = resourceByCode(input.resourceCode);
-  if (!resource) throw new Error("Unknown room");
+  if (!resource) throw new BookingCheckoutInputError("Unknown room");
+
+  if (
+    input.partySize < resource.capacityMin ||
+    input.partySize > resource.capacityMax
+  ) {
+    throw new BookingCheckoutInputError(
+      `Party size must be ${resource.capacityMin}-${resource.capacityMax}`,
+    );
+  }
+  const durationHours = input.durationMinutes / 60;
+  if (
+    !Number.isInteger(durationHours) ||
+    durationHours < resource.minHours ||
+    durationHours > resource.maxHours
+  ) {
+    throw new BookingCheckoutInputError(
+      `Duration must be a full hour between ${resource.minHours} and ${resource.maxHours} hours`,
+    );
+  }
 
   if (!isGoTabConfigured()) {
     throw new Error("Online payment is not configured yet");
@@ -248,6 +298,7 @@ export async function bookWithCheckout(
     input.guestPhone,
     demo,
     input.checkoutOrigin,
+    bookingCheckoutChargeCents(created),
   );
 
   const smsSent = withTab.guestPhone

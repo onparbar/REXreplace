@@ -21,6 +21,7 @@ import {
 } from "@/lib/format";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { vipAddonLabel } from "@/lib/vip-addons";
+import { parseVipPackage } from "@/lib/vip-package";
 import { cn } from "@/lib/utils";
 import { formatVenueTime, reservationDayInVenue } from "@/lib/venue-time";
 
@@ -119,6 +120,7 @@ export function ReservationPanel({
     adjustMinutesValue.trim() !== "" && Number.isFinite(adjustMinutes);
   const canAdjustMinutes =
     hasAdjustMinutes && adjustMinutes >= 1 && adjustMinutes <= 480 && !busy;
+  const selectedVipPackage = parseVipPackage(reservation.vipAddon);
 
   async function checkInWithCode() {
     setBusy(true);
@@ -287,9 +289,18 @@ export function ReservationPanel({
         </dd>
         {reservation.bookingType === "vip" && (
           <>
-            <dt>VIP add-on</dt>
+            <dt>VIP package</dt>
             <dd>
-              {reservation.vipAddon ? (
+              {selectedVipPackage ? (
+                <div className="staff-vip-package">
+                  {selectedVipPackage.items.map((item) => (
+                    <span key={`${item.category}-${item.code}`}>
+                      <strong>{item.quantity}x {item.label}</strong>
+                      <small>{formatMoney(item.totalCents)}</small>
+                    </span>
+                  ))}
+                </div>
+              ) : reservation.vipAddon ? (
                 <span className="addon-badge">
                   {vipAddonLabel(reservation.vipAddon)}
                 </span>

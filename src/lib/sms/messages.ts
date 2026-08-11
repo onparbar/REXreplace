@@ -4,6 +4,7 @@ import { formatMoney, formatTimeRange } from "@/lib/format";
 import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
 import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
+import { vipPackageSummaryLines } from "@/lib/vip-addons";
 
 function venueName(): string {
   return process.env.VENUE_NAME?.trim() || VENUE_NAME;
@@ -43,12 +44,15 @@ export function buildCheckoutBookingSms(
   }
 
   return smsLines([
-    `${venueName()}: VIP booking started`,
+    `${venueName()}: finish your VIP reservation`,
     bookingLine(reservation),
+    "Your VIP section is free. Package selections:",
+    ...vipPackageSummaryLines(reservation.vipAddon),
     `Total: ${formatMoney(reservation.priceCents)}`,
     `Confirmation: ${reservation.confirmationCode}`,
     payUrl ? "Pay here:" : "Payment link is being prepared.",
     payUrl,
+    "We will text your confirmation after payment.",
     "Reply STOP to opt out.",
   ]);
 }
@@ -81,9 +85,12 @@ export function buildPaidBookingSms(
   }
 
   return smsLines([
-    `${venueName()}: VIP booking confirmed`,
+    `${venueName()}: VIP reservation confirmed`,
     bookingLine(reservation),
+    "Package selections:",
+    ...vipPackageSummaryLines(reservation.vipAddon),
     `Paid: ${formatMoney(reservation.priceCents)}`,
+    `Confirmation: ${reservation.confirmationCode}`,
     "Reservations are non-refundable, but you can move yours to an available time:",
     modifyUrl,
     "Reply STOP to opt out.",
@@ -101,6 +108,13 @@ export function buildModifiedBookingSms(
     `${venueName()}: reservation updated`,
     bookingLine(reservation),
     `Booked time: ${reservation.durationMinutes} min`,
+    reservation.bookingType === "vip" ? "Package selections:" : null,
+    ...(reservation.bookingType === "vip"
+      ? vipPackageSummaryLines(reservation.vipAddon)
+      : []),
+    reservation.bookingType === "vip"
+      ? `Package total: ${formatMoney(reservation.priceCents)}`
+      : null,
     reservation.bookingType === "karaoke" ? "When you arrive:" : null,
     reservation.bookingType === "karaoke"
       ? "1. Check in at the front desk and enter your booking phone number on the check-in tablet there."

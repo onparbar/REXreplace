@@ -5,6 +5,7 @@ import { gotabRest } from "./client";
 import { getGoTabConfig } from "./config";
 import { resolveGoTabMap } from "./map-resolver";
 import { reservationToken } from "./match";
+import { vipPackageSummaryLines } from "@/lib/vip-addons";
 
 function formatGoTabDateTime(iso: string): string {
   const [year, month, day] = reservationDayInVenue(iso).split("-");
@@ -69,6 +70,9 @@ export async function createDepositTab(
   }
 
   const token = reservationToken(reservation);
+  const vipPackageSummary = vipPackageSummaryLines(reservation.vipAddon).join(
+    "; ",
+  );
   const body = {
     openTab: true,
     phoneNumber: phoneNumber || reservation.guestPhone,
@@ -88,6 +92,7 @@ export async function createDepositTab(
             reservation_date: reservationDayInVenue(reservation.startsAt),
             reservation_start: formatGoTabDateTime(reservation.startsAt),
             reservation_end: formatGoTabDateTime(reservation.endsAt),
+            vip_package: vipPackageSummary || undefined,
           },
         },
       },

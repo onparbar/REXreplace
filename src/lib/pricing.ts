@@ -1,4 +1,5 @@
 import type { ResourceDef } from "@/lib/constants";
+import type { BookingType } from "@/lib/types/reservation";
 
 const WEEKEND_KARAOKE_RATES_CENTS: Partial<Record<string, number>> = {
   DI: 7900,
@@ -39,4 +40,13 @@ export function displayBookingTotalCents(
   durationHours: number,
 ): number {
   return Math.round(displayHourlyRateCents(resource, dateIso) * durationHours);
+}
+
+export function paymentChargeCents(
+  bookingType: BookingType,
+  totalCents: number,
+  testAmountCents: number,
+): number {
+  if (bookingType === "vip") return totalCents;
+  return testAmountCents > 0 ? testAmountCents : totalCents;
 }

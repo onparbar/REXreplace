@@ -28,8 +28,8 @@ import {
   displayHourlyRateCents,
   displayPriceContext,
 } from "@/lib/pricing";
-import type { VipAddonCode } from "@/lib/types/reservation";
 import { formatMoney } from "@/lib/format";
+import type { VipPackageRequest } from "@/lib/vip-package";
 import { cn } from "@/lib/utils";
 import { todayInVenue } from "@/lib/venue-time";
 
@@ -174,7 +174,7 @@ export function CustomerBookingPage() {
   async function submitBooking(payload: {
     startsAt: string;
     durationMinutes: number;
-    vipAddon: VipAddonCode | null;
+    vipPackage: VipPackageRequest | null;
   }) {
     if (!selectedResource || !guestName.trim()) {
       setError("Please enter your name");
@@ -203,7 +203,7 @@ export function CustomerBookingPage() {
         partySize: guests,
         startsAt: payload.startsAt,
         durationMinutes: payload.durationMinutes,
-        vipAddon: payload.vipAddon,
+        vipPackage: payload.vipPackage,
         checkout: true,
       }),
     });
@@ -409,12 +409,20 @@ export function CustomerBookingPage() {
                                 </div>
                                 <div className="customer-package-footer">
                                   <p className="customer-package-price">
-                                    {formatMoney(
-                                      displayHourlyRateCents(room, date),
-                                    )}{" "}
-                                    <span>
-                                      {displayPriceContext(room, date)}
-                                    </span>
+                                    {room.bookingType === "vip" ? (
+                                      <>
+                                        Free* <span>$500 minimum spend</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        {formatMoney(
+                                          displayHourlyRateCents(room, date),
+                                        )}{" "}
+                                        <span>
+                                          {displayPriceContext(room, date)}
+                                        </span>
+                                      </>
+                                    )}
                                   </p>
                                   <span className="customer-package-action">
                                     View times

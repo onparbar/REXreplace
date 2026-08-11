@@ -38,6 +38,7 @@ import {
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { Reservation } from "@/lib/types/reservation";
 import { reservationDayInVenue } from "@/lib/venue-time";
+import { parseVipPackage } from "@/lib/vip-package";
 import { reservationModifyToken } from "./customer-links";
 
 const MODIFIABLE_STATUSES = new Set(["confirmed"]);
@@ -176,16 +177,18 @@ function quoteChange(
   );
   if (!currentResource) throw new Error("The current room is no longer available");
 
-  const previousTotalCents = reservationTotalCents(
-    currentResource,
-    reservation.startsAt,
-    reservation.durationMinutes,
-  );
-  const nextTotalCents = reservationTotalCents(
-    nextResource,
-    startsAt,
-    durationMinutes,
-  );
+  const vipPackage = parseVipPackage(reservation.vipAddon);
+  const previousTotalCents =
+    vipPackage?.totalCents ??
+    reservationTotalCents(
+      currentResource,
+      reservation.startsAt,
+      reservation.durationMinutes,
+    );
+  const nextTotalCents =
+    vipPackage && nextResource.bookingType === "vip"
+      ? vipPackage.totalCents
+      : reservationTotalCents(nextResource, startsAt, durationMinutes);
   const additionalAmountCents = Math.max(
     0,
     nextTotalCents - previousTotalCents,

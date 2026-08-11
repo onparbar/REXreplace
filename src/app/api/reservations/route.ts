@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addMinutes } from "date-fns";
 import { RESOURCES, resourceByCode } from "@/lib/constants";
-import { bookWithCheckout, type BookCheckoutInput } from "@/lib/booking/checkout";
+import {
+  BookingCheckoutInputError,
+  bookWithCheckout,
+  type BookCheckoutInput,
+} from "@/lib/booking/checkout";
 import { createStaffWalkIn, type StaffWalkInInput } from "@/lib/booking/staff-walkin";
 import {
   getImportedSchedule,
@@ -23,6 +27,7 @@ import {
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { reservationDayInVenue, todayInVenue } from "@/lib/venue-time";
+import { VipPackageValidationError } from "@/lib/vip-package";
 
 export async function GET(req: NextRequest) {
   const day = req.nextUrl.searchParams.get("day");
@@ -82,6 +87,7 @@ export async function POST(req: NextRequest) {
     payAtVenue?: boolean;
     singaMode?: StaffWalkInInput["singaMode"];
     vipAddon?: string;
+    vipPackage?: BookCheckoutInput["vipPackage"];
     vipBookingKind?: string;
   };
 
@@ -149,9 +155,9 @@ export async function POST(req: NextRequest) {
 
     try {
       const resource = resourceByCode(resourceCode);
-      if (resource?.bookingType === "vip" && !body.vipAddon) {
+      if (resource?.bookingType === "vip" && !body.vipPackage) {
         return NextResponse.json(
-          { error: "VIP bookings require an add-on choice" },
+          { error: "VIP bookings require a $500 food and fun package" },
           { status: 400 },
         );
       }
@@ -164,7 +170,7 @@ export async function POST(req: NextRequest) {
         partySize,
         startsAt,
         durationMinutes,
-        vipAddon: body.vipAddon as BookCheckoutInput["vipAddon"],
+        vipPackage: body.vipPackage as BookCheckoutInput["vipPackage"],
         checkoutOrigin: req.nextUrl.origin,
       });
       return NextResponse.json({
@@ -176,9 +182,12 @@ export async function POST(req: NextRequest) {
         demo: result.demo,
       });
     } catch (e) {
+      const isInputError =
+        e instanceof BookingCheckoutInputError ||
+        e instanceof VipPackageValidationError;
       return NextResponse.json(
         { error: e instanceof Error ? e.message : "Checkout failed" },
-        { status: 500 },
+        { status: isInputError ? 400 : 500 },
       );
     }
   }

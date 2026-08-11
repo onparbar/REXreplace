@@ -1,6 +1,9 @@
 export type BookingType = "karaoke" | "vip";
 
-export type VipAddonCode = "drink_card" | "mini_golf_tokens";
+export type VipAddonCode =
+  | "drink_card"
+  | "mini_golf_tokens"
+  | `vip-package:${string}`;
 
 export type VipBookingKind = "online" | "walk_in" | "event";
 
