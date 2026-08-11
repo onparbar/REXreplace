@@ -157,9 +157,6 @@ export function buildVipPackage(
     (total, item) => total + item.quantity,
     0,
   );
-  if (totalFoodQuantity < 2) {
-    throw new VipPackageValidationError("Choose at least two food platters");
-  }
   if (totalFoodQuantity > 20) {
     throw new VipPackageValidationError(
       "Food platter quantity cannot exceed 20",

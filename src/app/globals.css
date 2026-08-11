@@ -3390,10 +3390,7 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-free-callout {
-  display: flex;
-  align-items: stretch;
-  flex-direction: column;
-  gap: 0.9rem;
+  display: block;
   margin: 1.35rem 0 0;
   padding: 1.15rem 1.25rem;
   border: 2px solid #111;
@@ -3404,14 +3401,9 @@ body:has(.customer-shell) {
   box-shadow: 6px 6px 0 #111;
 }
 
-.customer-shell .customer-vip-free-callout > svg {
-  align-self: center;
-  flex: 0 0 auto;
-  color: #087455;
-}
-
 .customer-shell .customer-vip-free-callout strong {
   display: block;
+  width: 100%;
   font-family: var(--font-display), sans-serif;
   font-size: 1.55rem;
   line-height: 1;
@@ -3420,7 +3412,7 @@ body:has(.customer-shell) {
 }
 
 .customer-shell .customer-vip-free-callout > div {
-  width: min(100%, 720px);
+  width: 100%;
 }
 
 .customer-shell .customer-vip-free-callout p {
@@ -3433,7 +3425,7 @@ body:has(.customer-shell) {
 
 .customer-shell .customer-vip-free-callout ul {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem 1.5rem;
   width: 100%;
   max-width: 100%;
@@ -4209,10 +4201,6 @@ body:has(.customer-shell) {
 
   .customer-shell .customer-vip-free-callout strong {
     font-size: 1.25rem;
-  }
-
-  .customer-shell .customer-vip-free-callout ul {
-    grid-template-columns: 1fr;
   }
 
   .customer-shell .customer-vip-builder-heading {

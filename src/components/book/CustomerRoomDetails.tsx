@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
-  BadgeCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -211,10 +210,9 @@ export function CustomerRoomDetails({
       vipFoodQuantity < 20 &&
       (!selectedFoodItemToAdd || selectedFoodItemToAdd.quantity < 10),
   );
-  const vipHasRequiredPlatters = vipFoodQuantity >= 2;
   const vipPackageReady =
     resource.bookingType !== "vip" ||
-    (vipHasRequiredPlatters && vipSpendRemainingCents === 0);
+    vipSpendRemainingCents === 0;
   const drinkCardSelected = vipPackage.drinkCardCents > 0;
   const drinkCardQuantity = drinkCardSelected
     ? vipPackage.drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS
@@ -374,7 +372,6 @@ export function CustomerRoomDetails({
 
       {resource.bookingType === "vip" && (
         <div className="customer-vip-free-callout">
-          <BadgeCheck size={26} aria-hidden="true" />
           <div>
             <strong>Your party starts here.</strong>
             <p>Everything below is included free:</p>
@@ -457,9 +454,7 @@ export function CustomerRoomDetails({
           >
             {vipPackageReady
               ? "Minimum reached. Your VIP section is ready to reserve."
-              : !vipHasRequiredPlatters
-                ? "Add at least 2 food platters to build your package."
-                : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
+              : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
           </p>
           <p className="customer-vip-fees-note">
             A 6.75% sales tax on food and drinks and a 20% VIP gratuity are

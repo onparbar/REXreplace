@@ -72,6 +72,28 @@ describe("karaoke and VIP pricing", () => {
     expect(vip.totalCents).toBe(73_684);
   });
 
+  it("allows the minimum spend to be reached without food platters", () => {
+    const vip = buildVipPackage(
+      {
+        foodItems: [],
+        dessertQuantity: 0,
+        miniGolfQuantity: 0,
+        drinkCardCents: 50_000,
+      },
+      EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+    );
+
+    expect(vip.items).toEqual([
+      expect.objectContaining({
+        code: "prepaid-drink-card",
+        quantity: 10,
+        totalCents: 50_000,
+      }),
+    ]);
+    expect(vip.spendSubtotalCents).toBe(50_000);
+    expect(vip.totalCents).toBe(63_375);
+  });
+
   it("rejects minimum spend, drink-card, and mini-golf bypasses", () => {
     const base = {
       foodItems: [{ code: "wings", quantity: 2 }],
