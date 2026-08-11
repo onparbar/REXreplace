@@ -408,26 +408,10 @@ export function CustomerRoomDetails({
         <div className="customer-vip-free-callout">
           <div>
             <div className="customer-vip-party-title">
-              <span className="customer-vip-tap-mark" aria-hidden="true">
-                <Image
-                  src="/images/on-par-tap-handle-neon.png"
-                  alt=""
-                  width={1254}
-                  height={1254}
-                />
-              </span>
               <strong>
                 <span>Your party</span>
                 <span>starts here.</span>
               </strong>
-              <span className="customer-vip-tap-mark" aria-hidden="true">
-                <Image
-                  src="/images/on-par-tap-handle-neon.png"
-                  alt=""
-                  width={1254}
-                  height={1254}
-                />
-              </span>
             </div>
             <p>Everything below is included free:</p>
             <ul>
