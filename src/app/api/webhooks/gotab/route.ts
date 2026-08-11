@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isGoTabConfigured } from "@/lib/gotab/config";
+import { getGoTabConfig, isGoTabConfigured } from "@/lib/gotab/config";
 import { processGoTabWebhook } from "@/lib/gotab/process-webhook";
 import {
   verifyGoTabWebhookSignature,
@@ -11,19 +11,23 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  if (!isGoTabConfigured() || !getGoTabConfig().webhookSecret) {
+    return NextResponse.json(
+      { error: "GoTab webhook signing secret is not configured" },
+      { status: 503 },
+    );
+  }
   const rawBody = await req.text();
   const signature = req.headers.get("x-gotab-signature");
 
   let signatureValid = true;
-  if (isGoTabConfigured()) {
-    try {
-      signatureValid = verifyGoTabWebhookSignature(rawBody, signature);
-    } catch {
-      signatureValid = false;
-    }
-    if (!signatureValid) {
-      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-    }
+  try {
+    signatureValid = verifyGoTabWebhookSignature(rawBody, signature);
+  } catch {
+    signatureValid = false;
+  }
+  if (!signatureValid) {
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   let payload: GoTabWebhookPayload;
@@ -31,6 +35,16 @@ export async function POST(req: NextRequest) {
     payload = JSON.parse(rawBody) as GoTabWebhookPayload;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  if (
+    !payload.type ||
+    !payload.createdAt ||
+    payload.locationUuid !== getGoTabConfig().locationUuid
+  ) {
+    return NextResponse.json(
+      { error: "Webhook payload is missing required fields or has the wrong location" },
+      { status: 400 },
+    );
   }
 
   let webhookId: string | null = null;
@@ -56,9 +70,7 @@ export async function POST(req: NextRequest) {
     detail: "gotab_not_configured",
   };
   try {
-    if (isGoTabConfigured()) {
-      processResult = await processGoTabWebhook(payload, req.nextUrl.origin);
-    }
+    processResult = await processGoTabWebhook(payload, req.nextUrl.origin);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "process failed";
     if (webhookId && isSupabaseConfigured()) {

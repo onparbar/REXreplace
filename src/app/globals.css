@@ -4100,6 +4100,22 @@ body:has(.customer-shell) {
   line-height: 1.5;
 }
 
+.checkin-payment-notice {
+  margin: 0 0 22px;
+  padding: 12px 14px;
+  border: 1px solid #343434;
+  border-radius: 6px;
+  background: #151515;
+  color: #e7e7e7;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.checkin-payment-notice.complete {
+  border-color: #b9d64c;
+  color: #efffb6;
+}
+
 .checkin-form label {
   display: flex;
   flex-direction: column;

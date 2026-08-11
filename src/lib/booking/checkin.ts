@@ -24,7 +24,7 @@ import type {
   Reservation,
   ReservationStatus,
 } from "@/lib/types/reservation";
-import { phonesMatch } from "@/lib/phone";
+import { normalizePhone, phonesMatch } from "@/lib/phone";
 import { formatVenueTime } from "@/lib/venue-time";
 
 const LOOKUP_PAST_MINUTES = 15;
@@ -46,7 +46,6 @@ export type KioskReservationMatch = {
 
 export type GuestLookupResult = {
   contact: string;
-  email: string;
   matches: KioskReservationMatch[];
   demo: boolean;
 };
@@ -66,7 +65,6 @@ export function matchesCheckInCode(
   const numeric = code.split("-")[1];
   if (!numeric) return false;
   if (clean === numeric) return true;
-  if (clean.length === 4 && numeric.endsWith(clean)) return true;
   return false;
 }
 
@@ -198,17 +196,17 @@ export async function lookupGuestByContact(
 ): Promise<GuestLookupResult> {
   const normalized = contact.trim();
   if (!normalized) throw new Error("Enter the phone number on your booking");
+  try {
+    normalizePhone(normalized);
+  } catch {
+    throw new Error("Enter a valid phone number");
+  }
 
   const demo = !isSupabaseConfigured();
   const now = new Date();
   const reservations = await listAllReservations();
   const matches = reservations
-    .filter(
-      (r) =>
-        matchesCheckInPhone(r, normalized) ||
-        matchesCheckInEmail(r, normalized) ||
-        matchesCheckInCode(r, normalized),
-    )
+    .filter((r) => matchesCheckInPhone(r, normalized))
     .filter((r) => isInKioskLookupWindow(r, now))
     .map((r) => toKioskMatch(r, now))
     .sort((a, b) => {
@@ -223,7 +221,7 @@ export async function lookupGuestByContact(
     })
     .slice(0, 6);
 
-  return { contact: normalized, email: normalizeEmail(normalized), matches, demo };
+  return { contact: normalized, matches, demo };
 }
 
 export type GuestCheckInResult = {
@@ -283,11 +281,7 @@ export async function guestCheckInByContact(input: {
   const reservation = await getReservationById(input.reservationId, demo);
   if (
     !reservation ||
-    !(
-      matchesCheckInPhone(reservation, contact) ||
-      matchesCheckInEmail(reservation, contact) ||
-      matchesCheckInCode(reservation, contact)
-    )
+    !matchesCheckInPhone(reservation, contact)
   ) {
     throw new Error("No booking found for that phone number");
   }

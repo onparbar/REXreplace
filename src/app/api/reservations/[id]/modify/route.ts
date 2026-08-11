@@ -4,6 +4,8 @@ import {
   modifyReservation,
 } from "@/lib/reservations/customer-modify";
 import { ON_PAR_KARAOKE_FAQ_URL } from "@/lib/reservations/customer-links";
+import { readJsonBody } from "@/lib/http-input";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 export async function GET(
   req: NextRequest,
@@ -47,12 +49,20 @@ export async function PATCH(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const body = (await req.json()) as {
+  const rate = consumeRateLimit(req, "modify-reservation", 20, 10 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many change attempts. Please wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
+  const body = await readJsonBody<{
     token?: string;
     startsAt?: string;
     resourceCode?: string;
     durationMinutes?: number;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
   if (!body.startsAt || !body.resourceCode || !body.durationMinutes) {
     return NextResponse.json(

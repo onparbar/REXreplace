@@ -6,7 +6,7 @@ export function verifyGoTabWebhookSignature(
   signatureHeader: string | null,
 ): boolean {
   const secret = getGoTabConfig().webhookSecret;
-  if (!secret) return true;
+  if (!secret) return false;
   if (!signatureHeader) return false;
 
   const expected = createHmac("sha256", secret).update(rawBody).digest("hex");

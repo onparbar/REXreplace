@@ -407,8 +407,10 @@ export function CustomerBookingPage() {
                                     <Users size={16} /> Up to {room.capacityMax}
                                   </span>
                                   <span>
-                                    <Clock3 size={16} /> {room.minHours}-
-                                    {room.maxHours} hrs
+                                    <Clock3 size={16} />{" "}
+                                    {room.bookingType === "vip"
+                                      ? `${room.minHours}-hour seating`
+                                      : `${room.minHours}-${room.maxHours} hrs`}
                                   </span>
                                 </div>
                                 <div className="customer-package-footer">

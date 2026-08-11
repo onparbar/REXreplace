@@ -3,14 +3,24 @@ import {
   createKioskExtensionCheckout,
   getKioskExtensionOptions,
 } from "@/lib/booking/kiosk-extension";
+import { readJsonBody } from "@/lib/http-input";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json()) as {
+  const rate = consumeRateLimit(req, "checkin-extension", 12, 10 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many attempts. Please wait before requesting more time." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
+  const body = await readJsonBody<{
     action?: "options" | "checkout";
     phone?: string;
     resourceCode?: string;
     durationMinutes?: number;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const phone = body.phone?.trim() ?? "";
   const durationMinutes = Number(body.durationMinutes);
 

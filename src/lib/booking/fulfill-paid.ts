@@ -1,5 +1,6 @@
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { finalizePaidReplacementAtomically } from "@/lib/supabase/atomic-reservations";
 import { sendBookingConfirmationEmail } from "@/lib/email/send";
 import {
   demoDeleteReservation,
@@ -47,23 +48,13 @@ async function finalizePaidModification(
   }
 
   const supabase = createAdminClient();
-  const { error: deleteError } = await supabase
-    .from("reservations")
-    .delete()
-    .eq("id", replacesReservationId);
-  if (deleteError) throw new Error(deleteError.message);
-
-  const { data, error } = await supabase
-    .from("reservations")
-    .update({
-      notes: note,
-      gotab_sync_status: "modification_paid",
-    })
-    .eq("id", reservation.id)
-    .select("*")
-    .single();
-  if (error) throw new Error(error.message);
-  return rowToReservation(data as ReservationRow);
+  const data = await finalizePaidReplacementAtomically(
+    supabase,
+    reservation.id,
+    replacesReservationId,
+    note,
+  );
+  return rowToReservation(data);
 }
 
 /** After GoTab payment - receipt SMS. */

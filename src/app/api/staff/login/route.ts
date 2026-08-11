@@ -4,9 +4,19 @@ import {
   staffSessionToken,
   STAFF_AUTH_COOKIE,
 } from "@/lib/staff-auth";
+import { readJsonBody } from "@/lib/http-input";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json()) as { code?: string };
+  const rate = consumeRateLimit(request, "staff-login", 10, 15 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many attempts. Wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
+  const body = await readJsonBody<{ code?: string }>(request);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   if (!isValidStaffCode(body.code ?? "")) {
     return NextResponse.json({ error: "Incorrect staff code" }, { status: 401 });
   }

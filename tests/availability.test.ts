@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  bookingSlotsForResource,
+  overlapsExisting,
+} from "@/lib/reservations/availability";
+import { venueDateTimeToUtc } from "@/lib/venue-time";
+import { reservation } from "./support/reservation";
+
+afterEach(() => vi.useRealTimers());
+
+describe("reservation availability", () => {
+  it("allows exactly 20 minutes of cleaning time and rejects 19 minutes", () => {
+    const existing = reservation({
+      startsAt: "2026-08-15T18:00:00.000Z",
+      endsAt: "2026-08-15T19:00:00.000Z",
+    });
+    expect(
+      overlapsExisting(
+        [existing],
+        "DI",
+        "2026-08-15T16:40:00.000Z",
+        "2026-08-15T17:40:00.000Z",
+      ),
+    ).toBe(false);
+    expect(
+      overlapsExisting(
+        [existing],
+        "DI",
+        "2026-08-15T16:41:00.000Z",
+        "2026-08-15T17:41:00.000Z",
+      ),
+    ).toBe(true);
+    expect(
+      overlapsExisting(
+        [existing],
+        "DI",
+        "2026-08-15T19:20:00.000Z",
+        "2026-08-15T20:20:00.000Z",
+      ),
+    ).toBe(false);
+  });
+
+  it("ignores completed and cancelled reservations", () => {
+    const inactive = reservation({ status: "completed" });
+    expect(
+      overlapsExisting(
+        [inactive],
+        "DI",
+        inactive.startsAt,
+        inactive.endsAt,
+      ),
+    ).toBe(false);
+  });
+
+  it("does not let one room block a different room", () => {
+    const disco = reservation({ resourceCode: "DI" });
+    expect(
+      overlapsExisting([disco], "OR", disco.startsAt, disco.endsAt),
+    ).toBe(false);
+  });
+
+  it("keeps unpaid checkout reservations blocked to prevent double sales", () => {
+    const pending = reservation({
+      paymentStatus: "pending",
+      status: "pending_payment",
+    });
+    expect(
+      overlapsExisting([pending], "DI", pending.startsAt, pending.endsAt),
+    ).toBe(true);
+  });
+
+  it("offers Friday and Saturday slots through 1 AM", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-11T15:00:00.000Z"));
+    const slots = bookingSlotsForResource("2026-08-14", "DI", 60, []);
+    const midnight = venueDateTimeToUtc("2026-08-14", 24).toISOString();
+    const twelveTen = venueDateTimeToUtc("2026-08-14", 24, 10).toISOString();
+    expect(slots.some((slot) => slot.startsAt === midnight)).toBe(true);
+    expect(slots.some((slot) => slot.startsAt === twelveTen)).toBe(false);
+  });
+
+  it("treats post-midnight reservations as part of the prior operating day", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-11T15:00:00.000Z"));
+    const startsAt = venueDateTimeToUtc("2026-08-14", 24, 10).toISOString();
+    const endsAt = venueDateTimeToUtc("2026-08-14", 25).toISOString();
+    const existing = reservation({ startsAt, endsAt });
+    const slots = bookingSlotsForResource("2026-08-14", "DI", 60, [existing]);
+    expect(
+      slots.find(
+        (slot) =>
+          slot.startsAt === venueDateTimeToUtc("2026-08-14", 23).toISOString(),
+      )?.available,
+    ).toBe(false);
+  });
+
+  it("never shows elapsed slots for the active operating day", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(venueDateTimeToUtc("2026-08-14", 23, 35));
+    const slots = bookingSlotsForResource("2026-08-14", "DI", 60, []);
+    expect(slots.every((slot) => new Date(slot.startsAt) > new Date())).toBe(true);
+  });
+});

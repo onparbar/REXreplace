@@ -36,13 +36,12 @@ function defaultRedirectUrl(
     process.env.NEXT_PUBLIC_APP_URL?.trim() || requestOrigin?.trim() || "";
   if (!base) return null;
 
-  const url = new URL("/checkin", stripTrailingSlash(base));
-  const phone = formatPhoneForGoTab(reservation.guestPhone);
-  if (phone) {
-    url.searchParams.set("phone", phone);
-  } else if (reservation.guestEmail) {
-    url.searchParams.set("email", reservation.guestEmail);
-  }
+  const url = new URL("/api/gotab/return", stripTrailingSlash(base));
+  url.searchParams.set("id", reservation.id);
+  url.searchParams.set(
+    "token",
+    reservation.reservationToken ?? reservation.confirmationCode,
+  );
   return url.toString();
 }
 

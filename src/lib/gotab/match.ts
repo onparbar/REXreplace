@@ -8,6 +8,19 @@ function normalize(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function containsStandalone(value: string, token: string): boolean {
+  const normalizedToken = normalize(token);
+  if (!normalizedToken) return false;
+  return new RegExp(
+    `(^|[^a-z0-9])${escapeRegExp(normalizedToken)}([^a-z0-9]|$)`,
+    "i",
+  ).test(normalize(value));
+}
+
 export function reservationToken(reservation: Reservation): string {
   return reservation.confirmationCode;
 }
@@ -35,10 +48,10 @@ function itemMatchesResource(itemName: string, resourceCode: string): boolean {
   const name = normalize(itemName);
   const room = normalize(resource.name);
   if (name.includes(room)) return true;
-  if (name.includes(normalize(resourceCode))) return true;
-  const cfg = getGoTabConfig();
-  if (resource.bookingType === "vip" && name.includes("vip")) return true;
-  return cfg.karaokeNamePatterns.some((p) => name.includes(p) && name.includes(room.split(" ")[0] ?? ""));
+  if (resource.publicName && name.includes(normalize(resource.publicName))) {
+    return true;
+  }
+  return containsStandalone(name, resourceCode);
 }
 
 export function guessResourceCodeFromTab(
@@ -51,7 +64,8 @@ export function guessResourceCodeFromTab(
 
   for (const r of RESOURCES) {
     if (haystack.includes(normalize(r.name))) return r.code;
-    if (haystack.includes(normalize(r.code))) return r.code;
+    if (r.publicName && haystack.includes(normalize(r.publicName))) return r.code;
+    if (containsStandalone(haystack, r.code)) return r.code;
   }
 
   const map = productMap ?? getGoTabConfig().productMap;
@@ -121,7 +135,7 @@ export function matchTabToReservation(
   for (const r of reservations) {
     if (names.some((n) => itemMatchesResource(n, r.resourceCode))) {
       const guest = normalize(r.guestName);
-      if (tabName.includes(guest) || guest.length < 4) {
+      if (guest.length >= 3 && tabName.includes(guest)) {
         return { reservationId: r.id, reason: "room_item_match", resourceCode: r.resourceCode };
       }
     }

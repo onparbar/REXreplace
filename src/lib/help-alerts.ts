@@ -8,17 +8,49 @@ export type KaraokeHelpAlert = {
 };
 
 const EVENT_TYPE = "karaoke_help_requested";
+const HELP_DEDUPLICATION_MS = 2 * 60_000;
 const demoAlerts: KaraokeHelpAlert[] = [];
 
 export async function requestKaraokeHelp(source: string): Promise<KaraokeHelpAlert> {
   const requestedAt = new Date().toISOString();
   if (!isSupabaseConfigured()) {
+    const existing = demoAlerts.find(
+      (alert) =>
+        Date.now() - new Date(alert.requestedAt).getTime() < HELP_DEDUPLICATION_MS,
+    );
+    if (existing) return existing;
     const alert = { id: crypto.randomUUID(), requestedAt, source };
     demoAlerts.push(alert);
     return alert;
   }
 
-  const { data, error } = await createAdminClient()
+  const supabase = createAdminClient();
+  const { data: recent, error: recentError } = await supabase
+    .from("gotab_webhook_events")
+    .select("id, payload, created_at")
+    .eq("event_type", EVENT_TYPE)
+    .is("processed_at", null)
+    .gte(
+      "created_at",
+      new Date(Date.now() - HELP_DEDUPLICATION_MS).toISOString(),
+    )
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (recentError) throw new Error(recentError.message);
+  if (recent) {
+    const payload = (recent.payload ?? {}) as Record<string, unknown>;
+    return {
+      id: recent.id,
+      requestedAt:
+        typeof payload.requestedAt === "string"
+          ? payload.requestedAt
+          : recent.created_at,
+      source: typeof payload.source === "string" ? payload.source : source,
+    };
+  }
+
+  const { data, error } = await supabase
     .from("gotab_webhook_events")
     .insert({
       event_type: EVENT_TYPE,

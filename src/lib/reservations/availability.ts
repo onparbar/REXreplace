@@ -6,10 +6,11 @@ import {
 import type { Reservation } from "@/lib/types/reservation";
 import {
   formatVenueTime,
-  reservationDayInVenue,
-  todayInVenue,
+  operatingDayInVenue,
+  operatingDayNowInVenue,
   venueDateTimeToUtc,
 } from "@/lib/venue-time";
+import { isWeekendRateDate } from "@/lib/pricing";
 
 const ACTIVE_STATUSES = new Set([
   "pending_payment",
@@ -81,16 +82,17 @@ export function bookingSlotsForResource(
   },
 ): BookingSlot[] {
   const openHour = options?.openHour ?? 11;
-  const closeHour = options?.closeHour ?? 23;
+  const closeHour =
+    options?.closeHour ?? (isWeekendRateDate(dayIso) ? 25 : 23);
   const stepMinutes = options?.stepMinutes ?? 10;
   const slots = timeSlotsForDay(dayIso, openHour, closeHour, stepMinutes);
   const now = new Date();
-  const isToday = todayInVenue() === dayIso;
+  const isToday = operatingDayNowInVenue() === dayIso;
   const dayReservations = existing.filter(
     (r) =>
       r.resourceCode === resourceCode &&
       ACTIVE_STATUSES.has(r.status) &&
-      reservationDayInVenue(r.startsAt) === dayIso,
+      operatingDayInVenue(r.startsAt) === dayIso,
   );
 
   return slots.flatMap((slot) => {

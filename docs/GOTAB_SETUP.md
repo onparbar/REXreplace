@@ -6,7 +6,7 @@ Same API credentials as **Connectsalessupa** can be reused.
 
 ---
 
-## Required env vars (only these)
+## Core required env vars
 
 | Variable | Purpose |
 |----------|---------|
@@ -14,12 +14,17 @@ Same API credentials as **Connectsalessupa** can be reused.
 | `GO_TAB_API_ACCESS_KEY` | API access id |
 | `GO_TAB_API_ACCESS_SECRET` | API secret |
 
-Optional: `GOTAB_WEBHOOK_SECRET` for webhook signature verification.
+For the additional signed webhook path, set `GOTAB_WEBHOOK_SECRET`. The webhook
+secret is not the API access secret. When webhook endpoint access is enabled,
+generate a strong random value, store the same value in GoTab's Integration
+Dashboard and the deployment environment, and never expose it in browser code.
 
 Checkout links are returned in GoTab lite mode so guests see the focused
 pay-in-full screen. The app also appends the guest phone and a post-payment
-redirect. By default the redirect goes to `/checkin` on `NEXT_PUBLIC_APP_URL`
-or the current request host. To force a specific confirmation page, set:
+return. By default the return performs an authoritative GoTab payment sync,
+sends the confirmation once, and redirects to `/checkin`. This path works even
+before GoTab enables webhook management for the location. To force a different
+confirmation page, set:
 
 ```env
 GOTAB_CHECKOUT_REDIRECT_URL=https://your-app.vercel.app/checkin
@@ -63,18 +68,24 @@ Register in GoTab Integration Dashboard:
 
 `https://YOUR_DOMAIN/api/webhooks/gotab`
 
-Events: `CLOSE_TAB`, `ORDER_PLACED`, `ITEM_ADDED`, `OPEN_TAB`
+The minimum required event is `CLOSE_TAB`. The app validates the raw-body
+HMAC in `X-GoTab-Signature`, verifies the location UUID, and processes duplicate
+deliveries idempotently. GoTab retries non-2xx responses, so configure the secret
+before enabling the endpoint.
 
 ---
 
 ## Manual sync
 
-Dashboard → open reservation → **Sync GoTab for this day**
+The staff dashboard performs a signed-cookie-protected sync when it loads and at
+a conservative background interval. Staff can also refresh the selected day.
 
 Or:
 
 ```bash
-curl -X POST "http://localhost:3000/api/gotab/sync?day=2026-06-04"
+curl -X POST \
+  --cookie "onpar_staff_session=<SIGNED_SESSION>" \
+  "http://localhost:3000/api/gotab/sync?day=2026-06-04"
 ```
 
 ---
@@ -83,7 +94,7 @@ curl -X POST "http://localhost:3000/api/gotab/sync?day=2026-06-04"
 
 | Need | What to provide |
 |------|-----------------|
-| **Supabase** | URL + anon + service role keys; run migrations `001` + `002` |
+| **Supabase** | URL + anon + service role keys; run all migrations through `005` |
 | **Deploy URL** | For webhooks and staff bookmark |
-| **Staff login** | When ready (PIN like Facilities Checklist) |
+| **Staff login** | `STAFF_ACCESS_CODE` and `STAFF_AUTH_SECRET` |
 | **Guest phone** | Recommended on booking — GoTab tabs need phone |

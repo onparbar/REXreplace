@@ -30,6 +30,8 @@ import { isSessionLive } from "@/lib/singa/session-utils";
 import type { Reservation } from "@/lib/types/reservation";
 import { reservationDayInVenue } from "@/lib/venue-time";
 import { isValidManagerOverrideCode } from "@/lib/staff-auth";
+import { requireStaffApi } from "@/lib/staff-request";
+import { readJsonBody } from "@/lib/http-input";
 
 async function loadReservation(id: string) {
   const demo = !isSupabaseConfigured();
@@ -132,9 +134,11 @@ async function extendReservationEnd(
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
 
   if (!isSupabaseConfigured()) {
@@ -161,14 +165,17 @@ export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
-  const body = (await req.json()) as {
+  const body = await readJsonBody<{
     autoGenerate?: boolean;
     durationMinutes?: number;
     sessionCode?: string;
     checkIn?: boolean;
     staffActivated?: boolean;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
   const loaded = await loadReservation(id);
   if (loaded.error) {
@@ -277,13 +284,16 @@ export async function PATCH(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
-  const body = (await req.json()) as {
+  const body = await readJsonBody<{
     sessionId?: string;
     adjustMinutes?: number;
     endSession?: boolean;
     managerCode?: string;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
   const loaded = await loadReservation(id);
   if (loaded.error) {

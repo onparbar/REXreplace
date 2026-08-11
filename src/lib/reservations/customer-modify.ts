@@ -32,12 +32,16 @@ import {
 import { sendSms } from "@/lib/sms/twilio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  insertReservationAtomically,
+  moveReservationAtomically,
+} from "@/lib/supabase/atomic-reservations";
+import {
   filterRowsByVenueDay,
   venueDayQueryBounds,
 } from "@/lib/supabase/reservation-queries";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { Reservation } from "@/lib/types/reservation";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue } from "@/lib/venue-time";
 import { parseVipPackage } from "@/lib/vip-package";
 import { reservationModifyToken } from "./customer-links";
 
@@ -149,7 +153,7 @@ function validateSelection(
     throw new Error(`${resource.name} does not fit this party size`);
   }
 
-  const stepMinutes = resource.bookingType === "vip" ? 60 : 30;
+  const stepMinutes = 60;
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes < resource.minHours * 60 ||
@@ -294,24 +298,18 @@ async function persistFreeChange(
     );
   }
 
-  const { data, error } = await createAdminClient()
-    .from("reservations")
-    .update({
-      confirmation_code: confirmationCode,
-      resource_code: resource.code,
-      booking_type: resource.bookingType,
-      starts_at: change.startsAt,
-      ends_at: nextEndsAt,
-      duration_minutes: change.durationMinutes,
-      price_cents: nextTotalCents,
-      gotab_sync_status: "modified_by_guest",
-    })
-    .eq("id", reservation.id)
-    .select("*")
-    .single();
-
-  if (error) throw new Error(error.message);
-  return rowToReservation(data as ReservationRow);
+  const data = await moveReservationAtomically(createAdminClient(), {
+    reservationId: reservation.id,
+    confirmationCode,
+    resourceCode: resource.code,
+    bookingType: resource.bookingType,
+    startsAt: change.startsAt,
+    endsAt: nextEndsAt,
+    durationMinutes: change.durationMinutes,
+    priceCents: nextTotalCents,
+    gotabSyncStatus: "modified_by_guest",
+  });
+  return rowToReservation(data);
 }
 
 async function createPendingReplacement(
@@ -350,9 +348,9 @@ async function createPendingReplacement(
     );
   }
 
-  const { data, error } = await createAdminClient()
-    .from("reservations")
-    .insert({
+  const data = await insertReservationAtomically(
+    createAdminClient(),
+    {
       confirmation_code: generateConfirmationCode(resource.code),
       reservation_token: crypto.randomUUID(),
       resource_code: resource.code,
@@ -371,12 +369,10 @@ async function createPendingReplacement(
       vip_addon: reservation.vipAddon,
       vip_booking_kind: reservation.vipBookingKind,
       gotab_sync_status: "modification_payment_pending",
-    })
-    .select("*")
-    .single();
-
-  if (error) throw new Error(error.message);
-  return rowToReservation(data as ReservationRow);
+    },
+    reservation.id,
+  );
+  return rowToReservation(data);
 }
 
 async function sendUpdatedConfirmation(
@@ -406,7 +402,7 @@ export async function loadCustomerModifyReservation(
   if (!reservation) throw new Error("Reservation not found");
   assertToken(reservation, token);
 
-  const day = (date || reservationDayInVenue(reservation.startsAt)).slice(0, 10);
+  const day = (date || operatingDayInVenue(reservation.startsAt)).slice(0, 10);
   const resourceCode = requestedResourceCode || reservation.resourceCode;
   const durationMinutes =
     Number(requestedDurationMinutes) || reservation.durationMinutes;
@@ -423,7 +419,7 @@ export async function loadCustomerModifyReservation(
       });
   const quoteStartsAt =
     slots[0]?.startsAt ||
-    (day === reservationDayInVenue(reservation.startsAt)
+    (day === operatingDayInVenue(reservation.startsAt)
       ? reservation.startsAt
       : `${day}T12:00:00.000Z`);
 
@@ -468,7 +464,7 @@ export async function modifyReservation(
   }
   const startsAt = nextStartsAt.toISOString();
   const nextEndsAt = addMinutes(nextStartsAt, change.durationMinutes).toISOString();
-  const day = reservationDayInVenue(startsAt);
+  const day = operatingDayInVenue(startsAt);
   const existing = await listExistingForDay(day, nextResource.code, demo);
   const available = availableSlotsForResource(
     day,

@@ -1,0 +1,94 @@
+import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  guessResourceCodeFromTab,
+  matchTabToReservation,
+} from "@/lib/gotab/match";
+import { verifyGoTabWebhookSignature } from "@/lib/gotab/webhook";
+import { reservation } from "./support/reservation";
+
+const savedEnv = { ...process.env };
+afterEach(() => {
+  process.env = { ...savedEnv };
+});
+
+describe("GoTab matching", () => {
+  beforeEach(() => {
+    process.env.LOCATION_UUID = "location";
+    process.env.API_ACCESS_ID = "id";
+    process.env.API_ACCESS_SECRET = "secret";
+  });
+  it("does not mistake an ordinary letter p for the Prime room", () => {
+    expect(
+      guessResourceCodeFromTab(
+        { name: "Happy birthday party", itemsList: [{ name: "Deposit" }] },
+        {},
+      ),
+    ).toBeNull();
+    expect(guessResourceCodeFromTab({ name: "Room P" }, {})).toBe("P");
+    expect(guessResourceCodeFromTab({ name: "The Prime" }, {})).toBe("P");
+  });
+
+  it("prefers an existing tab UUID and exact confirmation metadata", () => {
+    const ocean = reservation({
+      id: "ocean",
+      resourceCode: "OR",
+      resourceName: "The Ocean Room",
+      confirmationCode: "OR-7654321",
+      gotabTabUuid: "tab-ocean",
+    });
+    expect(
+      matchTabToReservation({ tabUuid: "tab-ocean", name: "Anything" }, [ocean], {}),
+    ).toMatchObject({ reservationId: "ocean", reason: "linked_tab_uuid" });
+    expect(
+      matchTabToReservation(
+        {
+          name: "Checkout",
+          itemsList: [
+            {
+              name: "Deposit",
+              notes: { onpar_reservations: { reservation_token: "OR-7654321" } },
+            },
+          ],
+        },
+        [ocean],
+        {},
+      ),
+    ).toMatchObject({ reservationId: "ocean", reason: "reservation_token_in_notes" });
+  });
+
+  it("refuses ambiguous short guest-name fallback matches", () => {
+    const shortName = reservation({ guestName: "d", resourceCode: "OR" });
+    expect(
+      matchTabToReservation(
+        { name: "Open tab", itemsList: [{ name: "The Ocean Room" }] },
+        [shortName],
+        {},
+      ).reservationId,
+    ).toBeNull();
+  });
+});
+
+describe("GoTab webhook signatures", () => {
+  it("fails closed without a webhook secret", () => {
+    process.env.LOCATION_UUID = "location";
+    process.env.API_ACCESS_ID = "id";
+    process.env.API_ACCESS_SECRET = "secret";
+    delete process.env.GOTAB_WEBHOOK_SECRET;
+    delete process.env.GO_TAB_WEBHOOK_SECRET;
+    expect(verifyGoTabWebhookSignature("{}", null)).toBe(false);
+  });
+
+  it("accepts only the matching HMAC", () => {
+    process.env.LOCATION_UUID = "location";
+    process.env.API_ACCESS_ID = "id";
+    process.env.API_ACCESS_SECRET = "secret";
+    process.env.GOTAB_WEBHOOK_SECRET = "webhook-secret";
+    const body = '{"type":"CLOSE_TAB"}';
+    const signature = createHmac("sha256", "webhook-secret")
+      .update(body)
+      .digest("hex");
+    expect(verifyGoTabWebhookSignature(body, signature)).toBe(true);
+    expect(verifyGoTabWebhookSignature(`${body} `, signature)).toBe(false);
+  });
+});

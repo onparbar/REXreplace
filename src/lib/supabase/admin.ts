@@ -1,6 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 import {
-  getSupabaseAnonKey,
   getSupabaseServiceRoleKey,
   getSupabaseUrl,
   isSupabaseConfigured,
@@ -11,7 +10,10 @@ export function createAdminClient() {
     throw new Error("Supabase is not configured");
   }
   const url = getSupabaseUrl();
-  const key = getSupabaseServiceRoleKey() || getSupabaseAnonKey();
+  const key = getSupabaseServiceRoleKey();
+  if (!key) {
+    throw new Error("Supabase service role key is not configured");
+  }
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });

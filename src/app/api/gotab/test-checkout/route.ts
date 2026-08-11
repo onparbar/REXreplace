@@ -6,6 +6,7 @@ import { resolveGoTabMap } from "@/lib/gotab/map-resolver";
 import { gotabGraphQL } from "@/lib/gotab/client";
 import { demoCreateReservation } from "@/lib/reservations/demo-store";
 import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
+import { requireStaffApi } from "@/lib/staff-request";
 
 const TAB_HREF_QUERY = `query TabHref($locationUuid: String!, $tabUuid: String!) {
   location(locationUuid: $locationUuid) {
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest) {
       { status: 403 },
     );
   }
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
 
   if (!isGoTabConfigured()) {
     return NextResponse.json(

@@ -30,11 +30,11 @@ export function getSupabaseAnonKey(): string {
   );
 }
 
-/** Server-side key — prefers service role JWT, falls back to anon for open RLS MVP. */
+/** Server-only key. Public credentials must never authorize admin queries. */
 export function getSupabaseServiceRoleKey(): string {
   const serviceRole = trim(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (serviceRole && !isHttpUrl(serviceRole)) return serviceRole;
-  return getSupabaseAnonKey();
+  return "";
 }
 
 export function isSupabaseConfigured(): boolean {

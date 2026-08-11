@@ -3,6 +3,7 @@ import { addMinutes } from "date-fns";
 import { RESOURCES, resourceByCode } from "@/lib/constants";
 import {
   BookingCheckoutInputError,
+  BookingCheckoutConflictError,
   bookWithCheckout,
   type BookCheckoutInput,
 } from "@/lib/booking/checkout";
@@ -26,10 +27,17 @@ import {
 } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import { reservationDayInVenue, todayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue, todayInVenue } from "@/lib/venue-time";
 import { VipPackageValidationError } from "@/lib/vip-package";
+import { requireStaffApi } from "@/lib/staff-request";
+import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations";
+import { readJsonBody } from "@/lib/http-input";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
+
   const day = req.nextUrl.searchParams.get("day");
   const from = req.nextUrl.searchParams.get("from")?.slice(0, 10);
   const to = req.nextUrl.searchParams.get("to")?.slice(0, 10);
@@ -73,7 +81,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json()) as {
+  const body = await readJsonBody<{
     resourceCode?: string;
     guestName?: string;
     guestEmail?: string;
@@ -89,7 +97,22 @@ export async function POST(req: NextRequest) {
     vipAddon?: string;
     vipPackage?: BookCheckoutInput["vipPackage"];
     vipBookingKind?: string;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+
+  if (body.checkout !== true) {
+    const unauthorized = await requireStaffApi(req);
+    if (unauthorized) return unauthorized;
+  }
+  if (body.checkout === true) {
+    const rate = consumeRateLimit(req, "public-checkout", 8, 15 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Too many checkout attempts. Please wait before trying again." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+      );
+    }
+  }
 
   if (body.staffWalkIn === true) {
     const resourceCode = body.resourceCode?.trim();
@@ -185,9 +208,12 @@ export async function POST(req: NextRequest) {
       const isInputError =
         e instanceof BookingCheckoutInputError ||
         e instanceof VipPackageValidationError;
+      const isConflict =
+        e instanceof BookingCheckoutConflictError ||
+        (e instanceof Error && e.message.includes("just booked"));
       return NextResponse.json(
         { error: e instanceof Error ? e.message : "Checkout failed" },
-        { status: isInputError ? 400 : 500 },
+        { status: isConflict ? 409 : isInputError ? 400 : 500 },
       );
     }
   }
@@ -231,7 +257,7 @@ export async function POST(req: NextRequest) {
   const priceCents = Math.round(
     (resource.hourlyRateCents * durationMinutes) / 60,
   );
-  const venueDay = reservationDayInVenue(startsAt);
+  const venueDay = operatingDayInVenue(startsAt);
   let imported;
   try {
     imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
@@ -300,9 +326,8 @@ export async function POST(req: NextRequest) {
   }
 
   const confirmationCode = generateConfirmationCode(resourceCode);
-  const { data, error } = await supabase
-    .from("reservations")
-    .insert({
+  try {
+    const data = await insertReservationAtomically(supabase, {
       confirmation_code: confirmationCode,
       reservation_token: confirmationCode,
       resource_code: resourceCode,
@@ -317,18 +342,18 @@ export async function POST(req: NextRequest) {
       price_cents: priceCents,
       payment_status: body.markPaid ? "paid" : "pending",
       status: body.markPaid ? "confirmed" : "pending_payment",
-    })
-    .select("*")
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    });
+    return NextResponse.json({
+      reservation: rowToReservation(data),
+      demo: false,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Booking failed";
+    return NextResponse.json(
+      { error: message },
+      { status: message.includes("just booked") ? 409 : 500 },
+    );
   }
-
-  return NextResponse.json({
-    reservation: rowToReservation(data as ReservationRow),
-    demo: false,
-  });
 }
 
 export async function OPTIONS() {

@@ -15,10 +15,11 @@ import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations";
 import { checkInWithSinga, startStaffSingaSession } from "@/lib/singa/session";
 import { isSingaConfigured } from "@/lib/singa/config";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue } from "@/lib/venue-time";
 
 export type StaffWalkInInput = {
   resourceCode: string;
@@ -55,7 +56,7 @@ async function persistWalkInReservation(
   const priceCents = Math.round(
     (resource.hourlyRateCents * input.durationMinutes) / 60,
   );
-  const venueDay = reservationDayInVenue(startsAt);
+  const venueDay = operatingDayInVenue(startsAt);
   const paymentStatus = "paid";
   const status = "confirmed";
   const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
@@ -110,9 +111,7 @@ async function persistWalkInReservation(
   }
 
   const confirmationCode = generateConfirmationCode(input.resourceCode);
-  const { data, error } = await supabase
-    .from("reservations")
-    .insert({
+  const data = await insertReservationAtomically(supabase, {
       confirmation_code: confirmationCode,
       reservation_token: confirmationCode,
       resource_code: input.resourceCode,
@@ -130,13 +129,9 @@ async function persistWalkInReservation(
       notes: "Walk-in (staff)",
       vip_addon: input.vipAddon ?? null,
       vip_booking_kind: input.vipBookingKind ?? null,
-    })
-    .select("*")
-    .single();
-
-  if (error) throw new Error(error.message);
+    });
   return {
-    reservation: rowToReservation(data as ReservationRow),
+    reservation: rowToReservation(data),
     demo: false,
   };
 }
@@ -195,14 +190,16 @@ export async function createStaffWalkIn(
   const minDurationMinutes = allowShortDuration ? 5 : resource.minHours * 60;
   const maxDurationMinutes = resource.maxHours * 60;
   if (
+    !Number.isInteger(durationMinutes) ||
     durationMinutes < minDurationMinutes ||
-    durationMinutes > maxDurationMinutes
+    durationMinutes > maxDurationMinutes ||
+    (!allowShortDuration && durationMinutes % 60 !== 0)
   ) {
     const minLabel = allowShortDuration
       ? "5 minutes"
       : `${resource.minHours} hours`;
     throw new Error(
-      `Duration must be between ${minLabel} and ${resource.maxHours} hours`,
+      `Duration must be in full hours between ${minLabel} and ${resource.maxHours} hours`,
     );
   }
 

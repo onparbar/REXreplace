@@ -129,24 +129,16 @@ alter table public.gotab_webhook_events enable row level security;
 drop policy if exists "reservations_select" on public.reservations;
 drop policy if exists "reservations_insert" on public.reservations;
 drop policy if exists "reservations_update" on public.reservations;
-create policy "reservations_select" on public.reservations for select using (true);
-create policy "reservations_insert" on public.reservations for insert with check (true);
-create policy "reservations_update" on public.reservations for update using (true);
 
 drop policy if exists "resources_select" on public.resources;
 create policy "resources_select" on public.resources for select using (true);
 
 drop policy if exists "singa_select" on public.singa_sessions;
 drop policy if exists "singa_insert" on public.singa_sessions;
-create policy "singa_select" on public.singa_sessions for select using (true);
-create policy "singa_insert" on public.singa_sessions for insert with check (true);
 
 drop policy if exists "gotab_webhooks_select" on public.gotab_webhook_events;
 drop policy if exists "gotab_webhooks_insert" on public.gotab_webhook_events;
 drop policy if exists "gotab_webhooks_update" on public.gotab_webhook_events;
-create policy "gotab_webhooks_select" on public.gotab_webhook_events for select using (true);
-create policy "gotab_webhooks_insert" on public.gotab_webhook_events for insert with check (true);
-create policy "gotab_webhooks_update" on public.gotab_webhook_events for update using (true);
 
 -- Realtime for live room timers (ignore error if already added)
 do $$

@@ -1,6 +1,6 @@
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import type { Reservation } from "@/lib/types/reservation";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue } from "@/lib/venue-time";
 import { createAdminClient } from "./admin";
 
 export function venueDayQueryBounds(dayIso: string): { start: string; end: string } {
@@ -31,7 +31,7 @@ export function filterRowsByVenueDay(
   rows: ReservationRow[],
   dayIso: string,
 ): ReservationRow[] {
-  return rows.filter((row) => reservationDayInVenue(row.starts_at) === dayIso);
+  return rows.filter((row) => operatingDayInVenue(row.starts_at) === dayIso);
 }
 
 export function filterRowsByVenueRange(
@@ -40,7 +40,7 @@ export function filterRowsByVenueRange(
   to: string,
 ): ReservationRow[] {
   return rows.filter((row) => {
-    const day = reservationDayInVenue(row.starts_at);
+    const day = operatingDayInVenue(row.starts_at);
     return day >= from && day <= to;
   });
 }

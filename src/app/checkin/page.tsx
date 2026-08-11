@@ -63,11 +63,18 @@ export default function KaraokeCheckInPage() {
   const [extensionCheckoutRoom, setExtensionCheckoutRoom] = useState<string | null>(null);
   const [extensionError, setExtensionError] = useState<string | null>(null);
   const [extensionSuccess, setExtensionSuccess] = useState<string | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<
+    "complete" | "processing" | null
+  >(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search);
       setContact(params.get("phone") ?? params.get("email") ?? "");
+      const payment = params.get("payment");
+      setPaymentNotice(
+        payment === "complete" || payment === "processing" ? payment : null,
+      );
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -228,6 +235,17 @@ export default function KaraokeCheckInPage() {
         <h1>Karaoke check-in</h1>
         <p>Enter the phone number used for your booking.</p>
       </header>
+
+      {paymentNotice && (
+        <p
+          className={`checkin-payment-notice ${paymentNotice}`}
+          role="status"
+        >
+          {paymentNotice === "complete"
+            ? "Payment confirmed. Enter your phone number to find your booking."
+            : "Your payment is still syncing. Wait a moment, then enter your phone number. Staff can help if it does not appear."}
+        </p>
+      )}
 
       {!result ? (
         <>

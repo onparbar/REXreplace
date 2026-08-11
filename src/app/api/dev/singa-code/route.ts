@@ -1,12 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createSingaCodes } from "@/lib/singa/client";
 import { isSingaConfigured } from "@/lib/singa/config";
+import { requireStaffApi } from "@/lib/staff-request";
 
 /** Dev: generate a real Singa Karaoke Box code. GET ?minutes=60 */
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   if (process.env.NODE_ENV === "production") {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   if (!isSingaConfigured()) {
     return NextResponse.json(
       { error: "Set SINGA_USERNAME and SINGA_PASSWORD in .env.local" },

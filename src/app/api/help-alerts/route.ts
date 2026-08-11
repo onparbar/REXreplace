@@ -5,12 +5,20 @@ import {
   requestKaraokeHelp,
 } from "@/lib/help-alerts";
 import { isValidStaffToken, STAFF_AUTH_COOKIE } from "@/lib/staff-auth";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 async function staffAuthorized(request: NextRequest): Promise<boolean> {
   return isValidStaffToken(request.cookies.get(STAFF_AUTH_COOKIE)?.value);
 }
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const rate = consumeRateLimit(request, "kiosk-help", 3, 2 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Help is already on the way." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
   try {
     return NextResponse.json({
       alert: await requestKaraokeHelp("Karaoke check-in kiosk"),

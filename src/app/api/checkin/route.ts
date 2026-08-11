@@ -6,6 +6,8 @@ import {
 } from "@/lib/booking/checkin";
 import { notifyRoomCode } from "@/lib/booking/fulfill-paid";
 import { syncGoTabPendingPayments } from "@/lib/gotab/sync";
+import { readJsonBody } from "@/lib/http-input";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 async function refreshPendingGoTabPayments(origin: string): Promise<void> {
   try {
@@ -33,14 +35,22 @@ function canRetryAfterPaymentRefresh(error: unknown): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json()) as {
+  const rate = consumeRateLimit(req, "checkin", 30, 5 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many check-in attempts. Please wait and ask staff for help." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
+  const body = await readJsonBody<{
     action?: "lookup" | "checkin";
     code?: string;
     contact?: string;
     email?: string;
     phone?: string;
     reservationId?: string;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
   try {
     if (body.action === "lookup") {
@@ -54,7 +64,6 @@ export async function POST(req: NextRequest) {
         ok: true,
         lookup: true,
         contact: lookup.contact,
-        email: lookup.email,
         matches: lookup.matches,
         demo: lookup.demo,
       });

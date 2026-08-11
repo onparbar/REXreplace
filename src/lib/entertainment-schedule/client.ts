@@ -7,7 +7,8 @@ import type { Reservation } from "@/lib/types/reservation";
 
 const DEFAULT_TIMEOUT_MS = 4_000;
 const FRESH_FOR_MS = 60_000;
-const MAX_RANGE_DAYS = 31;
+const MAX_CHUNK_DAYS = 31;
+const MAX_TOTAL_RANGE_DAYS = 366;
 const IMPORTED_ID_PREFIX = "tripleseat-";
 
 const RESOURCE_CODE_BY_SCHEDULE_ID: Record<string, string> = {
@@ -57,7 +58,18 @@ export type ImportedScheduleResult = {
 const scheduleCache = new Map<string, CachedSchedule>();
 
 function isIsoDay(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function rangeDayCount(from: string, to: string): number {
+  return (
+    Math.floor(
+      (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
+        86_400_000,
+    ) + 1
+  );
 }
 
 function validateRange(from: string, to: string): void {
@@ -65,13 +77,33 @@ function validateRange(from: string, to: string): void {
     throw new Error("Invalid entertainment schedule date range");
   }
 
-  const rangeDays = Math.floor(
-    (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
-      86_400_000,
-  );
-  if (rangeDays > MAX_RANGE_DAYS) {
-    throw new Error(`Entertainment schedule range cannot exceed ${MAX_RANGE_DAYS} days`);
+  if (rangeDayCount(from, to) > MAX_TOTAL_RANGE_DAYS) {
+    throw new Error(
+      `Entertainment schedule range cannot exceed ${MAX_TOTAL_RANGE_DAYS} days`,
+    );
   }
+}
+
+function addUtcDays(dayIso: string, days: number): string {
+  const date = new Date(`${dayIso}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function entertainmentScheduleChunks(
+  from: string,
+  to: string,
+): Array<{ from: string; to: string }> {
+  validateRange(from, to);
+  const chunks: Array<{ from: string; to: string }> = [];
+  let cursor = from;
+  while (cursor <= to) {
+    const candidateEnd = addUtcDays(cursor, MAX_CHUNK_DAYS - 1);
+    const chunkEnd = candidateEnd < to ? candidateEnd : to;
+    chunks.push({ from: cursor, to: chunkEnd });
+    cursor = addUtcDays(chunkEnd, 1);
+  }
+  return chunks;
 }
 
 function mapScheduleReservation(row: ScheduleReservation): Reservation | null {
@@ -161,12 +193,10 @@ export function mergeImportedReservations(
   ]);
 }
 
-export async function getImportedSchedule(
+async function getImportedScheduleChunk(
   from: string,
   to: string,
 ): Promise<ImportedScheduleResult> {
-  validateRange(from, to);
-
   const endpoint = process.env.ENTERTAINMENT_SCHEDULE_API_URL?.trim();
   const token = process.env.ENTERTAINMENT_SCHEDULE_API_TOKEN?.trim();
   if (!endpoint || !token) {
@@ -221,4 +251,32 @@ export async function getImportedSchedule(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function getImportedSchedule(
+  from: string,
+  to: string,
+): Promise<ImportedScheduleResult> {
+  const chunks = entertainmentScheduleChunks(from, to);
+  const results = await Promise.all(
+    chunks.map((chunk) => getImportedScheduleChunk(chunk.from, chunk.to)),
+  );
+  const byId = new Map(
+    results.flatMap((result) => result.reservations).map((row) => [row.id, row]),
+  );
+  const fetchedTimes = results
+    .map((result) => result.fetchedAt)
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  const health = results.some((result) => result.health === "stale")
+    ? "stale"
+    : results.every((result) => result.health === "unconfigured")
+      ? "unconfigured"
+      : "fresh";
+
+  return {
+    reservations: sortReservations([...byId.values()]),
+    health,
+    fetchedAt: fetchedTimes.at(-1) ?? null,
+  };
 }

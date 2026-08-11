@@ -10,16 +10,21 @@ import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
 import { displayBookingTotalCents, paymentChargeCents } from "@/lib/pricing";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
-import { overlapsExisting } from "@/lib/reservations/availability";
+import {
+  bookingSlotsForResource,
+  overlapsExisting,
+} from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { buildCheckoutBookingSms } from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
+import { normalizePhone } from "@/lib/phone";
 import {
   buildVipPackage,
   encodeVipPackage,
@@ -40,6 +45,7 @@ export type BookCheckoutInput = {
 };
 
 export class BookingCheckoutInputError extends Error {}
+export class BookingCheckoutConflictError extends Error {}
 
 export type BookCheckoutResult = {
   reservation: Reservation;
@@ -107,6 +113,23 @@ async function persistReservation(
   const venueDay = operatingDayInVenue(input.startsAt);
   const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
 
+  const assertBookableSlot = (existing: Reservation[]) => {
+    const bookable = bookingSlotsForResource(
+      venueDay,
+      input.resourceCode,
+      input.durationMinutes,
+      existing,
+      { excludeReservationId: input.excludeReservationId },
+    ).some(
+      (slot) => slot.available && slot.startsAt === new Date(input.startsAt).toISOString(),
+    );
+    if (!bookable) {
+      throw new BookingCheckoutInputError(
+        "Choose an available time during venue hours",
+      );
+    }
+  };
+
   if (!isSupabaseConfigured()) {
     const { demoListReservations, demoCreateReservation } = await import(
       "@/lib/reservations/demo-store"
@@ -124,8 +147,11 @@ async function persistReservation(
         input.excludeReservationId,
       )
     ) {
-      throw new Error("That time is no longer available, including the 20-minute room reset");
+      throw new BookingCheckoutConflictError(
+        "That time is no longer available, including the 20-minute room reset",
+      );
     }
+    assertBookableSlot(dayReservations);
 
     const reservation = demoCreateReservation({
       resourceCode: input.resourceCode,
@@ -167,14 +193,17 @@ async function persistReservation(
       input.excludeReservationId,
     )
   ) {
-    throw new Error("That time is no longer available, including the 20-minute room reset");
+    throw new BookingCheckoutConflictError(
+      "That time is no longer available, including the 20-minute room reset",
+    );
   }
+  assertBookableSlot(existing);
 
   const confirmationCode = generateConfirmationCode(input.resourceCode);
   const modifyToken = crypto.randomUUID();
-  const { data, error } = await supabase
-    .from("reservations")
-    .insert({
+  const data = await insertReservationAtomically(
+    supabase,
+    {
       confirmation_code: confirmationCode,
       reservation_token: modifyToken,
       resource_code: input.resourceCode,
@@ -191,13 +220,11 @@ async function persistReservation(
       status: "pending_payment",
       vip_addon: encodedVipPackage,
       vip_booking_kind: resource.bookingType === "vip" ? "online" : null,
-    })
-    .select("*")
-    .single();
-
-  if (error) throw new Error(error.message);
+    },
+    input.excludeReservationId,
+  );
   return {
-    reservation: rowToReservation(data as ReservationRow),
+    reservation: rowToReservation(data),
     demo: false,
   };
 }
@@ -268,7 +295,31 @@ export async function bookWithCheckout(
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new BookingCheckoutInputError("Unknown room");
 
+  const guestName = input.guestName.trim();
+  const guestEmail = input.guestEmail.trim().toLowerCase();
+  if (guestName.length < 2 || guestName.length > 100) {
+    throw new BookingCheckoutInputError("Enter the guest's full name");
+  }
   if (
+    guestEmail &&
+    (guestEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail))
+  ) {
+    throw new BookingCheckoutInputError("Enter a valid email address");
+  }
+  let guestPhone: string;
+  try {
+    guestPhone = normalizePhone(input.guestPhone);
+  } catch {
+    throw new BookingCheckoutInputError("Enter a valid phone number");
+  }
+
+  const startsAt = new Date(input.startsAt);
+  if (Number.isNaN(startsAt.getTime())) {
+    throw new BookingCheckoutInputError("Choose a valid start time");
+  }
+
+  if (
+    !Number.isInteger(input.partySize) ||
     input.partySize < resource.capacityMin ||
     input.partySize > resource.capacityMax
   ) {
@@ -286,19 +337,23 @@ export async function bookWithCheckout(
       `Duration must be a full hour between ${resource.minHours} and ${resource.maxHours} hours`,
     );
   }
+  if (resource.bookingType === "vip" && input.durationMinutes !== 120) {
+    throw new BookingCheckoutInputError("VIP seating is reserved for two hours");
+  }
 
   if (!isGoTabConfigured()) {
     throw new Error("Online payment is not configured yet");
   }
 
+  const normalizedInput = { ...input, guestName, guestEmail, guestPhone };
   const { reservation: created, demo } = await persistReservation(
-    input,
+    normalizedInput,
     resource,
   );
 
   const { reservation: withTab, payUrl } = await attachGoTabCheckout(
     created,
-    input.guestPhone,
+    guestPhone,
     demo,
     input.checkoutOrigin,
     bookingCheckoutChargeCents(created),

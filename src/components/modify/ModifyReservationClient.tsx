@@ -226,7 +226,7 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
   async function handleRoomChange(nextResourceCode: string) {
     const resource = RESOURCES.find((item) => item.code === nextResourceCode);
     if (!resource) return;
-    const stepMinutes = resource.bookingType === "vip" ? 60 : 30;
+    const stepMinutes = 60;
     const min = resource.minHours * 60;
     const max = resource.maxHours * 60;
     const nextDuration = Math.min(

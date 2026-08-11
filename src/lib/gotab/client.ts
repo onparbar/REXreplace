@@ -5,8 +5,13 @@ type GraphQLResponse<T> = {
   errors?: { message: string }[];
 };
 
+let cachedBearer: { token: string; expiresAt: number } | null = null;
+
 export async function getGoTabBearerToken(cfg: GoTabConfig): Promise<string> {
   if (cfg.bearer) return cfg.bearer;
+  if (cachedBearer && cachedBearer.expiresAt > Date.now()) {
+    return cachedBearer.token;
+  }
 
   const res = await fetch("https://gotab.io/api/oauth/token", {
     method: "POST",
@@ -21,9 +26,9 @@ export async function getGoTabBearerToken(cfg: GoTabConfig): Promise<string> {
   });
 
   const raw = await res.text();
-  let body: { token?: string; message?: string };
+  let body: { token?: string; message?: string; expires_in?: number };
   try {
-    body = JSON.parse(raw) as { token?: string; message?: string };
+    body = JSON.parse(raw) as { token?: string; message?: string; expires_in?: number };
   } catch {
     throw new Error(`GoTab OAuth invalid JSON (${res.status}): ${raw.slice(0, 200)}`);
   }
@@ -33,6 +38,10 @@ export async function getGoTabBearerToken(cfg: GoTabConfig): Promise<string> {
       `GoTab OAuth failed (${res.status}): ${body.message || raw.slice(0, 300)}`,
     );
   }
+  cachedBearer = {
+    token: body.token,
+    expiresAt: Date.now() + Math.max(60, body.expires_in ?? 3600) * 1000 - 60_000,
+  };
   return body.token;
 }
 

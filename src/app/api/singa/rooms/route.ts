@@ -5,8 +5,12 @@ import {
   listLiveRoomSessions,
   stopExternalSingaDeviceSession,
 } from "@/lib/singa/session";
+import { requireStaffApi } from "@/lib/staff-request";
+import { readJsonBody } from "@/lib/http-input";
 
 export async function GET(req: NextRequest) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const day =
     req.nextUrl.searchParams.get("day") ?? new Date().toISOString().slice(0, 10);
 
@@ -32,10 +36,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json()) as {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
+  const body = await readJsonBody<{
     resourceCode?: string;
     durationMinutes?: number;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const resourceCode = body.resourceCode?.trim();
   const durationMinutes = Math.floor(Number(body.durationMinutes));
 
@@ -85,10 +92,13 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const body = (await req.json()) as {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
+  const body = await readJsonBody<{
     resourceCode?: string;
     sessionId?: string;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const resourceCode = body.resourceCode?.trim();
   const sessionId = body.sessionId?.trim();
 

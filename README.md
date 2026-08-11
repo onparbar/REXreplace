@@ -1,49 +1,62 @@
-# On Par Reservations (REX replacement)
+# On Par Reservations
 
-Karaoke and VIP booking for **On Par Entertainment**, with a staff timeline calendar, live updates via Supabase, and **Singa** room activation at check-in.
+Customer karaoke and VIP booking, front-desk check-in, a staff room calendar,
+GoTab payment reconciliation, EventHost conflict imports, Twilio confirmations,
+and Singa room activation for On Par Entertainment.
 
-## Quick start (demo — no database)
+## Local development
 
 ```bash
 npm install
 npm run dev
 ```
 
-- Home: http://localhost:3000  
-- Staff calendar: http://localhost:3000/dashboard (includes sample Disco Inferno booking)  
-- Public booking: http://localhost:3000/book  
+- Customer booking: `http://localhost:3000/`
+- Front-desk kiosk: `http://localhost:3000/checkin`
+- Staff dashboard: `http://localhost:3000/staff`
 
-## Supabase (live sync across devices)
+Run the full verification suite with `npm run check`.
 
-1. Create a project at [supabase.com](https://supabase.com).
-2. Run `supabase/migrations/001_reservations.sql` in the SQL Editor.
-3. In **Database → Replication**, confirm `reservations` is on the realtime publication.
-4. Copy `.env.example` → `.env.local` and set URL + anon key (and service role key for API routes).
+## Database
 
-## Features (MVP)
+Set the Supabase URL, public key, and service-role key, then run every SQL file
+in `supabase/migrations` in filename order. New installs may start from
+`supabase/setup-all.sql` and then apply migrations `004` and `005`.
+
+- Public Supabase clients can read room metadata only.
+- Guest PII, reservations, Singa sessions, and webhook events are server-only.
+- Reservation writes are serialized per room to prevent simultaneous checkout
+  collisions while preserving the 20-minute cleaning buffer.
+
+## Production flows
 
 | Area | Status |
 |------|--------|
-| Host timeline (REX-style by room) | Done |
-| Filters: Karaoke / VIP, payment, search | Done |
-| Public booking (karaoke + VIP rooms) | Done |
-| Singa: code + activate room duration | Done (karaoke rooms) |
-| GoTab checkout webhooks | Planned |
-| Staff login | Not yet (dashboard is open) |
+| Customer karaoke and VIP checkout | Ready |
+| EventHost/Tripleseat conflict blocking | Ready; fails closed if unavailable |
+| Staff PIN and protected staff APIs | Ready |
+| Front-desk phone check-in | Ready |
+| Singa guest code and staff timer control | Ready |
+| GoTab checkout and authenticated staff sync | Ready |
+| Payment confirmation on GoTab return | Ready; performs authoritative GoTab sync |
+| Signed GoTab webhook confirmation | Additional path when GoTab enables endpoint access |
+| Twilio booking and modification texts | Ready |
+| VIP prep feed for EventHost | Ready |
 
-## Rooms (from REX)
+## Launch checklist
 
-Karaoke: Disco Inferno, Gem, Ocean, Prime, Royal.  
-VIP: VIP Large, VIP Small.
+1. Run `npm run check` and `npm audit --omit=dev`.
+2. Confirm migrations `004_production_hardening.sql` and
+   `005_atomic_reservations.sql` are installed.
+3. Set all production environment variables listed in `.env.example`.
+4. Configure the GoTab `CLOSE_TAB` webhook and its signing secret when GoTab
+   enables endpoint access, as described in [docs/GOTAB_SETUP.md](docs/GOTAB_SETUP.md).
+5. Confirm `/api/health/supabase`, staff login, EventHost schedule health,
+   GoTab catalog, and Singa room-status reads.
+6. Keep `BOOKING_TEST_AMOUNT_CENTS` only while test-dollar karaoke checkout is
+   intentionally enabled. VIP checkout always charges its calculated total.
 
-## Security note
+## Integration docs
 
-There is **no staff login** yet. Do not deploy the dashboard to a public URL until you add PIN or auth (see Facilities Checklist pattern).
-
-## GoTab sync
-
-See **[docs/GOTAB_SETUP.md](docs/GOTAB_SETUP.md)** — only API keys needed; **product/spot map is auto-discovered** from GoTab.
-
-- **Inspect map:** `GET /api/gotab/catalog`
-- **Webhook:** `POST /api/webhooks/gotab`
-- **Manual sync:** Staff calendar → **Sync GoTab for this day**
+- [GoTab setup](docs/GOTAB_SETUP.md)
+- [VIP prep API](docs/VIP_PREP_API.md)

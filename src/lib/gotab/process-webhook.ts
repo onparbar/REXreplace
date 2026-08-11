@@ -8,6 +8,7 @@ import {
 } from "@/lib/booking/fulfill-paid";
 import type { GoTabWebhookPayload } from "./webhook";
 import { syncGoTabForDay } from "./sync";
+import { todayInVenue } from "@/lib/venue-time";
 
 async function findReservationByTabUuid(tabUuid: string) {
   if (!isSupabaseConfigured()) {
@@ -54,7 +55,7 @@ export async function processGoTabWebhook(
     if (result.ok) {
       return { action: "marked_paid", detail: result.reservationId };
     }
-    const day = new Date().toISOString().slice(0, 10);
+    const day = todayInVenue();
     await syncGoTabForDay(day);
     return { action: "close_tab_sync_day", detail: result.reason };
   }
@@ -63,7 +64,7 @@ export async function processGoTabWebhook(
     (type === "ORDER_PLACED" || type === "ITEM_ADDED" || type === "OPEN_TAB") &&
     tabUuid
   ) {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = todayInVenue();
     await syncGoTabForDay(day);
     return { action: "sync_day", detail: day };
   }

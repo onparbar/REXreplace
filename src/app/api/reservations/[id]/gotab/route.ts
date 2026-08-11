@@ -5,6 +5,8 @@ import { demoGetReservation, demoUpdateReservation } from "@/lib/reservations/de
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireStaffApi } from "@/lib/staff-request";
+import { readJsonBody } from "@/lib/http-input";
 
 async function loadReservation(id: string) {
   if (!isSupabaseConfigured()) {
@@ -46,6 +48,8 @@ export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
 
   if (!isGoTabConfigured()) {
@@ -60,11 +64,12 @@ export async function POST(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const body = (await req.json()) as {
+  const body = await readJsonBody<{
     action?: "deposit" | "day_of";
     phoneNumber?: string;
     depositCents?: number;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
   try {
     if (body.action === "deposit") {

@@ -4,8 +4,11 @@ import {
   clearGoTabMapCache,
   resolveGoTabMap,
 } from "@/lib/gotab/map-resolver";
+import { requireStaffApi } from "@/lib/staff-request";
 
 export async function GET(req: NextRequest) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   if (!isGoTabConfigured()) {
     return NextResponse.json({
       configured: false,
@@ -40,7 +43,9 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   if (!isGoTabConfigured()) {
     return NextResponse.json({ error: "GoTab not configured" }, { status: 503 });
   }

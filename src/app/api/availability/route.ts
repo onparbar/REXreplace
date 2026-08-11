@@ -17,6 +17,12 @@ import {
 } from "@/lib/supabase/reservation-queries";
 import type { Reservation } from "@/lib/types/reservation";
 
+function isIsoDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export async function GET(req: NextRequest) {
   const resourceCode = req.nextUrl.searchParams.get("resourceCode")?.trim();
   const date = req.nextUrl.searchParams.get("date")?.slice(0, 10);
@@ -24,7 +30,7 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("durationMinutes"),
   );
 
-  if (!resourceCode || !date || !durationMinutes) {
+  if (!resourceCode || !date || !durationMinutes || !isIsoDay(date)) {
     return NextResponse.json(
       { error: "resourceCode, date, and durationMinutes are required" },
       { status: 400 },
@@ -34,6 +40,23 @@ export async function GET(req: NextRequest) {
   const resource = resourceByCode(resourceCode);
   if (!resource) {
     return NextResponse.json({ error: "Unknown room" }, { status: 400 });
+  }
+  const durationHours = durationMinutes / 60;
+  if (
+    !Number.isInteger(durationHours) ||
+    durationHours < resource.minHours ||
+    durationHours > resource.maxHours ||
+    (resource.bookingType === "vip" && durationMinutes !== 120)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          resource.bookingType === "vip"
+            ? "VIP seating is reserved for two hours"
+            : `Duration must be a full hour between ${resource.minHours} and ${resource.maxHours} hours`,
+      },
+      { status: 400 },
+    );
   }
 
   let existing: Reservation[] = [];

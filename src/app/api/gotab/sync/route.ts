@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncGoTabForDay, syncGoTabPendingPayments } from "@/lib/gotab/sync";
 import { todayInVenue } from "@/lib/venue-time";
+import { requireStaffApi } from "@/lib/staff-request";
 
 export async function POST(req: NextRequest) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const day =
     req.nextUrl.searchParams.get("day") ?? todayInVenue();
   const origin = req.nextUrl.origin;

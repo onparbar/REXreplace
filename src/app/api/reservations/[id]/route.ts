@@ -15,16 +15,38 @@ import {
 } from "@/lib/reservations/map";
 import { endSingaSession } from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
+import { requireStaffApi } from "@/lib/staff-request";
+import { readJsonBody } from "@/lib/http-input";
+
+const VALID_STATUSES = new Set([
+  "pending_payment",
+  "confirmed",
+  "checked_in",
+  "completed",
+  "cancelled",
+  "no_show",
+]);
+const VALID_PAYMENT_STATUSES = new Set(["pending", "paid", "venue_pending"]);
 
 export async function PATCH(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
-  const body = (await req.json()) as {
+  const body = await readJsonBody<{
     status?: string;
     paymentStatus?: string;
-  };
+  }>(req);
+  if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  if (
+    (!body.status && !body.paymentStatus) ||
+    (body.status && !VALID_STATUSES.has(body.status)) ||
+    (body.paymentStatus && !VALID_PAYMENT_STATUSES.has(body.paymentStatus))
+  ) {
+    return NextResponse.json({ error: "Invalid reservation update" }, { status: 400 });
+  }
 
   if (!isSupabaseConfigured()) {
     const updated = demoUpdateReservation(id, {
@@ -71,9 +93,11 @@ export async function PATCH(
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
 
   if (!isSupabaseConfigured()) {
@@ -99,9 +123,11 @@ export async function GET(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
 
   if (!isSupabaseConfigured()) {

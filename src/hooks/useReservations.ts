@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import type { Reservation } from "@/lib/types/reservation";
+
+const RESERVATION_REFRESH_MS = 10_000;
+const GOTAB_SYNC_MS = 60_000;
 
 export function useReservations(dayIso: string) {
   const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -10,9 +12,9 @@ export function useReservations(dayIso: string) {
   const [error, setError] = useState<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
 
-  const fetchReservations = useCallback(async () => {
+  const fetchReservations = useCallback(async (background = false) => {
     setError(null);
-    setLoading(true);
+    if (!background) setLoading(true);
     try {
       const res = await fetch(`/api/reservations?day=${dayIso}`, {
         cache: "no-store",
@@ -28,7 +30,7 @@ export function useReservations(dayIso: string) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load");
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [dayIso]);
 
@@ -36,43 +38,37 @@ export function useReservations(dayIso: string) {
     let active = true;
     const timer = window.setTimeout(() => {
       if (!active) return;
-      void fetchReservations();
+      void fetchReservations(false);
       void fetch(`/api/gotab/sync?day=${dayIso}`, { method: "POST" }).then(
         () => {
-          if (active) void fetchReservations();
+          if (active) void fetchReservations(true);
         },
       );
     }, 0);
+    const refreshInterval = window.setInterval(() => {
+      if (active && document.visibilityState === "visible") {
+        void fetchReservations(true);
+      }
+    }, RESERVATION_REFRESH_MS);
+    const syncInterval = window.setInterval(() => {
+      if (active && document.visibilityState === "visible") {
+        void fetch(`/api/gotab/sync?day=${dayIso}`, { method: "POST" }).then(
+          () => {
+            if (active) void fetchReservations(true);
+          },
+        );
+      }
+    }, GOTAB_SYNC_MS);
+    const refreshOnFocus = () => {
+      if (active) void fetchReservations(true);
+    };
+    window.addEventListener("focus", refreshOnFocus);
     return () => {
       active = false;
       window.clearTimeout(timer);
-    };
-  }, [fetchReservations, dayIso]);
-
-  useEffect(() => {
-    if (!isSupabaseConfigured()) return;
-
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`reservations-realtime-${dayIso}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "reservations" },
-        () => {
-          fetchReservations();
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "singa_sessions" },
-        () => {
-          fetchReservations();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+      window.clearInterval(refreshInterval);
+      window.clearInterval(syncInterval);
+      window.removeEventListener("focus", refreshOnFocus);
     };
   }, [fetchReservations, dayIso]);
 
@@ -81,6 +77,6 @@ export function useReservations(dayIso: string) {
     loading,
     error,
     demoMode,
-    refetch: fetchReservations,
+    refetch: () => fetchReservations(false),
   };
 }
