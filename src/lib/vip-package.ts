@@ -25,13 +25,20 @@ export type VipCatalog = {
 };
 
 export type VipPackageRequest = {
-  platterOneCode: string;
-  platterOneQuantity: number;
-  platterTwoCode: string;
-  platterTwoQuantity: number;
+  foodItems?: VipFoodSelection[];
+  /** Legacy fields kept so an already-open checkout can still be submitted. */
+  platterOneCode?: string;
+  platterOneQuantity?: number;
+  platterTwoCode?: string;
+  platterTwoQuantity?: number;
   dessertQuantity: number;
   miniGolfQuantity: number;
   drinkCardCents: number;
+};
+
+export type VipFoodSelection = {
+  code: string;
+  quantity: number;
 };
 
 export type VipPackageLineItem = VipCatalogItem & {
@@ -109,35 +116,70 @@ function integerInRange(
   return value;
 }
 
+function requestedFoodItems(request: VipPackageRequest): VipFoodSelection[] {
+  if (Array.isArray(request.foodItems)) return request.foodItems;
+
+  return [
+    {
+      code: request.platterOneCode ?? "",
+      quantity: request.platterOneQuantity ?? 0,
+    },
+    {
+      code: request.platterTwoCode ?? "",
+      quantity: request.platterTwoQuantity ?? 0,
+    },
+  ].filter((item) => Boolean(item.code));
+}
+
+function aggregateFoodItems(
+  request: VipPackageRequest,
+  validateQuantities: boolean,
+): VipFoodSelection[] {
+  const quantities = new Map<string, number>();
+  for (const item of requestedFoodItems(request)) {
+    const quantity = validateQuantities
+      ? integerInRange(item.quantity, "Food platter quantity", 1, 10)
+      : Number.isInteger(item.quantity) && item.quantity > 0
+        ? item.quantity
+        : 0;
+    if (!item.code || quantity === 0) continue;
+    quantities.set(item.code, (quantities.get(item.code) ?? 0) + quantity);
+  }
+  return [...quantities].map(([code, quantity]) => ({ code, quantity }));
+}
+
 export function buildVipPackage(
   request: VipPackageRequest,
   catalog: VipCatalog,
 ): VipPackage {
-  if (!request.platterOneCode || !request.platterTwoCode) {
-    throw new VipPackageValidationError("Choose two food platter types");
+  const foodSelections = aggregateFoodItems(request, true);
+  const totalFoodQuantity = foodSelections.reduce(
+    (total, item) => total + item.quantity,
+    0,
+  );
+  if (totalFoodQuantity < 2) {
+    throw new VipPackageValidationError("Choose at least two food platters");
   }
-  const platterOne = catalog.platters.find(
-    (item) => item.code === request.platterOneCode,
-  );
-  const platterTwo = catalog.platters.find(
-    (item) => item.code === request.platterTwoCode,
-  );
-  if (!platterOne || !platterTwo) {
-    throw new VipPackageValidationError("Unknown food platter choice");
+  if (totalFoodQuantity > 20) {
+    throw new VipPackageValidationError(
+      "Food platter quantity cannot exceed 20",
+    );
   }
 
-  const platterOneQuantity = integerInRange(
-    request.platterOneQuantity,
-    "First platter quantity",
-    1,
-    10,
-  );
-  const platterTwoQuantity = integerInRange(
-    request.platterTwoQuantity,
-    "Second platter quantity",
-    1,
-    10,
-  );
+  const foodItems = foodSelections.map((selection) => {
+    const item = catalog.platters.find(
+      (catalogItem) => catalogItem.code === selection.code,
+    );
+    if (!item) {
+      throw new VipPackageValidationError("Unknown food platter choice");
+    }
+    return {
+      ...item,
+      category: "platter" as const,
+      quantity: selection.quantity,
+      totalCents: item.unitPriceCents * selection.quantity,
+    };
+  });
   const dessertQuantity = integerInRange(
     request.dessertQuantity,
     "Dessert platter quantity",
@@ -165,20 +207,7 @@ export function buildVipPackage(
     );
   }
 
-  const items: VipPackageLineItem[] = [
-    {
-      ...platterOne,
-      category: "platter",
-      quantity: platterOneQuantity,
-      totalCents: platterOne.unitPriceCents * platterOneQuantity,
-    },
-    {
-      ...platterTwo,
-      category: "platter",
-      quantity: platterTwoQuantity,
-      totalCents: platterTwo.unitPriceCents * platterTwoQuantity,
-    },
-  ];
+  const items: VipPackageLineItem[] = [...foodItems];
 
   if (dessertQuantity > 0) {
     items.push({
@@ -259,17 +288,19 @@ export function vipPackageRequestQuote(
   request: VipPackageRequest,
   catalog: VipCatalog,
 ): VipPackageQuote {
-  const platterOne = catalog.platters.find(
-    (item) => item.code === request.platterOneCode,
-  );
-  const platterTwo = catalog.platters.find(
-    (item) => item.code === request.platterTwoCode,
-  );
   const quantity = (value: number) =>
     Number.isInteger(value) && value > 0 ? value : 0;
+  const foodSubtotalCents = aggregateFoodItems(request, false).reduce(
+    (total, selection) => {
+      const platter = catalog.platters.find(
+        (item) => item.code === selection.code,
+      );
+      return total + (platter?.unitPriceCents ?? 0) * selection.quantity;
+    },
+    0,
+  );
   const taxableSubtotalCents =
-    (platterOne?.unitPriceCents ?? 0) * quantity(request.platterOneQuantity) +
-    (platterTwo?.unitPriceCents ?? 0) * quantity(request.platterTwoQuantity) +
+    foodSubtotalCents +
     catalog.dessert.unitPriceCents * quantity(request.dessertQuantity) +
     Math.max(0, request.drinkCardCents || 0);
   const spendSubtotalCents =

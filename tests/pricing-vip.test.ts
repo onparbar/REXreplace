@@ -44,12 +44,37 @@ describe("karaoke and VIP pricing", () => {
     expect(vip.totalCents).toBe(67_178);
   });
 
+  it("supports a flexible food list and keeps each quantity in the final package", () => {
+    const vip = buildVipPackage(
+      {
+        foodItems: [
+          { code: "wings", quantity: 1 },
+          { code: "fry-platters", quantity: 2 },
+          { code: "veggie-tray", quantity: 1 },
+        ],
+        dessertQuantity: 0,
+        miniGolfQuantity: 16,
+        drinkCardCents: 10_000,
+      },
+      EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+    );
+
+    expect(vip.items.filter((item) => item.category === "platter")).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: "wings", quantity: 1 }),
+        expect.objectContaining({ code: "fry-platters", quantity: 2 }),
+        expect.objectContaining({ code: "veggie-tray", quantity: 1 }),
+      ]),
+    );
+    expect(vip.spendSubtotalCents).toBe(58_900);
+    expect(vip.salesTaxCents).toBe(3_004);
+    expect(vip.gratuityCents).toBe(11_780);
+    expect(vip.totalCents).toBe(73_684);
+  });
+
   it("rejects minimum spend, drink-card, and mini-golf bypasses", () => {
     const base = {
-      platterOneCode: "wings",
-      platterOneQuantity: 1,
-      platterTwoCode: "wings",
-      platterTwoQuantity: 1,
+      foodItems: [{ code: "wings", quantity: 2 }],
       dessertQuantity: 0,
       miniGolfQuantity: 0,
       drinkCardCents: 0,
@@ -71,7 +96,11 @@ describe("karaoke and VIP pricing", () => {
     ).toThrow("16-pass bundle");
     expect(() =>
       buildVipPackage(
-        { ...base, platterOneQuantity: -1, drinkCardCents: 50_000 },
+        {
+          ...base,
+          foodItems: [{ code: "wings", quantity: -1 }],
+          drinkCardCents: 50_000,
+        },
         EVENT_HOST_VIP_CATALOG_SNAPSHOT,
       ),
     ).toThrow(VipPackageValidationError);
