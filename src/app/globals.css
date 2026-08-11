@@ -3635,6 +3635,7 @@ body:has(.customer-shell) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: end;
   gap: 0.35rem;
   min-height: 38px;
   padding: 0.5rem 0.8rem;
@@ -4221,6 +4222,8 @@ body:has(.customer-shell) {
 
   .customer-shell .customer-vip-food-picker .customer-vip-add-food {
     grid-column: 2;
+    width: fit-content;
+    justify-self: center;
   }
 
   .customer-shell .customer-vip-food-row {

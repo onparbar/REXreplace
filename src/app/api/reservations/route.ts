@@ -48,12 +48,20 @@ export async function GET(req: NextRequest) {
       const local = !isSupabaseConfigured()
         ? demoListReservationsInRange(from, to)
         : await fetchReservationsForVenueRange(from, to);
-      const schedule = await getImportedSchedule(from, to);
-      return NextResponse.json({
-        demo: !isSupabaseConfigured(),
-        reservations: mergeImportedReservations(local, schedule.reservations),
-        scheduleHealth: schedule.health,
-      });
+      try {
+        const schedule = await getImportedSchedule(from, to);
+        return NextResponse.json({
+          demo: !isSupabaseConfigured(),
+          reservations: mergeImportedReservations(local, schedule.reservations),
+          scheduleHealth: schedule.health,
+        });
+      } catch {
+        return NextResponse.json({
+          demo: !isSupabaseConfigured(),
+          reservations: local,
+          scheduleHealth: "unavailable",
+        });
+      }
     } catch (error) {
       return NextResponse.json(
         { error: error instanceof Error ? error.message : "Query failed" },
@@ -66,12 +74,20 @@ export async function GET(req: NextRequest) {
     const local = !isSupabaseConfigured()
       ? demoListReservations(dayIso)
       : await fetchReservationsForVenueDay(dayIso);
-    const schedule = await getImportedSchedule(dayIso, dayIso);
-    return NextResponse.json({
-      demo: !isSupabaseConfigured(),
-      reservations: mergeImportedReservations(local, schedule.reservations),
-      scheduleHealth: schedule.health,
-    });
+    try {
+      const schedule = await getImportedSchedule(dayIso, dayIso);
+      return NextResponse.json({
+        demo: !isSupabaseConfigured(),
+        reservations: mergeImportedReservations(local, schedule.reservations),
+        scheduleHealth: schedule.health,
+      });
+    } catch {
+      return NextResponse.json({
+        demo: !isSupabaseConfigured(),
+        reservations: local,
+        scheduleHealth: "unavailable",
+      });
+    }
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Query failed" },

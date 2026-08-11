@@ -127,7 +127,9 @@ export function CustomerRoomDetails({
         if (!res.ok) {
           setSlots([]);
           setSlotsError(
-            body.error?.includes("reservations")
+            body.error?.includes("Entertainment schedule")
+              ? "Online booking is briefly paused while we refresh event availability. Please check back shortly."
+              : body.error?.includes("reservations")
               ? "Booking system is still being set up. Please try again in a few minutes or call us to book."
               : (body.error ?? "Could not load available times"),
           );
