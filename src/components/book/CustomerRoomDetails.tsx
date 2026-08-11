@@ -404,11 +404,6 @@ export function CustomerRoomDetails({
         </div>
       </div>
 
-      <div className="customer-details-date-picker">
-        <p className="customer-control-label">Choose your date</p>
-        <CustomerDatePicker date={date} onChange={onDateChange} compact />
-      </div>
-
       {resource.bookingType === "vip" && (
         <div className="customer-vip-free-callout">
           <div className="customer-vip-free-callout-inner">
@@ -431,6 +426,11 @@ export function CustomerRoomDetails({
           </div>
         </div>
       )}
+
+      <div className="customer-details-date-picker">
+        <p className="customer-control-label">Choose your date</p>
+        <CustomerDatePicker date={date} onChange={onDateChange} compact />
+      </div>
 
       {resource.bookingType === "karaoke" && (
         <div className="customer-details-selects">

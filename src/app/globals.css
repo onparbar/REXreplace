@@ -4240,14 +4240,17 @@ body:has(.customer-shell) {
 
 .customer-shell-vip-details .customer-vip-free-callout {
   isolation: isolate;
-  width: min(820px, calc(100% - 2rem));
+  width: 100%;
   margin-top: 1rem;
   overflow: hidden;
   padding: 1.1rem 1.25rem;
-  border: 1px solid #66427d;
+  border: 2px solid #ff58b8;
   background: #211132;
   color: var(--vip-white);
-  box-shadow: 0 12px 28px rgb(8 3 15 / 0.28);
+  box-shadow: 0 0 0 1px rgb(255 179 223 / 0.34),
+    0 0 12px rgb(255 79 179 / 0.72),
+    0 0 30px rgb(143 99 255 / 0.4),
+    0 12px 28px rgb(8 3 15 / 0.32);
 }
 
 .customer-shell-vip-details .customer-vip-free-callout::before {
@@ -4356,9 +4359,8 @@ body:has(.customer-shell) {
 
 .customer-shell-vip-details .customer-vip-builder-heading .customer-details-subhead {
   color: #fff;
-  text-shadow: 0 0 4px rgb(255 255 255 / 0.78),
-    0 0 12px rgb(143 99 255 / 0.75),
-    0 0 22px rgb(255 79 179 / 0.45);
+  font-weight: 900;
+  text-shadow: none;
 }
 
 .customer-shell-vip-details .customer-date-choices button {
@@ -4992,7 +4994,10 @@ body:has(.customer-shell) {
 
   .customer-shell-vip-details .customer-vip-free-callout {
     padding: 1rem;
-    box-shadow: 0 10px 24px rgb(8 3 15 / 0.24);
+    box-shadow: 0 0 0 1px rgb(255 179 223 / 0.3),
+      0 0 10px rgb(255 79 179 / 0.66),
+      0 0 22px rgb(143 99 255 / 0.36),
+      0 10px 24px rgb(8 3 15 / 0.28);
   }
 
   .customer-shell-vip-details .customer-vip-free-callout-inner {
