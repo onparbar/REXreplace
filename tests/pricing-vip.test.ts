@@ -70,6 +70,27 @@ describe("karaoke and VIP pricing", () => {
     expect(vip.salesTaxCents).toBe(3_004);
     expect(vip.gratuityCents).toBe(11_780);
     expect(vip.totalCents).toBe(73_684);
+    expect(paymentChargeCents("vip", vip.totalCents, 100)).toBe(73_684);
+
+    const changedQuantities = buildVipPackage(
+      {
+        foodItems: [
+          { code: "wings", quantity: 2 },
+          { code: "fry-platters", quantity: 2 },
+          { code: "veggie-tray", quantity: 1 },
+        ],
+        dessertQuantity: 1,
+        miniGolfQuantity: 16,
+        drinkCardCents: 15_000,
+      },
+      EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+    );
+
+    expect(changedQuantities.totalCents).toBe(110_441);
+    expect(
+      paymentChargeCents("vip", changedQuantities.totalCents, 100),
+    ).toBe(110_441);
+    expect(changedQuantities.totalCents).not.toBe(vip.totalCents);
   });
 
   it("allows the minimum spend to be reached without food platters", () => {

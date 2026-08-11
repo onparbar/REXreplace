@@ -3534,7 +3534,7 @@ body:has(.customer-shell) {
 
 .customer-shell .customer-vip-builder-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.55rem;
   margin-top: 1.15rem;
   padding-top: 1.15rem;
