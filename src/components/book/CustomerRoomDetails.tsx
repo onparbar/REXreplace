@@ -410,10 +410,10 @@ export function CustomerRoomDetails({
             <div className="customer-vip-party-title">
               <span className="customer-vip-tap-mark" aria-hidden="true">
                 <Image
-                  src="/images/on-par-tap-logo.png"
+                  src="/images/on-par-tap-handle-black.png"
                   alt=""
-                  width={1560}
-                  height={800}
+                  width={1024}
+                  height={1024}
                 />
               </span>
               <strong>
@@ -422,10 +422,10 @@ export function CustomerRoomDetails({
               </strong>
               <span className="customer-vip-tap-mark" aria-hidden="true">
                 <Image
-                  src="/images/on-par-tap-logo.png"
+                  src="/images/on-par-tap-handle-black.png"
                   alt=""
-                  width={1560}
-                  height={800}
+                  width={1024}
+                  height={1024}
                 />
               </span>
             </div>

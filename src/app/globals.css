@@ -3467,10 +3467,11 @@ body:has(.customer-shell) {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: auto;
+  width: 54px;
   max-width: none;
-  height: 58px;
-  filter: brightness(0);
+  height: 54px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
   transform: translate(-50%, -50%);
 }
 
@@ -4333,7 +4334,8 @@ body:has(.customer-shell) {
   }
 
   .customer-shell .customer-vip-tap-mark img {
-    height: 50px;
+    width: 46px;
+    height: 46px;
   }
 
   .customer-shell .customer-vip-party-title strong {
