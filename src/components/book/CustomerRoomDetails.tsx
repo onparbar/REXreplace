@@ -12,7 +12,6 @@ import {
   LockKeyhole,
   Minus,
   Plus,
-  Sparkles,
   Trash2,
   UtensilsCrossed,
   Users,
@@ -409,12 +408,26 @@ export function CustomerRoomDetails({
         <div className="customer-vip-free-callout">
           <div>
             <div className="customer-vip-party-title">
-              <Sparkles size={24} strokeWidth={2.5} aria-hidden="true" />
+              <span className="customer-vip-tap-mark" aria-hidden="true">
+                <Image
+                  src="/images/on-par-tap-logo.png"
+                  alt=""
+                  width={1560}
+                  height={800}
+                />
+              </span>
               <strong>
                 <span>Your party</span>
                 <span>starts here.</span>
               </strong>
-              <Sparkles size={24} strokeWidth={2.5} aria-hidden="true" />
+              <span className="customer-vip-tap-mark" aria-hidden="true">
+                <Image
+                  src="/images/on-par-tap-logo.png"
+                  alt=""
+                  width={1560}
+                  height={800}
+                />
+              </span>
             </div>
             <p>Everything below is included free:</p>
             <ul>
