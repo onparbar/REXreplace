@@ -4202,25 +4202,26 @@ body:has(.customer-shell) {
 .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
   position: absolute;
   z-index: -1;
-  top: 515px;
-  width: 185px;
-  height: 230px;
+  top: 465px;
+  width: 280px;
+  height: 340px;
+  pointer-events: none;
   background-color: transparent;
   background-image: url("/images/on-par-tap-handle-neon.png");
   background-position: center;
-  background-size: contain;
+  background-size: 122%;
   background-repeat: no-repeat;
   filter: drop-shadow(0 0 16px rgb(255 30 177 / 0.7));
   content: "";
 }
 
 .customer-shell-vip-details .customer-shell-main.customer-shell-details::before {
-  left: 4px;
+  left: -18px;
   transform: rotate(-7deg);
 }
 
 .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
-  right: 4px;
+  right: -18px;
   transform: rotate(7deg);
 }
 
@@ -4309,12 +4310,13 @@ body:has(.customer-shell) {
 
 .customer-shell-vip-details .customer-vip-party-title strong span:last-child {
   margin-top: 0.08em;
-  color: #ff70c6;
-  -webkit-text-stroke: 1px #ffb6e2;
-  paint-order: stroke fill;
-  text-shadow: 0 0 4px rgb(255 255 255 / 0.78),
-    0 0 12px rgb(255 79 179 / 0.9),
-    0 0 26px rgb(255 79 179 / 0.66);
+  color: #ff62c0;
+  -webkit-font-smoothing: antialiased;
+  text-shadow: 0 0 1px #fff,
+    0 0 5px rgb(255 255 255 / 0.72),
+    0 0 10px rgb(255 62 181 / 0.96),
+    0 0 20px rgb(255 42 165 / 0.74),
+    0 0 34px rgb(255 42 165 / 0.48);
 }
 
 .customer-shell-vip-details .customer-vip-free-callout p {
@@ -4727,6 +4729,24 @@ body:has(.customer-shell) {
   display: none;
 }
 
+@media (min-width: 801px) and (max-width: 1050px) {
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::before,
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
+    top: 480px;
+    width: 230px;
+    height: 300px;
+    background-size: 126%;
+  }
+
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::before {
+    left: -28px;
+  }
+
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
+    right: -28px;
+  }
+}
+
 @media (max-width: 800px) {
   .customer-shell .customer-topbar {
     min-height: 70px;
@@ -4990,7 +5010,21 @@ body:has(.customer-shell) {
 
   .customer-shell-vip-details .customer-shell-main.customer-shell-details::before,
   .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
-    display: none;
+    display: block;
+    z-index: 2;
+    top: 380px;
+    width: 112px;
+    height: 145px;
+    background-size: 136%;
+    filter: drop-shadow(0 0 12px rgb(255 30 177 / 0.68));
+  }
+
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::before {
+    left: -18px;
+  }
+
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
+    right: -18px;
   }
 
   .customer-shell-vip-details .customer-details-header {
@@ -5037,6 +5071,18 @@ body:has(.customer-shell) {
 }
 
 @media (max-width: 390px) {
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::before,
+  .customer-shell-vip-details .customer-shell-main.customer-shell-details::after {
+    top: 384px;
+    width: 92px;
+    height: 132px;
+    background-size: 138%;
+  }
+
+  .customer-shell-vip-details .customer-vip-party-title strong {
+    font-size: 1.78rem;
+  }
+
   .customer-shell .customer-hero h1 {
     font-size: 2.6rem;
   }
