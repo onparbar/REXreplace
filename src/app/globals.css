@@ -4297,9 +4297,12 @@ body:has(.customer-shell) {
   text-shadow: none;
 }
 
-.customer-shell-vip-details .customer-vip-party-accent {
+.customer-shell-vip-details
+  .customer-vip-party-title
+  strong
+  span.customer-vip-party-accent {
   margin-top: 0.12em;
-  color: var(--vip-pink-soft);
+  color: var(--vip-white);
 }
 
 .customer-shell-vip-details .customer-vip-free-callout p {

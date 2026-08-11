@@ -421,7 +421,7 @@ export function CustomerRoomDetails({
                   </span>
                 </strong>
               </div>
-              <p>Everything below is included free:</p>
+              <p>Included with your VIP reservation:</p>
             </div>
             <ul>
               {VIP_PACKAGE_INCLUDED.map((item) => (
