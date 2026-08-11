@@ -34,7 +34,7 @@ export const RESOURCES: ResourceDef[] = [
     maxHours: 6,
     hourlyRateCents: 3900,
     sortOrder: 10,
-    imageUrl: "https://assets.reservewithrex.com/1717432416957.jpeg",
+    imageUrl: "/images/disco-inferno.jpg",
     imageGradient: "linear-gradient(135deg, #1a0a2e 0%, #ff6b9d 50%, #feca57 100%)",
   },
   {
@@ -47,7 +47,7 @@ export const RESOURCES: ResourceDef[] = [
     maxHours: 6,
     hourlyRateCents: 3900,
     sortOrder: 20,
-    imageUrl: "https://assets.reservewithrex.com/1717432444573.jpeg",
+    imageUrl: "/images/gem-room.jpg",
     imageGradient: "linear-gradient(135deg, #0f2027 0%, #2c5364 50%, #7dd3fc 100%)",
   },
   {
@@ -60,7 +60,7 @@ export const RESOURCES: ResourceDef[] = [
     maxHours: 6,
     hourlyRateCents: 3500,
     sortOrder: 30,
-    imageUrl: "https://assets.reservewithrex.com/1717432399003.jpeg",
+    imageUrl: "/images/ocean-room.jpg",
     imageGradient: "linear-gradient(135deg, #0c1445 0%, #1e6f9f 60%, #7fdbff 100%)",
   },
   {
@@ -73,7 +73,7 @@ export const RESOURCES: ResourceDef[] = [
     maxHours: 6,
     hourlyRateCents: 3500,
     sortOrder: 40,
-    imageUrl: "https://assets.reservewithrex.com/1717432459804.jpeg",
+    imageUrl: "/images/prime-room.jpg",
     imageGradient: "linear-gradient(135deg, #1a1a2e 0%, #4a1942 50%, #c9184a 100%)",
   },
   {
@@ -86,7 +86,7 @@ export const RESOURCES: ResourceDef[] = [
     maxHours: 6,
     hourlyRateCents: 3500,
     sortOrder: 50,
-    imageUrl: "https://assets.reservewithrex.com/1717432429706.jpeg",
+    imageUrl: "/images/royal-room.jpg",
     imageGradient: "linear-gradient(135deg, #2d1b69 0%, #6b2d5c 50%, #d4a574 100%)",
   },
   {
