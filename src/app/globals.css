@@ -5213,8 +5213,15 @@ body:has(.customer-shell) {
   background: #0a0a0a;
   color: #fff;
   padding: 2rem 1.25rem 3rem;
-  max-width: 520px;
+  width: 100%;
   margin: 0 auto;
+}
+
+.checkin-page > * {
+  width: 100%;
+  max-width: 520px;
+  margin-right: auto;
+  margin-left: auto;
 }
 
 .checkin-header {
@@ -5590,6 +5597,169 @@ body:has(.customer-shell) {
 .checkin-help button:disabled {
   cursor: default;
   opacity: 0.72;
+}
+
+/* 31.5-inch 16:9 kiosk rotated to a 9:16 portrait canvas. */
+@media (orientation: portrait) and (min-width: 600px) and (min-height: 900px) {
+  .checkin-page {
+    min-height: 100dvh;
+    padding: clamp(3rem, 4.5vh, 5rem) clamp(3rem, 8vw, 7rem)
+      clamp(3rem, 5vh, 5.5rem);
+  }
+
+  .checkin-page > * {
+    max-width: 84vw;
+  }
+
+  .checkin-header {
+    margin-bottom: clamp(2.5rem, 4vh, 4.25rem);
+  }
+
+  .checkin-logo {
+    height: clamp(82px, 7vh, 112px);
+    margin-bottom: clamp(1.5rem, 2.2vh, 2.5rem);
+  }
+
+  .checkin-header h1 {
+    margin-bottom: 0.85rem;
+    font-size: clamp(2.5rem, 4vw, 3.75rem);
+  }
+
+  .checkin-header p {
+    font-size: clamp(1.25rem, 2vw, 1.65rem);
+  }
+
+  .checkin-payment-notice {
+    margin-bottom: 2rem;
+    padding: 1.25rem 1.4rem;
+    font-size: 1.15rem;
+  }
+
+  .checkin-form label {
+    gap: 0.65rem;
+    margin-bottom: 1.5rem;
+    font-size: clamp(1.05rem, 1.7vw, 1.35rem);
+    font-weight: 700;
+  }
+
+  .checkin-form input {
+    min-height: clamp(74px, 7vh, 92px);
+    padding: 1.1rem 1.35rem;
+    border-radius: 12px;
+    font-size: clamp(1.5rem, 2.5vw, 2rem);
+  }
+
+  .checkin-form .customer-cta,
+  .checkin-match-card .customer-cta,
+  .checkin-success .customer-cta,
+  .checkin-link-button,
+  .checkin-secondary {
+    min-height: clamp(72px, 6.5vh, 88px);
+    font-size: clamp(1.25rem, 2vw, 1.6rem);
+  }
+
+  .checkin-note {
+    margin-top: 1.5rem;
+    font-size: clamp(1rem, 1.6vw, 1.25rem);
+    line-height: 1.55;
+  }
+
+  .checkin-matches {
+    margin-top: 3rem;
+  }
+
+  .checkin-matches h2,
+  .checkin-empty h2 {
+    margin-bottom: 1.2rem;
+    font-size: clamp(1.7rem, 2.7vw, 2.25rem);
+  }
+
+  .checkin-match-list {
+    gap: 1.25rem;
+  }
+
+  .checkin-match-card,
+  .checkin-empty {
+    padding: clamp(1.4rem, 2.5vw, 2rem);
+  }
+
+  .checkin-match-card h3 {
+    font-size: clamp(1.5rem, 2.3vw, 1.9rem);
+  }
+
+  .checkin-guest,
+  .checkin-match-time,
+  .checkin-match-status,
+  .checkin-empty p,
+  .checkin-instruction {
+    font-size: clamp(1.05rem, 1.65vw, 1.3rem);
+  }
+
+  .checkin-success h2 {
+    font-size: clamp(2rem, 3.2vw, 2.8rem);
+  }
+
+  .checkin-remaining {
+    font-size: clamp(1.2rem, 2vw, 1.55rem);
+  }
+
+  .checkin-code-display {
+    padding: clamp(2rem, 4vw, 3rem);
+    border-radius: 18px;
+    font-size: clamp(4.5rem, 10vw, 7.5rem);
+  }
+
+  .checkin-help {
+    margin-top: clamp(8rem, 14vh, 14rem);
+    padding-top: 2rem;
+  }
+
+  .checkin-help p {
+    margin-bottom: 1rem;
+    font-size: clamp(1rem, 1.55vw, 1.25rem);
+  }
+
+  .checkin-help button,
+  .checkin-extension-trigger {
+    min-height: clamp(68px, 6vh, 82px);
+    font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+  }
+
+  .checkin-extension {
+    margin-top: 1.25rem;
+  }
+
+  .checkin-extension-panel {
+    padding: clamp(1.5rem, 2.6vw, 2rem);
+  }
+
+  .checkin-extension-heading h2 {
+    font-size: clamp(1.55rem, 2.5vw, 2rem);
+  }
+
+  .checkin-extension-heading p,
+  .checkin-extension-form label,
+  .checkin-extension-rooms > p,
+  .checkin-extension-empty {
+    font-size: clamp(1rem, 1.55vw, 1.25rem);
+  }
+
+  .checkin-extension-form {
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 0.34fr);
+    gap: 1rem;
+  }
+
+  .checkin-extension-form input,
+  .checkin-extension-form select {
+    min-height: 68px;
+    font-size: 1.2rem;
+  }
+
+  .checkin-extension-form .customer-cta,
+  .checkin-extension-rooms > button {
+    min-height: 72px;
+    font-size: 1.15rem;
+  }
 }
 
 .karaoke-help-banner {
