@@ -3256,6 +3256,127 @@ body:has(.customer-shell) {
   font-size: 0.82rem;
 }
 
+.customer-shell .customer-policy-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-top: 1.25rem;
+  padding: 1.1rem 0 0.25rem;
+  border-top: 1px solid #c9c4ba;
+  color: #625e57;
+}
+
+.customer-shell .customer-policy-footer > div {
+  max-width: 760px;
+}
+
+.customer-shell .customer-policy-footer p {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.55;
+}
+
+.customer-shell .customer-policy-footer p + p {
+  margin-top: 0.35rem;
+  color: #3f3b36;
+  font-weight: 700;
+}
+
+.customer-policy-link {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 0.2rem 0;
+  background: transparent;
+  color: #171717;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.customer-policy-link:hover {
+  color: #a32448;
+}
+
+.customer-policy-link:focus-visible,
+.customer-policy-close:focus-visible {
+  outline: 3px solid #111;
+  outline-offset: 3px;
+}
+
+.customer-policy-backdrop {
+  position: fixed;
+  z-index: 1450;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgb(14 12 16 / 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.customer-policy-dialog {
+  width: min(100%, 640px);
+  max-height: calc(100svh - 2.5rem);
+  overflow-y: auto;
+  border: 1px solid #262326;
+  border-radius: 8px;
+  padding: clamp(1.4rem, 4vw, 2.2rem);
+  background: #fff8fb;
+  color: #201b1e;
+  box-shadow: 0 24px 72px rgb(0 0 0 / 0.35);
+}
+
+.customer-policy-dialog > .customer-eyebrow {
+  margin: 0 0 0.35rem;
+  color: #a32448;
+}
+
+.customer-policy-dialog h2 {
+  margin: 0;
+  font-size: clamp(1.55rem, 4vw, 2rem);
+  line-height: 1.1;
+}
+
+.customer-policy-sections {
+  display: grid;
+  gap: 0;
+  margin: 1.35rem 0 1.5rem;
+  border-top: 1px solid #d8cbd1;
+}
+
+.customer-policy-sections section {
+  padding: 0.9rem 0;
+  border-bottom: 1px solid #d8cbd1;
+}
+
+.customer-policy-sections h3 {
+  margin: 0 0 0.3rem;
+  font-size: 0.9rem;
+}
+
+.customer-policy-sections p {
+  margin: 0;
+  color: #5d5056;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.customer-policy-close {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #171717;
+  border-radius: 6px;
+  background: #171717;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .customer-shell .customer-inquiry {
   min-height: 340px;
   padding: 4rem;
@@ -5035,6 +5156,12 @@ body:has(.customer-shell) {
 
   .customer-shell .customer-about > div + div {
     margin-top: 1.5rem;
+  }
+
+  .customer-shell .customer-policy-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.75rem;
   }
 
   .customer-shell .customer-inquiry {

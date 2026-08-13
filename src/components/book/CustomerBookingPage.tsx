@@ -82,6 +82,7 @@ export function CustomerBookingPage() {
   const [guestPhone, setGuestPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showBookingPolicy, setShowBookingPolicy] = useState(false);
   const [oceanMermaidState, setOceanMermaidState] =
     useState<OceanMermaidState>("waiting");
   const oceanRoomImageRef = useRef<HTMLDivElement | null>(null);
@@ -541,6 +542,30 @@ export function CustomerBookingPage() {
                     <p className="customer-about-note">Reservations are non-refundable.</p>
                   </div>
                 </footer>
+
+                <footer className="customer-policy-footer">
+                  <div>
+                    <p>
+                      By continuing to payment, you consent to transactional SMS
+                      messages about checkout, booking confirmation, reservation
+                      changes, and check-in for karaoke or VIP bookings. Message
+                      and data rates may apply. Reply STOP to opt out.
+                    </p>
+                    <p>
+                      Hours: Sunday-Thursday 11:00 AM-11:00 PM; Friday-Saturday
+                      11:00 AM-1:00 AM. Reservation changes must be made at least
+                      24 hours before the scheduled start time.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="customer-policy-link"
+                    aria-haspopup="dialog"
+                    onClick={() => setShowBookingPolicy(true)}
+                  >
+                    Refund &amp; reservation policy
+                  </button>
+                </footer>
               </>
           </main>
         </>
@@ -568,6 +593,72 @@ export function CustomerBookingPage() {
             error={error}
             onSubmit={submitBooking}
           />
+        </div>
+      )}
+
+      {showBookingPolicy && (
+        <div
+          className="customer-policy-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowBookingPolicy(false);
+            }
+          }}
+        >
+          <div
+            className="customer-policy-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-policy-title"
+          >
+            <p className="customer-eyebrow">Before you book</p>
+            <h2 id="customer-policy-title">Refund &amp; reservation policy</h2>
+            <div className="customer-policy-sections">
+              <section>
+                <h3>Refunds and changes</h3>
+                <p>
+                  All karaoke and VIP reservations are non-refundable and
+                  cannot be cancelled. Changes must be made through the link in
+                  your confirmation at least 24 hours before the scheduled
+                  start time and remain subject to availability. Changes are
+                  not available inside 24 hours.
+                </p>
+              </section>
+              <section>
+                <h3>VIP packages</h3>
+                <p>
+                  VIP food, drink, and activity selections and quantities are
+                  final once payment is completed and cannot be changed.
+                </p>
+              </section>
+              <section>
+                <h3>Venue hours and age policy</h3>
+                <p>
+                  Sunday through Thursday: 11:00 AM-11:00 PM. Friday and
+                  Saturday: 11:00 AM-1:00 AM. On Par is family-friendly for all
+                  ages Sunday through Thursday and is 21+ after 10:00 PM on
+                  Friday and Saturday.
+                </p>
+              </section>
+              <section>
+                <h3>Booking texts</h3>
+                <p>
+                  By continuing to payment, you consent to transactional SMS
+                  messages for checkout, booking confirmations, reservation
+                  updates, and check-in. Message and data rates may apply. Reply
+                  STOP to opt out.
+                </p>
+              </section>
+            </div>
+            <button
+              type="button"
+              className="customer-policy-close"
+              onClick={() => setShowBookingPolicy(false)}
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
     </div>
