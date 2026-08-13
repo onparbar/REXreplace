@@ -3050,17 +3050,121 @@ body:has(.customer-shell) {
   transition: transform 260ms ease;
 }
 
+.customer-shell .ocean-room-image .ocean-room-mermaid {
+  position: absolute;
+  z-index: 1;
+  top: 44%;
+  left: 0;
+  width: clamp(132px, 47%, 230px);
+  aspect-ratio: 900 / 506;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 0 8px rgb(103 232 249 / 0.72))
+    drop-shadow(0 4px 8px rgb(0 25 54 / 0.42));
+  transform: translate3d(-120%, -50%, 0) rotate(-2deg);
+  animation: ocean-mermaid-swim 5.4s cubic-bezier(0.3, 0.02, 0.68, 0.99)
+    forwards;
+  will-change: transform, opacity;
+}
+
+.customer-shell .ocean-room-image .ocean-room-mermaid-part {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  will-change: transform;
+}
+
+.customer-shell .ocean-room-image .ocean-room-mermaid-fin {
+  clip-path: polygon(0 0, 34% 0, 43% 100%, 0 100%);
+  transform-origin: 38% 58%;
+  animation: ocean-mermaid-fin-wave 1.05s ease-in-out infinite;
+}
+
+.customer-shell .ocean-room-image .ocean-room-mermaid-tail {
+  clip-path: polygon(28% 0, 75% 0, 74% 100%, 32% 100%);
+  transform-origin: 70% 58%;
+  animation: ocean-mermaid-tail-wave 1.05s ease-in-out infinite;
+}
+
+.customer-shell .ocean-room-image .ocean-room-mermaid-body {
+  clip-path: polygon(67% 0, 100% 0, 100% 100%, 67% 100%);
+  transform-origin: 78% 55%;
+  animation: ocean-mermaid-body-stroke 1.05s ease-in-out infinite;
+}
+
+@keyframes ocean-mermaid-swim {
+  0% {
+    opacity: 0;
+    transform: translate3d(-120%, -44%, 0) rotate(-3deg);
+  }
+
+  10% {
+    opacity: 0.92;
+  }
+
+  82% {
+    opacity: 0.92;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(330%, -60%, 0) rotate(2deg);
+  }
+}
+
+@keyframes ocean-mermaid-fin-wave {
+  0%,
+  100% {
+    transform: translateY(-5px) rotate(-5deg) scaleY(0.95);
+  }
+
+  50% {
+    transform: translateY(6px) rotate(7deg) scaleY(1.06);
+  }
+}
+
+@keyframes ocean-mermaid-tail-wave {
+  0%,
+  100% {
+    transform: translateY(-2px) rotate(-1.8deg) skewY(-1.5deg);
+  }
+
+  50% {
+    transform: translateY(3px) rotate(2.4deg) skewY(1.5deg);
+  }
+}
+
+@keyframes ocean-mermaid-body-stroke {
+  0%,
+  100% {
+    transform: translateY(-1px) rotate(-0.35deg);
+  }
+
+  50% {
+    transform: translateY(1px) rotate(0.35deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customer-shell .ocean-room-image .ocean-room-mermaid {
+    display: none;
+  }
+}
+
 .customer-shell .customer-package-image.vip-image img {
   object-position: left center;
   transform: scale(1.18);
   transform-origin: left center;
 }
 
-.customer-shell .customer-package-card:hover .customer-package-image img {
+.customer-shell .customer-package-card:hover .customer-package-image > img {
   transform: scale(1.035);
 }
 
-.customer-shell .customer-package-card:hover .customer-package-image.vip-image img {
+.customer-shell .customer-package-card:hover .customer-package-image.vip-image > img {
   transform: scale(1.22);
 }
 

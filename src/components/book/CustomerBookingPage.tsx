@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -35,6 +35,7 @@ import { todayInVenue } from "@/lib/venue-time";
 
 type TypeFilter = "all" | "karaoke" | "vip";
 type Step = "packages" | "details";
+type OceanMermaidState = "waiting" | "swimming" | "finished";
 
 function hashToFilter(hash: string): TypeFilter {
   const h = decodeURIComponent(hash.replace(/^#/, "")).toLowerCase();
@@ -82,6 +83,9 @@ export function CustomerBookingPage() {
   const [guestPhone, setGuestPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [oceanMermaidState, setOceanMermaidState] =
+    useState<OceanMermaidState>("waiting");
+  const oceanRoomImageRef = useRef<HTMLDivElement | null>(null);
 
   const syncUrl = useCallback(
     (patch: { date?: string; guests?: number; room?: string | null }) => {
@@ -108,6 +112,31 @@ export function CustomerBookingPage() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  useEffect(() => {
+    if (
+      step !== "packages" ||
+      oceanMermaidState !== "waiting" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const oceanRoomImage = oceanRoomImageRef.current;
+    if (!oceanRoomImage) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        setOceanMermaidState("swimming");
+      },
+      { threshold: 0.55 },
+    );
+
+    observer.observe(oceanRoomImage);
+    return () => observer.disconnect();
+  }, [oceanMermaidState, step, typeFilter]);
 
   const rooms = useMemo(() => {
     return RESOURCES.filter((r) => {
@@ -384,9 +413,11 @@ export function CustomerBookingPage() {
                               onClick={() => selectRoom(room)}
                             >
                                 <div
+                                  ref={room.code === "OR" ? oceanRoomImageRef : undefined}
                                   className={cn(
                                     "customer-package-image",
                                     room.bookingType === "vip" && "vip-image",
+                                    room.code === "OR" && "ocean-room-image",
                                   )}
                                 >
                                 {room.imageUrl ? (
@@ -406,6 +437,37 @@ export function CustomerBookingPage() {
                                     }}
                                   />
                                 )}
+                                {room.code === "OR" &&
+                                  oceanMermaidState === "swimming" && (
+                                    <span
+                                      className="ocean-room-mermaid"
+                                      aria-hidden="true"
+                                      onAnimationEnd={() =>
+                                        setOceanMermaidState("finished")
+                                      }
+                                    >
+                                      {(
+                                        [
+                                          "fin",
+                                          "tail",
+                                          "body",
+                                        ] as const
+                                      ).map((part) => (
+                                        <Image
+                                          className={cn(
+                                            "ocean-room-mermaid-part",
+                                            `ocean-room-mermaid-${part}`,
+                                          )}
+                                          src="/images/ocean-mermaid-easter-egg.png"
+                                          alt=""
+                                          width={900}
+                                          height={506}
+                                          unoptimized
+                                          key={part}
+                                        />
+                                      ))}
+                                    </span>
+                                  )}
                                 <span className="customer-package-type">
                                   {room.bookingType === "vip"
                                     ? "VIP section"
