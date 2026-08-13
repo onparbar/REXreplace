@@ -36,25 +36,76 @@ async function loadReservation(id: string): Promise<Reservation | null> {
 
 async function finalizePaidModification(
   reservation: Reservation,
-  replacesReservationId: string,
-): Promise<Reservation> {
-  const note = completedModificationNote(replacesReservationId);
+  modification: NonNullable<ReturnType<typeof parsePendingModification>>,
+): Promise<{ reservation: Reservation; finalized: boolean }> {
+  const replacesReservationId = modification.replacesReservationId;
+  const modificationKind = modification.modificationKind ?? "reservation_change";
+  const note = completedModificationNote(
+    modificationKind === "vip_addons"
+      ? reservation.id
+      : replacesReservationId,
+  );
   if (!isSupabaseConfigured()) {
+    if (modificationKind === "vip_addons") {
+      const updated = demoUpdateReservation(reservation.id, {
+        vipAddon: modification.nextVipAddon,
+        priceCents: modification.nextTotalCents,
+        notes: modification.previousNotes ?? null,
+        gotabSyncStatus: "modification_paid",
+      });
+      if (!updated) throw new Error("VIP reservation not found");
+      return { reservation: updated, finalized: true };
+    }
     demoDeleteReservation(replacesReservationId);
-    return demoUpdateReservation(reservation.id, {
-      notes: note,
-      gotabSyncStatus: "modification_paid",
-    }) ?? reservation;
+    return {
+      reservation:
+        demoUpdateReservation(reservation.id, {
+          notes: note,
+          gotabSyncStatus: "modification_paid",
+        }) ?? reservation,
+      finalized: true,
+    };
   }
 
   const supabase = createAdminClient();
+  if (modificationKind === "vip_addons") {
+    const { data, error } = await supabase
+      .from("reservations")
+      .update({
+        vip_addon: modification.nextVipAddon,
+        price_cents: modification.nextTotalCents,
+        notes: modification.previousNotes ?? null,
+        gotab_sync_status: "modification_paid",
+      })
+      .eq("id", reservation.id)
+      .eq("notes", reservation.notes ?? "")
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) {
+      return {
+        reservation: rowToReservation(data as ReservationRow),
+        finalized: true,
+      };
+    }
+    const latest = await loadReservation(reservation.id);
+    if (
+      latest &&
+      !parsePendingModification(latest.notes) &&
+      latest.vipAddon === modification.nextVipAddon &&
+      latest.priceCents === modification.nextTotalCents
+    ) {
+      return { reservation: latest, finalized: false };
+    }
+    throw new Error("VIP add-on payment could not be applied");
+  }
   const data = await finalizePaidReplacementAtomically(
     supabase,
     reservation.id,
     replacesReservationId,
     note,
   );
-  return rowToReservation(data);
+  return { reservation: rowToReservation(data), finalized: true };
 }
 
 /** After GoTab payment - receipt SMS. */
@@ -68,10 +119,12 @@ export async function notifyBookingPaid(
   if (isCompletedModification(reservation.notes)) return;
   const modification = parsePendingModification(reservation.notes);
   if (modification) {
-    const updated = await finalizePaidModification(
+    const result = await finalizePaidModification(
       { ...reservation, paymentStatus: "paid", status: "confirmed" },
-      modification.replacesReservationId,
+      modification,
     );
+    if (!result.finalized) return;
+    const updated = result.reservation;
     await Promise.all([
       updated.guestPhone
         ? sendSms(

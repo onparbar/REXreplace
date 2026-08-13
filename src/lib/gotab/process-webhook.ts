@@ -8,7 +8,8 @@ import {
 } from "@/lib/booking/fulfill-paid";
 import type { GoTabWebhookPayload } from "./webhook";
 import { syncGoTabForDay } from "./sync";
-import { todayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue, todayInVenue } from "@/lib/venue-time";
+import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 
 async function findReservationByTabUuid(tabUuid: string) {
   if (!isSupabaseConfigured()) {
@@ -27,6 +28,23 @@ async function findReservationByTabUuid(tabUuid: string) {
 async function markPaidByTabUuid(tabUuid: string, requestOrigin?: string) {
   const reservation = await findReservationByTabUuid(tabUuid);
   if (!reservation) return { ok: false, reason: "no_linked_reservation" };
+
+  const pendingVipAddons =
+    parsePendingModification(reservation.notes)?.modificationKind ===
+    "vip_addons";
+  if (pendingVipAddons) {
+    await syncGoTabForDay(
+      operatingDayInVenue(reservation.startsAt),
+      requestOrigin,
+    );
+    const refreshed = await findReservationByTabUuid(tabUuid);
+    const fulfilled =
+      parsePendingModification(refreshed?.notes)?.modificationKind !==
+      "vip_addons";
+    return fulfilled
+      ? { ok: true, reservationId: reservation.id }
+      : { ok: false, reason: "vip_addon_payment_not_fully_reconciled" };
+  }
 
   const wasPaid = reservation.paymentStatus === "paid";
   const updated = await markReservationPaid(reservation.id, {

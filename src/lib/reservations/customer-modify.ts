@@ -10,6 +10,7 @@ import {
   mergeImportedReservations,
 } from "@/lib/entertainment-schedule/client";
 import { sendBookingConfirmationEmail } from "@/lib/email/send";
+import { getVipCatalog } from "@/lib/event-host/vip-catalog";
 import {
   availableSlotsForResource,
   overlapsExisting,
@@ -23,7 +24,10 @@ import {
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
-import { encodePendingModification } from "@/lib/reservations/modification-metadata";
+import {
+  encodePendingModification,
+  parsePendingModification,
+} from "@/lib/reservations/modification-metadata";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import {
   buildModificationPaymentSms,
@@ -42,10 +46,16 @@ import {
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
-import { parseVipPackage } from "@/lib/vip-package";
 import {
-  vipStartPolicyError,
-} from "@/lib/vip-booking-policy";
+  buildVipPackageIncrease,
+  encodeVipPackage,
+  parseVipPackage,
+  type VipCatalog,
+  type VipPackage,
+  type VipPackageIncrease,
+  type VipPackageLineItem,
+  type VipPackageRequest,
+} from "@/lib/vip-package";
 import {
   CUSTOMER_MODIFICATION_LEAD_MINUTES,
   customerModificationStartError,
@@ -93,6 +103,8 @@ export type CustomerModifyPayload = {
   payUrl?: string | null;
   smsSent?: boolean;
   emailSent?: boolean;
+  vipCatalog?: VipCatalog;
+  vipPackage?: VipPackage;
 };
 
 type ProposedChange = {
@@ -138,6 +150,12 @@ function modificationBlockedReason(reservation: Reservation): string | null {
   if (reservation.paymentStatus !== "paid") {
     return "Complete payment before changing this reservation.";
   }
+  if (
+    parsePendingModification(reservation.notes)?.modificationKind ===
+    "vip_addons"
+  ) {
+    return "A VIP add-on payment is already pending. Use the GoTab link in your text to finish it.";
+  }
   if (new Date(reservation.endsAt) <= new Date()) {
     return "This reservation has already ended and can no longer be changed.";
   }
@@ -146,6 +164,14 @@ function modificationBlockedReason(reservation: Reservation): string | null {
   );
   if (changePolicyError) return changePolicyError;
   return null;
+}
+
+function requireVipPackage(reservation: Reservation): VipPackage {
+  const vipPackage = parseVipPackage(reservation.vipAddon);
+  if (!vipPackage) {
+    throw new Error("This VIP package cannot be modified online");
+  }
+  return vipPackage;
 }
 
 function validateSelection(
@@ -329,13 +355,24 @@ async function createPendingReplacement(
   change: ProposedChange,
   nextEndsAt: string,
   quote: CustomerModifyQuote,
+  vipAddon = reservation.vipAddon,
+  modificationKind: "reservation_change" | "vip_addons" = "reservation_change",
+  addedItems: VipPackageLineItem[] = [],
 ): Promise<Reservation> {
   const resource = resourceByCode(change.resourceCode);
   if (!resource) throw new Error("Unknown room");
   const notes = encodePendingModification({
     replacesReservationId: reservation.id,
     previousConfirmationCode: reservation.confirmationCode,
+    previousReservationToken: reservationModifyToken(reservation),
     additionalAmountCents: quote.additionalAmountCents,
+    modificationKind,
+    addedItems: addedItems.map(({ code, label, quantity, totalCents }) => ({
+      code,
+      label,
+      quantity,
+      totalCents,
+    })),
   });
 
   if (demo) {
@@ -350,7 +387,7 @@ async function createPendingReplacement(
       paymentStatus: "pending",
       status: "pending_payment",
       notes,
-      vipAddon: reservation.vipAddon,
+      vipAddon,
       vipBookingKind: reservation.vipBookingKind,
     });
     return (
@@ -377,7 +414,7 @@ async function createPendingReplacement(
       payment_status: "pending",
       status: "pending_payment",
       notes,
-      vip_addon: reservation.vipAddon,
+      vip_addon: vipAddon,
       vip_booking_kind: reservation.vipBookingKind,
       gotab_sync_status: "modification_payment_pending",
     },
@@ -420,6 +457,26 @@ export async function loadCustomerModifyReservation(
   validateSelection(reservation, resourceCode, durationMinutes);
 
   const blockedReason = modificationBlockedReason(reservation);
+  if (reservation.bookingType === "vip") {
+    const vipPackage = requireVipPackage(reservation);
+    return {
+      reservation: toCustomerReservation(reservation),
+      date: operatingDayInVenue(reservation.startsAt),
+      resourceCode: reservation.resourceCode,
+      durationMinutes: reservation.durationMinutes,
+      slots: [],
+      quote: {
+        previousTotalCents: vipPackage.totalCents,
+        nextTotalCents: vipPackage.totalCents,
+        additionalAmountCents: 0,
+        paymentRequired: false,
+      },
+      modifiable: !blockedReason,
+      reason: blockedReason,
+      vipCatalog: await getVipCatalog(),
+      vipPackage,
+    };
+  }
   const existing = blockedReason
     ? []
     : await listExistingForDay(day, resourceCode, demo);
@@ -452,6 +509,142 @@ export async function loadCustomerModifyReservation(
   };
 }
 
+export async function addVipReservationAddons(
+  id: string,
+  token: string,
+  request: VipPackageRequest,
+  requestOrigin?: string,
+): Promise<CustomerModifyPayload & { vipIncrease: VipPackageIncrease }> {
+  const { reservation, demo } = await getReservation(id);
+  if (!reservation) throw new Error("Reservation not found");
+  assertToken(reservation, token);
+  if (reservation.bookingType !== "vip") {
+    throw new Error("Add-on changes are only available for VIP reservations");
+  }
+
+  const blockedReason = modificationBlockedReason(reservation);
+  if (blockedReason) throw new Error(blockedReason);
+  if (!reservation.guestPhone) {
+    throw new Error("A phone number is required to pay for VIP add-ons");
+  }
+
+  const currentPackage = requireVipPackage(reservation);
+  const catalog = await getVipCatalog();
+  const vipIncrease = buildVipPackageIncrease(
+    currentPackage,
+    request,
+    catalog,
+  );
+  const encodedVipPackage = encodeVipPackage(vipIncrease.package);
+  const quote: CustomerModifyQuote = {
+    previousTotalCents: currentPackage.totalCents,
+    nextTotalCents: vipIncrease.package.totalCents,
+    additionalAmountCents: vipIncrease.additionalAmountCents,
+    paymentRequired: true,
+  };
+  const previousNotes = reservation.notes;
+  const notes = encodePendingModification({
+    replacesReservationId: reservation.id,
+    previousConfirmationCode: reservation.confirmationCode,
+    previousReservationToken: reservationModifyToken(reservation),
+    previousNotes,
+    additionalAmountCents: quote.additionalAmountCents,
+    modificationKind: "vip_addons",
+    nextVipAddon: encodedVipPackage,
+    nextTotalCents: vipIncrease.package.totalCents,
+    addedItems: vipIncrease.addedItems.map(
+      ({ code, label, quantity, totalCents }) => ({
+        code,
+        label,
+        quantity,
+        totalCents,
+      }),
+    ),
+  });
+  let pendingReservation: Reservation;
+  if (demo) {
+    pendingReservation =
+      demoUpdateReservation(reservation.id, { notes }) ?? reservation;
+  } else {
+    let update = createAdminClient()
+      .from("reservations")
+      .update({ notes })
+      .eq("id", reservation.id);
+    update = previousNotes
+      ? update.eq("notes", previousNotes)
+      : update.is("notes", null);
+    const { data, error } = await update
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) {
+      throw new Error(
+        "This VIP package changed in another window. Reload before adding items.",
+      );
+    }
+    pendingReservation = rowToReservation(data as ReservationRow);
+  }
+
+  try {
+    const checkout = await attachGoTabCheckout(
+      {
+        ...pendingReservation,
+        vipAddon: encodedVipPackage,
+        priceCents: vipIncrease.package.totalCents,
+      },
+      reservation.guestPhone,
+      demo,
+      requestOrigin,
+      vipIncrease.additionalAmountCents,
+    );
+    if (!checkout.payUrl) {
+      throw new Error("Online payment is not configured for VIP add-ons");
+    }
+    const smsSent = await sendSms(
+      reservation.guestPhone,
+      buildModificationPaymentSms(
+        {
+          ...checkout.reservation,
+          notes,
+          vipAddon: encodedVipPackage,
+          priceCents: vipIncrease.package.totalCents,
+        },
+        vipIncrease.additionalAmountCents,
+        checkout.payUrl,
+      ),
+    );
+    return {
+      reservation: toCustomerReservation(checkout.reservation),
+      date: operatingDayInVenue(reservation.startsAt),
+      resourceCode: reservation.resourceCode,
+      durationMinutes: reservation.durationMinutes,
+      slots: [],
+      quote,
+      modifiable: false,
+      reason:
+        "Your current VIP package stays in place until the add-on payment is complete.",
+      payUrl: checkout.payUrl,
+      smsSent,
+      emailSent: false,
+      vipCatalog: catalog,
+      vipPackage: vipIncrease.package,
+      vipIncrease,
+    };
+  } catch (error) {
+    if (demo) {
+      demoUpdateReservation(reservation.id, { notes: previousNotes });
+    } else {
+      const rollback = createAdminClient()
+        .from("reservations")
+        .update({ notes: previousNotes })
+        .eq("id", reservation.id)
+        .eq("notes", notes);
+      await rollback;
+    }
+    throw error;
+  }
+}
+
 export async function modifyReservation(
   id: string,
   token: string,
@@ -464,6 +657,11 @@ export async function modifyReservation(
 
   const blockedReason = modificationBlockedReason(reservation);
   if (blockedReason) throw new Error(blockedReason);
+  if (reservation.bookingType === "vip") {
+    throw new Error(
+      "VIP room, date, and time cannot be changed online. You may only add package items.",
+    );
+  }
   const nextResource = validateSelection(
     reservation,
     change.resourceCode,
@@ -479,12 +677,6 @@ export async function modifyReservation(
   const day = operatingDayInVenue(startsAt);
   const changePolicyError = customerModificationStartError(nextStartsAt);
   if (changePolicyError) throw new Error(changePolicyError);
-  if (reservation.bookingType === "vip") {
-    const policyError = vipStartPolicyError(nextStartsAt, day, {
-      minimumLeadMinutes: CUSTOMER_MODIFICATION_LEAD_MINUTES,
-    });
-    if (policyError) throw new Error(policyError);
-  }
   const existing = await listExistingForDay(day, nextResource.code, demo);
   const available = availableSlotsForResource(
     day,

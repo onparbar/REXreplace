@@ -67,6 +67,16 @@ export type VipPackageQuote = {
   totalCents: number;
 };
 
+export type VipPackageIncrease = {
+  package: VipPackage;
+  addedItems: VipPackageLineItem[];
+  addedSpendCents: number;
+  addedTaxableCents: number;
+  addedSalesTaxCents: number;
+  addedGratuityCents: number;
+  additionalAmountCents: number;
+};
+
 /** Verified against the EventHost add-on catalog on 2026-08-10. */
 export const EVENT_HOST_VIP_CATALOG_SNAPSHOT: VipCatalog = {
   source: "event-host-snapshot",
@@ -248,7 +258,9 @@ export function buildVipPackage(
   };
 }
 
-export function encodeVipPackage(vipPackage: VipPackage): string {
+export function encodeVipPackage(
+  vipPackage: VipPackage,
+): `vip-package:${string}` {
   return `${VIP_PACKAGE_PREFIX}${JSON.stringify(vipPackage)}`;
 }
 
@@ -267,6 +279,184 @@ export function parseVipPackage(value: string | null | undefined): VipPackage | 
   } catch {
     return null;
   }
+}
+
+function packageItemKey(item: Pick<VipPackageLineItem, "category" | "code">) {
+  return `${item.category}:${item.code}`;
+}
+
+export function vipPackageToRequest(vipPackage: VipPackage): VipPackageRequest {
+  const foodItems = vipPackage.items
+    .filter((item) => item.category === "platter")
+    .map((item) => ({ code: item.code, quantity: item.quantity }));
+  const dessertQuantity = vipPackage.items
+    .filter((item) => item.category === "dessert")
+    .reduce((total, item) => total + item.quantity, 0);
+  const miniGolfQuantity = vipPackage.items
+    .filter((item) => item.category === "mini_golf")
+    .reduce((total, item) => total + item.quantity, 0);
+  const drinkCardCents = vipPackage.items
+    .filter((item) => item.category === "drink_card")
+    .reduce((total, item) => total + item.totalCents, 0);
+
+  return {
+    foodItems,
+    dessertQuantity,
+    miniGolfQuantity,
+    drinkCardCents,
+  };
+}
+
+/**
+ * Builds an updated VIP package without repricing items the guest already paid
+ * for. Every existing quantity is a floor; only positive additions are billed.
+ */
+export function buildVipPackageIncrease(
+  current: VipPackage,
+  request: VipPackageRequest,
+  catalog: VipCatalog,
+): VipPackageIncrease {
+  const requestedQuantities = new Map<string, number>();
+  for (const item of aggregateFoodItems(request, false)) {
+    requestedQuantities.set(`platter:${item.code}`, item.quantity);
+  }
+  requestedQuantities.set("dessert:dessert-platter", request.dessertQuantity);
+  requestedQuantities.set("mini_golf:mini-golf", request.miniGolfQuantity);
+  requestedQuantities.set(
+    "drink_card:prepaid-drink-card",
+    request.drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS,
+  );
+  for (const item of current.items) {
+    if ((requestedQuantities.get(packageItemKey(item)) ?? 0) < item.quantity) {
+      throw new VipPackageValidationError(
+        "Existing VIP package items and quantities cannot be reduced",
+      );
+    }
+  }
+
+  const currentDrinkCardCents = current.items
+    .filter((item) => item.category === "drink_card")
+    .reduce((total, item) => total + item.totalCents, 0);
+  const historicalPlatters = current.items
+    .filter(
+      (item) =>
+        item.category === "platter" &&
+        !catalog.platters.some((catalogItem) => catalogItem.code === item.code),
+    )
+    .map(({ code, label, unitPriceCents }) => ({
+      code,
+      label,
+      unitPriceCents,
+    }));
+  const validationCatalog: VipCatalog = {
+    ...catalog,
+    platters: [...catalog.platters, ...historicalPlatters],
+    drinkCardMaximumCents: Math.max(
+      catalog.drinkCardMaximumCents,
+      currentDrinkCardCents,
+    ),
+  };
+  const requested = buildVipPackage(request, validationCatalog);
+  const currentByKey = new Map(
+    current.items.map((item) => [packageItemKey(item), item]),
+  );
+
+  let addedSpendCents = 0;
+  let addedTaxableCents = 0;
+  const addedItems: VipPackageLineItem[] = [];
+  const nextItems = current.items.map((item) => ({ ...item }));
+
+  for (const requestedItem of requested.items) {
+    const key = packageItemKey(requestedItem);
+    const currentItem = currentByKey.get(key);
+    const addedQuantity = requestedItem.quantity - (currentItem?.quantity ?? 0);
+    if (addedQuantity <= 0) continue;
+    if (
+      requestedItem.category === "platter" &&
+      !catalog.platters.some((item) => item.code === requestedItem.code)
+    ) {
+      throw new VipPackageValidationError(
+        `${requestedItem.label} is no longer available to add`,
+      );
+    }
+
+    const addedTotalCents = addedQuantity * requestedItem.unitPriceCents;
+    addedItems.push({
+      ...requestedItem,
+      quantity: addedQuantity,
+      totalCents: addedTotalCents,
+    });
+    addedSpendCents += addedTotalCents;
+    if (requestedItem.category !== "mini_golf") {
+      addedTaxableCents += addedTotalCents;
+    }
+
+    const existingIndex = nextItems.findIndex(
+      (item) => packageItemKey(item) === key,
+    );
+    if (existingIndex >= 0) {
+      const existing = nextItems[existingIndex];
+      const quantity = existing.quantity + addedQuantity;
+      const totalCents = existing.totalCents + addedTotalCents;
+      nextItems[existingIndex] = {
+        ...existing,
+        quantity,
+        totalCents,
+        unitPriceCents: Math.round(totalCents / quantity),
+      };
+    } else {
+      nextItems.push({
+        ...requestedItem,
+        quantity: addedQuantity,
+        totalCents: addedTotalCents,
+      });
+    }
+  }
+
+  if (addedSpendCents <= 0) {
+    throw new VipPackageValidationError(
+      "Add at least one new VIP package item before continuing",
+    );
+  }
+
+  const addedSalesTaxCents = percentageCents(
+    addedTaxableCents,
+    VIP_SALES_TAX_BASIS_POINTS,
+  );
+  const addedGratuityCents = percentageCents(
+    addedSpendCents,
+    VIP_GRATUITY_BASIS_POINTS,
+  );
+  const additionalAmountCents =
+    addedSpendCents + addedSalesTaxCents + addedGratuityCents;
+  const currentSpendCents =
+    current.spendSubtotalCents ??
+    current.items.reduce((total, item) => total + item.totalCents, 0);
+  const currentTaxableCents =
+    current.taxableSubtotalCents ??
+    current.items
+      .filter((item) => item.category !== "mini_golf")
+      .reduce((total, item) => total + item.totalCents, 0);
+
+  return {
+    package: {
+      version: 1,
+      minimumSpendCents: current.minimumSpendCents,
+      spendSubtotalCents: currentSpendCents + addedSpendCents,
+      taxableSubtotalCents: currentTaxableCents + addedTaxableCents,
+      salesTaxCents: (current.salesTaxCents ?? 0) + addedSalesTaxCents,
+      gratuityCents: (current.gratuityCents ?? 0) + addedGratuityCents,
+      totalCents: current.totalCents + additionalAmountCents,
+      catalogUpdatedAt: catalog.updatedAt,
+      items: nextItems,
+    },
+    addedItems,
+    addedSpendCents,
+    addedTaxableCents,
+    addedSalesTaxCents,
+    addedGratuityCents,
+    additionalAmountCents,
+  };
 }
 
 export function vipPackageRequestTotalCents(

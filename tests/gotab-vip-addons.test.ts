@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encodePendingModification } from "@/lib/reservations/modification-metadata";
+import { createDepositTab } from "@/lib/gotab/rest";
+import { reservation } from "./support/reservation";
+import { tabSatisfiesReservationPayment } from "@/lib/gotab/sync";
+
+const mocks = vi.hoisted(() => ({
+  gotabRest: vi.fn(),
+  resolveGoTabMap: vi.fn(),
+  getGoTabConfig: vi.fn(),
+}));
+
+vi.mock("@/lib/gotab/client", () => ({ gotabRest: mocks.gotabRest }));
+vi.mock("@/lib/gotab/map-resolver", () => ({
+  resolveGoTabMap: mocks.resolveGoTabMap,
+}));
+vi.mock("@/lib/gotab/config", () => ({
+  getGoTabConfig: mocks.getGoTabConfig,
+}));
+
+describe("GoTab VIP add-on checkout", () => {
+  beforeEach(() => {
+    mocks.getGoTabConfig.mockReturnValue({
+      locationUuid: "location",
+      notesPlatformKey: "onpar_reservations",
+    });
+    mocks.resolveGoTabMap.mockResolvedValue({
+      productMap: {
+        VIPL: { productUuid: "vip-product", depositProductUuid: "vip-deposit" },
+      },
+      depositSpotUuid: "deposit-spot",
+    });
+    mocks.gotabRest.mockResolvedValue({
+      data: { tabUuid: "tab-vip-addons", href: "https://gotab.io/pay" },
+    });
+  });
+
+  it("labels the exact additions and charges only the incremental total", async () => {
+    const vip = reservation({
+      bookingType: "vip",
+      resourceCode: "VIPL",
+      resourceName: "VIP 2",
+      notes: encodePendingModification({
+        replacesReservationId: "original-vip",
+        previousConfirmationCode: "VIPL-7654321",
+        additionalAmountCents: 15_210,
+        modificationKind: "vip_addons",
+        nextVipAddon: "vip-package:{}",
+        nextTotalCents: 78_585,
+        addedItems: [
+          {
+            code: "wings",
+            label: "Wings",
+            quantity: 1,
+            totalCents: 12_000,
+          },
+        ],
+      }),
+    });
+
+    await createDepositTab(vip, 15_210, vip.guestPhone ?? undefined);
+
+    const [, init] = mocks.gotabRest.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      name: string;
+      items: Array<{
+        name: string;
+        unitPrice: number;
+        notes: Record<string, Record<string, unknown>>;
+      }>;
+    };
+    expect(body.name).toContain("VIP add-ons");
+    expect(body.items[0].name).toContain("1x Wings");
+    expect(body.items[0].unitPrice).toBe(15_210);
+    expect(body.items[0].notes.onpar_reservations).toMatchObject({
+      change_type: "vip_addons",
+      vip_additions: "1x Wings",
+      additional_amount_cents: 15_210,
+    });
+  });
+
+  it("does not fulfill a closed VIP add-on tab with an insufficient payment", () => {
+    const vip = reservation({
+      bookingType: "vip",
+      notes: encodePendingModification({
+        replacesReservationId: "original-vip",
+        previousConfirmationCode: "VIPL-7654321",
+        additionalAmountCents: 15_210,
+        modificationKind: "vip_addons",
+        nextVipAddon: "vip-package:{}",
+        nextTotalCents: 78_585,
+      }),
+    });
+
+    expect(
+      tabSatisfiesReservationPayment(vip, {
+        status: "CLOSED",
+        paymentsList: [{ totalAmount: 15_209, last4: "1234" }],
+      }),
+    ).toBe(false);
+    expect(
+      tabSatisfiesReservationPayment(vip, {
+        status: "CLOSED",
+        paymentsList: [{ totalAmount: 15_210, last4: "1234" }],
+      }),
+    ).toBe(true);
+  });
+});

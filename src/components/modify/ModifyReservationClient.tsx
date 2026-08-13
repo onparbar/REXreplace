@@ -30,9 +30,11 @@ import {
   resourcePublicName,
 } from "@/lib/constants";
 import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
+import { VipAddonModification } from "@/components/modify/VipAddonModification";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { todayInVenue } from "@/lib/venue-time";
 import { cn } from "@/lib/utils";
+import type { VipCatalog, VipPackage } from "@/lib/vip-package";
 
 type AvailableSlot = {
   startsAt: string;
@@ -54,6 +56,7 @@ type CustomerModifyReservation = {
   priceCents: number;
   paymentStatus: string;
   status: string;
+  vipAddon: string | null;
 };
 
 type ModifyPayload = {
@@ -72,11 +75,14 @@ type ModifyPayload = {
   reason: string | null;
   faqUrl: string;
   payUrl?: string | null;
+  vipCatalog?: VipCatalog;
+  vipPackage?: VipPackage;
 };
 
 type Props = {
   reservationId: string;
   token: string;
+  paymentStatus?: string;
 };
 
 type Selection = {
@@ -87,7 +93,11 @@ type Selection = {
 
 const SLOTS_PER_PAGE = 12;
 
-export function ModifyReservationClient({ reservationId, token }: Props) {
+export function ModifyReservationClient({
+  reservationId,
+  token,
+  paymentStatus,
+}: Props) {
   const [payload, setPayload] = useState<ModifyPayload | null>(null);
   const [date, setDate] = useState(() => todayInVenue());
   const [resourceCode, setResourceCode] = useState("");
@@ -300,10 +310,14 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
 
       <section className="modify-panel">
         <p className="customer-details-kicker">Reservation changes</p>
-        <h1>Choose your new reservation</h1>
+        <h1>
+          {reservation?.bookingType === "vip"
+            ? "Add to your VIP package"
+            : "Choose your new reservation"}
+        </h1>
         <p className="modify-copy">
           {reservation?.bookingType === "vip"
-            ? "Changes must be made at least 24 hours before the scheduled start time. VIP package selections are final."
+            ? "More than 24 hours before your start time, you may add package items. Existing items cannot be reduced or removed, and your VIP section, date, and time stay fixed."
             : "Changes must be made at least 24 hours before the scheduled start time. You will only pay when a new room or longer reservation costs more than the booking you already purchased."}
         </p>
 
@@ -331,6 +345,19 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
               </div>
             </div>
 
+            {paymentStatus === "complete" && reservation.bookingType === "vip" && (
+              <div className="modify-success" role="status">
+                <Check size={18} />
+                VIP additions paid and added to your package.
+              </div>
+            )}
+            {paymentStatus === "processing" && reservation.bookingType === "vip" && (
+              <p className="section-note">
+                GoTab is still confirming the add-on payment. Your existing VIP
+                package remains active while this finishes.
+              </p>
+            )}
+
             {saved && (
               <div className="modify-success" role="status">
                 <Check size={18} />
@@ -342,6 +369,13 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
               <p className="form-error">
                 {payload.reason ?? "This reservation cannot be modified online."}
               </p>
+            ) : reservation.bookingType === "vip" && payload.vipCatalog && payload.vipPackage ? (
+              <VipAddonModification
+                reservationId={reservationId}
+                token={token}
+                catalog={payload.vipCatalog}
+                currentPackage={payload.vipPackage}
+              />
             ) : (
               <div className={cn("modify-builder", loading && "is-loading")}>
                 <section className="modify-step">
@@ -516,14 +550,16 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
               </div>
             )}
 
-            <a
-              href={payload.faqUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="modify-faq-link"
-            >
-              Karaoke FAQ <ExternalLink size={15} />
-            </a>
+            {reservation.bookingType === "karaoke" && (
+              <a
+                href={payload.faqUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="modify-faq-link"
+              >
+                Karaoke FAQ <ExternalLink size={15} />
+              </a>
+            )}
           </>
         ) : null}
       </section>

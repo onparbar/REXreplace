@@ -26,6 +26,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
       ? `${reservation.durationMinutes / 60} hour${reservation.durationMinutes === 60 ? "" : "s"}`
       : `${reservation.durationMinutes} minutes`;
   const paymentLabel = reservation.paymentStatus.replace(/_/g, " ");
+  const isVip = reservation.bookingType === "vip";
   const modifyUrl = buildReservationModifyUrl(
     reservation,
     input.appOrigin,
@@ -41,7 +42,9 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
     ? `Complete payment: ${payUrl}\n`
     : "";
   const modifyBlock = modifyUrl
-    ? `Changes must be made at least 24 hours before your scheduled start time. Modify your reservation: ${modifyUrl}\n`
+    ? isVip
+      ? `More than 24 hours before your start time, you may add items to your VIP package. Existing items cannot be removed, and the VIP section, date, and time cannot be changed. Add to your package: ${modifyUrl}\n`
+      : `Changes must be made at least 24 hours before your scheduled start time. Modify your reservation: ${modifyUrl}\n`
     : "";
 
   const text = [
@@ -60,7 +63,9 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
     "",
     payBlock,
     modifyBlock,
-    `Karaoke FAQ: ${ON_PAR_KARAOKE_FAQ_URL}`,
+    reservation.bookingType === "karaoke"
+      ? `Karaoke FAQ: ${ON_PAR_KARAOKE_FAQ_URL}`
+      : "",
     "",
     singaBlock,
     `${VENUE_NAME}`,
@@ -94,10 +99,16 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
       }
       ${
         modifyUrl
-          ? `<p style="font-size:0.9rem;color:#5c6570;"><strong>Change policy:</strong> Changes must be made at least 24 hours before your scheduled start time.</p><p><a href="${modifyUrl}" style="display:inline-block;background:#111827;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Modify reservation</a></p>`
+          ? isVip
+            ? `<p style="font-size:0.9rem;color:#5c6570;"><strong>VIP add-on policy:</strong> More than 24 hours before your start time, you may add items to your package. Existing items cannot be removed, and the VIP section, date, and time cannot be changed.</p><p><a href="${modifyUrl}" style="display:inline-block;background:#111827;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Add to VIP package</a></p>`
+            : `<p style="font-size:0.9rem;color:#5c6570;"><strong>Change policy:</strong> Changes must be made at least 24 hours before your scheduled start time.</p><p><a href="${modifyUrl}" style="display:inline-block;background:#111827;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Modify reservation</a></p>`
           : ""
       }
-      <p><a href="${ON_PAR_KARAOKE_FAQ_URL}" style="color:#2563eb;font-weight:600;">Karaoke FAQ</a></p>
+      ${
+        reservation.bookingType === "karaoke"
+          ? `<p><a href="${ON_PAR_KARAOKE_FAQ_URL}" style="color:#2563eb;font-weight:600;">Karaoke FAQ</a></p>`
+          : ""
+      }
       ${
         reservation.bookingType === "karaoke"
           ? `<p style="margin:16px 0;padding:16px;background:#f8fafc;border-radius:12px;font-size:0.9rem;color:#5c6570;">After payment you'll get a text with your receipt. When you arrive, check in at the karaoke kiosk. It starts only your reserved room, and no room code is needed. Running late? You only get the time remaining until your slot ends.</p>`

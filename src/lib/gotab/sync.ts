@@ -21,6 +21,7 @@ import {
 } from "./tabs";
 import { matchTabToReservation } from "./match";
 import { resolveGoTabMap } from "./map-resolver";
+import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 
 export type SyncResult = {
   date: string;
@@ -30,6 +31,26 @@ export type SyncResult = {
   unmatchedTabs: Array<{ tabUuid?: string; name?: string; reason: string }>;
   errors: string[];
 };
+
+export function tabSatisfiesReservationPayment(
+  reservation: Reservation,
+  tab: GoTabTabNode,
+): boolean {
+  const modification = parsePendingModification(reservation.notes);
+  if (modification?.modificationKind !== "vip_addons") {
+    return tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
+  }
+
+  const successfulPaymentCents = (tab.paymentsList ?? []).reduce(
+    (total, payment) =>
+      total + Number(payment.totalAmount ?? payment.subtotal ?? 0),
+    0,
+  );
+  return (
+    tabHasSuccessfulPayment(tab) &&
+    successfulPaymentCents >= modification.additionalAmountCents
+  );
+}
 
 async function loadReservationsForDay(dayIso: string): Promise<Reservation[]> {
   if (!isSupabaseConfigured()) {
@@ -129,7 +150,9 @@ async function applyGoTabUpdate(
     ok &&
     paid &&
     allowPaidNotification &&
-    reservation.paymentStatus !== "paid"
+    (reservation.paymentStatus !== "paid" ||
+      parsePendingModification(reservation.notes)?.modificationKind ===
+        "vip_addons")
   ) {
     await notifyBookingPaid(reservation.id, requestOrigin);
   }
@@ -187,7 +210,7 @@ export async function syncGoTabForDay(
     const reservation = reservations.find((r) => r.id === reservationId);
     if (!reservation) continue;
 
-    const paid = tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
+    const paid = tabSatisfiesReservationPayment(reservation, tab);
     const allowPaidNotification = !paidReservationIds.has(reservation.id);
     const ok = await applyGoTabUpdate(
       reservation,
@@ -265,7 +288,7 @@ export async function syncGoTabPendingPayments(
     const reservation = reservations.find((r) => r.id === reservationId);
     if (!reservation) continue;
 
-    const paid = tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
+    const paid = tabSatisfiesReservationPayment(reservation, tab);
     const allowPaidNotification = !paidReservationIds.has(reservation.id);
     const ok = await applyGoTabUpdate(
       reservation,

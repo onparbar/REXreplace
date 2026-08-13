@@ -10,6 +10,7 @@ import {
   vipPackagePricingLines,
   vipPackageSummaryLines,
 } from "@/lib/vip-addons";
+import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 
 function formatGoTabDateTime(iso: string): string {
   const [year, month, day] = reservationDayInVenue(iso).split("-");
@@ -81,16 +82,21 @@ export async function createDepositTab(
     "; ",
   );
   const vipCheckoutLabel = vipPackageCheckoutLabel(reservation.vipAddon);
+  const modification = parsePendingModification(reservation.notes);
+  const isVipAddonPayment = modification?.modificationKind === "vip_addons";
+  const vipAdditions = modification?.addedItems
+    ?.map((item) => `${item.quantity}x ${item.label}`)
+    .join("; ");
   const body = {
     openTab: true,
     phoneNumber: phoneNumber || reservation.guestPhone,
     spotUuid,
-    name: `${reservation.guestName} · ${resource?.name ?? reservation.resourceCode}`,
+    name: `${reservation.guestName} · ${resource?.name ?? reservation.resourceCode}${isVipAddonPayment ? " · VIP add-ons" : ""}`,
     items: [
       {
         product: { productUuid: depositProductUuid },
         quantity: 1,
-        name: `${resource?.name ?? reservation.resourceCode} · ${formatGoTabDateTime(reservation.startsAt)}${vipCheckoutLabel ? ` · ${vipCheckoutLabel}` : ""}`,
+        name: `${isVipAddonPayment ? "VIP add-ons" : resource?.name ?? reservation.resourceCode} · ${formatGoTabDateTime(reservation.startsAt)}${isVipAddonPayment && vipAdditions ? ` · ${vipAdditions}` : vipCheckoutLabel ? ` · ${vipCheckoutLabel}` : ""}`,
         unitPrice: depositCents,
         notes: {
           [cfg.notesPlatformKey]: {
@@ -102,6 +108,10 @@ export async function createDepositTab(
             reservation_end: formatGoTabDateTime(reservation.endsAt),
             vip_package: vipPackageSummary || undefined,
             vip_pricing: vipPackagePricing || undefined,
+            change_type: isVipAddonPayment ? "vip_addons" : undefined,
+            vip_additions: vipAdditions || undefined,
+            additional_amount_cents:
+              isVipAddonPayment ? modification.additionalAmountCents : undefined,
           },
         },
       },

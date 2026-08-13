@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
+import { encodePendingModification } from "@/lib/reservations/modification-metadata";
 import { reservation } from "./support/reservation";
 
 describe("GoTab checkout return", () => {
@@ -23,5 +24,36 @@ describe("GoTab checkout return", () => {
     expect(redirect.pathname).toBe("/api/gotab/return");
     expect(redirect.searchParams.get("id")).toBe("reservation-id");
     expect(redirect.searchParams.get("token")).toBe("private-token");
+  });
+
+  it("returns paid VIP additions to the original signed package page", () => {
+    const booking = reservation({
+      id: "pending-addons",
+      bookingType: "vip",
+      resourceCode: "VIPL",
+      reservationToken: "pending-token",
+      notes: encodePendingModification({
+        replacesReservationId: "original-vip",
+        previousConfirmationCode: "VIPL-1234567",
+        previousReservationToken: "original-token",
+        additionalAmountCents: 15_210,
+        modificationKind: "vip_addons",
+        nextVipAddon: "vip-package:{}",
+        nextTotalCents: 78_585,
+      }),
+    });
+    const result = new URL(
+      buildGoTabLiteCheckoutUrl(
+        "https://gotab.io/pay/tab-id",
+        booking,
+        booking.guestPhone,
+        "https://booking.example",
+      ),
+    );
+    const redirect = new URL(result.searchParams.get("redirect")!);
+    expect(redirect.searchParams.get("id")).toBe("pending-addons");
+    expect(redirect.searchParams.get("returnTo")).toBe("vip-addons");
+    expect(redirect.searchParams.get("returnId")).toBe("original-vip");
+    expect(redirect.searchParams.get("returnToken")).toBe("original-token");
   });
 });

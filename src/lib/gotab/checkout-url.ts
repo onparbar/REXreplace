@@ -1,4 +1,5 @@
 import type { Reservation } from "@/lib/types/reservation";
+import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 
 function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
@@ -42,6 +43,15 @@ function defaultRedirectUrl(
     "token",
     reservation.reservationToken ?? reservation.confirmationCode,
   );
+  const modification = parsePendingModification(reservation.notes);
+  if (
+    modification?.modificationKind === "vip_addons" &&
+    modification.previousReservationToken
+  ) {
+    url.searchParams.set("returnTo", "vip-addons");
+    url.searchParams.set("returnId", modification.replacesReservationId);
+    url.searchParams.set("returnToken", modification.previousReservationToken);
+  }
   return url.toString();
 }
 

@@ -82,7 +82,7 @@ curl --request GET \
 
 All monetary values are integer cents. `foodPrep` contains platter and dessert quantities for one reservation. `kitchenPrep` aggregates those quantities by operating date. `extras` contains non-kitchen selections such as mini golf and prepaid drink cards.
 
-If a guest chooses the same platter in both package selectors, `foodPrep` returns one row for that item with the quantities combined.
+If a guest adds the same platter more than once, `foodPrep` returns one row for that item with the quantities combined.
 
 Resource mapping matches the EventHost schedule identifiers:
 
@@ -98,6 +98,17 @@ Only paid VIP reservations in `confirmed` or `checked_in` status are returned. P
 3. Use `updatedAt` to detect changes.
 4. Remove a previously imported event if its ID is no longer returned for the requested range.
 5. Use `foodPrep` for reservation detail and `kitchenPrep` for daily production totals.
+
+## Paid Package Additions
+
+Guests may add VIP package items only while their reservation is more than 24 hours away. They cannot remove an existing item or change the VIP section, date, or time. The API does not expose an unpaid addition:
+
+1. The guest chooses additional package items from the signed modification link in the confirmation text.
+2. GoTab charges only for the additions, plus the tax and gratuity attributable to those additions.
+3. The current paid package remains in the feed while checkout is pending. After GoTab confirms payment, the original reservation is updated in place.
+4. The reservation keeps the same `id`, while `updatedAt`, `package`, `foodPrep`, `extras`, and the affected `kitchenPrep` totals update.
+
+EventHost should continue to upsert on `reservations[].id` and refresh any record whose `updatedAt` changed. This updates an existing kitchen prep entry without creating a duplicate event. If an add-on payment is abandoned or fails, the API data remains unchanged.
 
 ## Status Codes
 

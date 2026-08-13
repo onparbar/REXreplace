@@ -1,10 +1,23 @@
+import type { Reservation } from "@/lib/types/reservation";
+
 const PREFIX = "CUSTOMER_MODIFICATION:";
 const COMPLETED_PREFIX = "CUSTOMER_MODIFICATION_COMPLETED:";
 
 export type PendingModificationMetadata = {
   replacesReservationId: string;
   previousConfirmationCode: string;
+  previousReservationToken?: string;
+  previousNotes?: string | null;
   additionalAmountCents: number;
+  modificationKind?: "reservation_change" | "vip_addons";
+  nextVipAddon?: Reservation["vipAddon"];
+  nextTotalCents?: number;
+  addedItems?: Array<{
+    code: string;
+    label: string;
+    quantity: number;
+    totalCents: number;
+  }>;
 };
 
 export function encodePendingModification(
@@ -22,7 +35,10 @@ export function parsePendingModification(
     if (
       !value.replacesReservationId ||
       !value.previousConfirmationCode ||
-      !Number.isFinite(value.additionalAmountCents)
+      !Number.isFinite(value.additionalAmountCents) ||
+      (value.modificationKind === "vip_addons" &&
+        (!value.nextVipAddon?.startsWith("vip-package:") ||
+          !Number.isInteger(value.nextTotalCents)))
     ) {
       return null;
     }

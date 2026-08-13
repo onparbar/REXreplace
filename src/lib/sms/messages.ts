@@ -4,6 +4,7 @@ import { formatMoney, formatTimeRange } from "@/lib/format";
 import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
 import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
+import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 import {
   vipPackagePricingLines,
   vipPackageSummaryLines,
@@ -56,7 +57,7 @@ export function buildCheckoutBookingSms(
     ...vipPackagePricingLines(reservation.vipAddon),
     `Confirmation: ${reservation.confirmationCode}`,
     "Complete payment within 10 minutes to keep this time reserved.",
-    "After payment, changes must be made at least 24 hours before your scheduled start time.",
+    "After payment, more than 24 hours before your start time, your confirmation link lets you add package items. Existing items cannot be removed, and your VIP section, date, and time cannot be changed.",
     payUrl ? "Pay here:" : "Payment link is being prepared.",
     payUrl,
     "We will text your confirmation after payment.",
@@ -100,8 +101,8 @@ export function buildPaidBookingSms(
     ...vipPackagePricingLines(reservation.vipAddon),
     `Paid: ${formatMoney(reservation.priceCents)}`,
     `Confirmation: ${reservation.confirmationCode}`,
-    "Reservations are non-refundable. Changes must be made at least 24 hours before your scheduled start time.",
-    "Change your reservation here:",
+    "Reservations are non-refundable. More than 24 hours before your start time, this link lets you add VIP package items. Existing items cannot be removed, and the VIP section, date, and time cannot be changed.",
+    "Add to your VIP package here:",
     modifyUrl,
     "Reply STOP to opt out.",
   ]);
@@ -140,9 +141,15 @@ export function buildModifiedBookingSms(
       : null,
     reservation.bookingType === "karaoke" ? "Check in here:" : null,
     reservation.bookingType === "karaoke" ? checkIn : null,
-    "This replaces the time in your previous confirmation.",
-    "Reservations are non-refundable. Any further change must be made at least 24 hours before your scheduled start time.",
-    "Change your reservation again here:",
+    reservation.bookingType === "vip"
+      ? "Your added VIP items are confirmed. Your section, date, and time are unchanged."
+      : "This replaces the time in your previous confirmation.",
+    reservation.bookingType === "vip"
+      ? "Reservations are non-refundable. More than 24 hours before your start time, you may use this link to add more package items. Existing items cannot be removed."
+      : "Reservations are non-refundable. Any further change must be made at least 24 hours before your scheduled start time.",
+    reservation.bookingType === "vip"
+      ? "Add more VIP items here:"
+      : "Change your reservation again here:",
     modifyUrl,
     "Reply STOP to opt out.",
   ]);
@@ -154,12 +161,22 @@ export function buildModificationPaymentSms(
   additionalAmountCents: number,
   payUrl: string,
 ): string {
+  const modification = parsePendingModification(reservation.notes);
   return smsLines([
-    `${venueName()}: finish your reservation change`,
+    modification?.modificationKind === "vip_addons"
+      ? `${venueName()}: finish adding to your VIP package`
+      : `${venueName()}: finish your reservation change`,
     bookingLine(reservation),
+    ...(modification?.addedItems?.map(
+      (item) => `Add ${item.quantity}x ${item.label}: ${formatMoney(item.totalCents)}`,
+    ) ?? []),
     `Additional amount due: ${formatMoney(additionalAmountCents)}`,
-    "Your current reservation stays in place until this payment is completed.",
-    "Pay the difference here:",
+    modification?.modificationKind === "vip_addons"
+      ? "Your current VIP package stays in place until this payment is completed. Your section, date, and time do not change."
+      : "Your current reservation stays in place until this payment is completed.",
+    modification?.modificationKind === "vip_addons"
+      ? "Pay for these additions here:"
+      : "Pay the difference here:",
     payUrl,
     "We will text the updated confirmation after payment.",
     "Reply STOP to opt out.",

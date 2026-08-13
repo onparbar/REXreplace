@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  addVipReservationAddons,
   loadCustomerModifyReservation,
   modifyReservation,
 } from "@/lib/reservations/customer-modify";
+import type { VipPackageRequest } from "@/lib/vip-package";
 import { ON_PAR_KARAOKE_FAQ_URL } from "@/lib/reservations/customer-links";
 import { readJsonBody } from "@/lib/http-input";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -95,6 +97,45 @@ export async function PATCH(
             ? 503
             : 400,
       },
+    );
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const { id } = await ctx.params;
+  const rate = consumeRateLimit(req, "modify-vip-addons", 12, 10 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many add-on attempts. Please wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
+  const body = await readJsonBody<{
+    token?: string;
+    vipPackage?: VipPackageRequest;
+  }>(req);
+  if (!body?.vipPackage) {
+    return NextResponse.json(
+      { error: "Choose at least one VIP add-on" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const payload = await addVipReservationAddons(
+      id,
+      body.token ?? "",
+      body.vipPackage,
+      req.nextUrl.origin,
+    );
+    return NextResponse.json(payload);
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Could not add VIP items" },
+      { status: 400 },
     );
   }
 }

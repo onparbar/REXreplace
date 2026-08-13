@@ -4,6 +4,7 @@ type ModifyPageProps = {
   searchParams: Promise<{
     id?: string | string[];
     token?: string | string[];
+    payment?: string | string[];
   }>;
 };
 
@@ -19,6 +20,7 @@ export default async function ModifyReservationPage({
     <ModifyReservationClient
       reservationId={firstParam(params.id)}
       token={firstParam(params.token)}
+      paymentStatus={firstParam(params.payment)}
     />
   );
 }

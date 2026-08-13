@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { demoGetReservation } from "@/lib/reservations/demo-store";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 
 const PAYMENT_SYNC_ATTEMPTS = 3;
 const PAYMENT_SYNC_DELAY_MS = 750;
@@ -28,22 +29,34 @@ async function loadReservation(id: string) {
 
 export async function GET(request: NextRequest) {
   const checkinUrl = new URL("/checkin", request.url);
+  const isVipAddonReturn =
+    request.nextUrl.searchParams.get("returnTo") === "vip-addons";
+  const returnId = request.nextUrl.searchParams.get("returnId")?.trim() ?? "";
+  const returnToken =
+    request.nextUrl.searchParams.get("returnToken")?.trim() ?? "";
+  const finalUrl =
+    isVipAddonReturn && returnId && returnToken
+      ? new URL(
+          `/modify?id=${encodeURIComponent(returnId)}&token=${encodeURIComponent(returnToken)}`,
+          request.url,
+        )
+      : checkinUrl;
   const rate = consumeRateLimit(request, "gotab-return", 20, 10 * 60_000);
   if (!rate.allowed) {
-    checkinUrl.searchParams.set("payment", "processing");
-    return NextResponse.redirect(checkinUrl, 303);
+    finalUrl.searchParams.set("payment", "processing");
+    return NextResponse.redirect(finalUrl, 303);
   }
 
   const id = request.nextUrl.searchParams.get("id")?.trim() ?? "";
   const token = request.nextUrl.searchParams.get("token")?.trim() ?? "";
-  if (!id || !token) return NextResponse.redirect(checkinUrl, 303);
+  if (!id || !token) return NextResponse.redirect(finalUrl, 303);
 
   try {
     const reservation = await loadReservation(id);
     const expectedToken =
       reservation?.reservationToken ?? reservation?.confirmationCode;
     if (!reservation || token !== expectedToken) {
-      return NextResponse.redirect(checkinUrl, 303);
+      return NextResponse.redirect(finalUrl, 303);
     }
 
     if (reservation.guestPhone) {
@@ -53,7 +66,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let paymentConfirmed = reservation.paymentStatus === "paid";
+    let paymentConfirmed = isVipAddonReturn
+      ? !parsePendingModification(reservation.notes)
+      : reservation.paymentStatus === "paid";
     for (
       let attempt = 0;
       attempt < PAYMENT_SYNC_ATTEMPTS && !paymentConfirmed;
@@ -69,18 +84,27 @@ export async function GET(request: NextRequest) {
       }
 
       const latest = await loadReservation(id);
-      paymentConfirmed = latest?.paymentStatus === "paid";
+      if (isVipAddonReturn && returnId) {
+        const original = await loadReservation(returnId);
+        paymentConfirmed = Boolean(
+          original &&
+            !parsePendingModification(original.notes) &&
+            original.gotabTabUuid === reservation.gotabTabUuid,
+        );
+      } else if (latest?.paymentStatus === "paid") {
+        paymentConfirmed = true;
+      }
       if (!paymentConfirmed && attempt < PAYMENT_SYNC_ATTEMPTS - 1) {
         await wait(PAYMENT_SYNC_DELAY_MS);
       }
     }
 
-    checkinUrl.searchParams.set(
+    finalUrl.searchParams.set(
       "payment",
       paymentConfirmed ? "complete" : "processing",
     );
   } catch {
-    checkinUrl.searchParams.set("payment", "processing");
+    finalUrl.searchParams.set("payment", "processing");
   }
-  return NextResponse.redirect(checkinUrl, 303);
+  return NextResponse.redirect(finalUrl, 303);
 }

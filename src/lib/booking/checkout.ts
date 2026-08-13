@@ -270,7 +270,7 @@ export async function attachGoTabCheckout(
   }
 
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("reservations")
     .update({
       gotab_tab_uuid: patch.gotabTabUuid,
@@ -281,12 +281,15 @@ export async function attachGoTabCheckout(
     .eq("id", reservation.id)
     .select("*")
     .single();
+  if (error) {
+    throw new Error(
+      `GoTab checkout was created but could not be linked to the reservation: ${error.message}`,
+    );
+  }
 
   return {
     payUrl,
-    reservation: data
-      ? rowToReservation(data as ReservationRow)
-      : { ...reservation, ...patch },
+    reservation: rowToReservation(data as ReservationRow),
   };
 }
 
