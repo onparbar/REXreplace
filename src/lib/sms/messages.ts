@@ -76,8 +76,8 @@ export function buildPaidBookingSms(
       bookingLine(reservation),
       `Paid: ${formatMoney(reservation.priceCents)}`,
       "When you arrive:",
-      "1. Check in at the front desk.",
-      "2. Enter your booking phone number on the check-in tablet at the front desk.",
+      "1. Walk back to karaoke.",
+      "2. Enter your booking phone number on the check-in tablet there.",
       "3. The tablet will give you your karaoke room code at check-in.",
       "4. Enter that code on the iPad inside your karaoke room to start your time.",
       "Room codes are not issued before on-site check-in on your reservation date.",
@@ -126,7 +126,7 @@ export function buildModifiedBookingSms(
       : null,
     reservation.bookingType === "karaoke" ? "When you arrive:" : null,
     reservation.bookingType === "karaoke"
-      ? "1. Check in at the front desk and enter your booking phone number on the check-in tablet there."
+      ? "1. Walk back to karaoke and enter your booking phone number on the check-in tablet there."
       : null,
     reservation.bookingType === "karaoke"
       ? "2. Enter the room code shown there on the iPad inside your karaoke room."
