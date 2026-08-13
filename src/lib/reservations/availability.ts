@@ -79,6 +79,16 @@ export type BookingSlot = AvailableSlot & {
   available: boolean;
 };
 
+export type DatedAvailableSlot = AvailableSlot & {
+  date: string;
+};
+
+function addIsoDays(dayIso: string, days: number): string {
+  const date = new Date(`${dayIso}T12:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 export function bookingSlotsForResource(
   dayIso: string,
   resourceCode: string,
@@ -167,4 +177,24 @@ export function availableSlotsForResource(
   )
     .filter((slot) => slot.available)
     .map(({ startsAt, label }) => ({ startsAt, label }));
+}
+
+export function nextAvailableSlotForResource(
+  afterDayIso: string,
+  searchDays: number,
+  resourceCode: string,
+  durationMinutes: number,
+  existing: Reservation[],
+): DatedAvailableSlot | null {
+  for (let offset = 1; offset <= searchDays; offset += 1) {
+    const date = addIsoDays(afterDayIso, offset);
+    const slot = availableSlotsForResource(
+      date,
+      resourceCode,
+      durationMinutes,
+      existing,
+    )[0];
+    if (slot) return { ...slot, date };
+  }
+  return null;
 }

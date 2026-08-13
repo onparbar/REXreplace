@@ -104,6 +104,14 @@ export function CustomerBookingPage() {
     [router, searchParams],
   );
 
+  const handleDateChange = useCallback(
+    (next: string) => {
+      setDate(next);
+      syncUrl({ date: next });
+    },
+    [syncUrl],
+  );
+
   useEffect(() => {
     function onHashChange() {
       setTypeFilter(hashToFilter(window.location.hash));
@@ -541,14 +549,11 @@ export function CustomerBookingPage() {
       {step === "details" && selectedResource && (
         <div className="customer-shell-main customer-shell-details">
           <CustomerRoomDetails
-            key={`${selectedResource.code}-${date}`}
+            key={selectedResource.code}
             resource={selectedResource}
             date={date}
             guests={guests}
-            onDateChange={(next) => {
-              setDate(next);
-              syncUrl({ date: next });
-            }}
+            onDateChange={handleDateChange}
             onGuestsChange={(next) => {
               setGuests(next);
               syncUrl({ guests: next });

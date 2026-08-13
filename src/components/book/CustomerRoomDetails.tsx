@@ -128,6 +128,7 @@ export function CustomerRoomDetails({
         );
         const body = (await res.json()) as {
           slots?: BookingSlot[];
+          nextAvailable?: BookingSlot & { date: string };
           error?: string;
         };
         if (id !== requestId) return;
@@ -143,17 +144,32 @@ export function CustomerRoomDetails({
           return;
         }
         const nextSlots = body.slots ?? [];
+        if (
+          resource.bookingType === "vip" &&
+          !nextSlots.some((slot) => slot.available) &&
+          body.nextAvailable?.date &&
+          body.nextAvailable.date !== date
+        ) {
+          onDateChange(body.nextAvailable.date);
+          return;
+        }
         setSlots(nextSlots);
         setSelectedStartsAt((current) => {
-          if (
-            current &&
-            nextSlots.some((s) => s.startsAt === current && s.available)
-          ) {
-            return current;
-          }
-          return nextSlots.find((slot) => slot.available)?.startsAt ?? null;
+          const currentIndex = current
+            ? nextSlots.findIndex(
+                (slot) => slot.startsAt === current && slot.available,
+              )
+            : -1;
+          const firstAvailableIndex = nextSlots.findIndex(
+            (slot) => slot.available,
+          );
+          const nextIndex =
+            currentIndex >= 0 ? currentIndex : firstAvailableIndex;
+          setSlotPage(
+            nextIndex >= 0 ? Math.floor(nextIndex / SLOTS_PER_PAGE) : 0,
+          );
+          return nextIndex >= 0 ? nextSlots[nextIndex].startsAt : null;
         });
-        setSlotPage(0);
       } catch {
         if (id !== requestId) return;
         setSlots([]);
@@ -171,7 +187,7 @@ export function CustomerRoomDetails({
       window.clearInterval(refreshTimer);
       requestId += 1;
     };
-  }, [resource.code, date, durationHours]);
+  }, [resource.code, resource.bookingType, date, durationHours, onDateChange]);
 
   useEffect(() => {
     if (resource.bookingType !== "vip") return;

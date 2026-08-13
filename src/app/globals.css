@@ -4808,13 +4808,18 @@ body:has(.customer-shell) {
 .customer-reschedule-policy {
   display: grid;
   gap: 0.3rem;
-  margin: 1rem 0 1.35rem;
+  margin: 2.1rem 0 2.35rem;
   padding: 0.95rem 1rem;
   border: 1px solid #9fc6d2;
   border-left: 4px solid #19738d;
   border-radius: 6px;
   background: #eefaff;
   color: #173842;
+}
+
+.customer-reschedule-policy + .customer-cta,
+.customer-reschedule-policy + .customer-contact-block {
+  margin-top: 0;
 }
 
 .customer-reschedule-policy strong {
@@ -5066,6 +5071,7 @@ body:has(.customer-shell) {
   .customer-shell .customer-vip-builder,
   .customer-shell .customer-time-section-heading,
   .customer-shell .customer-time-grid-wrap,
+  .customer-shell .customer-reschedule-policy,
   .customer-shell .customer-contact-block,
   .customer-shell .customer-details .form-error,
   .customer-shell .customer-details .section-note,

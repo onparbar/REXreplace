@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bookingSlotsForResource,
+  nextAvailableSlotForResource,
   overlapsExisting,
 } from "@/lib/reservations/availability";
 import { venueDateTimeToUtc } from "@/lib/venue-time";
@@ -125,5 +126,31 @@ describe("reservation availability", () => {
     vi.setSystemTime(venueDateTimeToUtc("2026-08-14", 23, 35));
     const slots = bookingSlotsForResource("2026-08-14", "DI", 60, []);
     expect(slots.every((slot) => new Date(slot.startsAt) > new Date())).toBe(true);
+  });
+
+  it("finds the first VIP slot after a fully blocked day", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(venueDateTimeToUtc("2026-08-11", 8));
+    const blocked = reservation({
+      resourceCode: "VIPL",
+      bookingType: "vip",
+      startsAt: venueDateTimeToUtc("2026-08-14", 11).toISOString(),
+      endsAt: venueDateTimeToUtc("2026-08-14", 20, 30).toISOString(),
+      durationMinutes: 570,
+    });
+
+    const next = nextAvailableSlotForResource(
+      "2026-08-13",
+      7,
+      "VIPL",
+      120,
+      [blocked],
+    );
+
+    expect(next).toEqual({
+      date: "2026-08-15",
+      startsAt: venueDateTimeToUtc("2026-08-15", 11).toISOString(),
+      label: "11:00 AM",
+    });
   });
 });
