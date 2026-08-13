@@ -7,7 +7,7 @@ import {
   notifyBookingPaid,
 } from "@/lib/booking/fulfill-paid";
 import type { GoTabWebhookPayload } from "./webhook";
-import { syncGoTabForDay } from "./sync";
+import { syncGoTabForDay, syncGoTabPendingPayments } from "./sync";
 import { operatingDayInVenue, todayInVenue } from "@/lib/venue-time";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 
@@ -33,7 +33,7 @@ async function markPaidByTabUuid(tabUuid: string, requestOrigin?: string) {
     parsePendingModification(reservation.notes)?.modificationKind ===
     "vip_addons";
   if (pendingVipAddons) {
-    await syncGoTabForDay(
+    await syncGoTabPendingPayments(
       operatingDayInVenue(reservation.startsAt),
       requestOrigin,
     );

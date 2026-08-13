@@ -82,6 +82,7 @@ describe("GoTab VIP add-on checkout", () => {
   it("does not fulfill a closed VIP add-on tab with an insufficient payment", () => {
     const vip = reservation({
       bookingType: "vip",
+      gotabTabUuid: "tab-vip-addons",
       notes: encodePendingModification({
         replacesReservationId: "original-vip",
         previousConfirmationCode: "VIPL-7654321",
@@ -94,15 +95,24 @@ describe("GoTab VIP add-on checkout", () => {
 
     expect(
       tabSatisfiesReservationPayment(vip, {
+        tabUuid: "tab-vip-addons",
         status: "CLOSED",
         paymentsList: [{ totalAmount: 15_209, last4: "1234" }],
       }),
     ).toBe(false);
     expect(
       tabSatisfiesReservationPayment(vip, {
+        tabUuid: "tab-vip-addons",
         status: "CLOSED",
         paymentsList: [{ totalAmount: 15_210, last4: "1234" }],
       }),
     ).toBe(true);
+    expect(
+      tabSatisfiesReservationPayment(vip, {
+        tabUuid: "prior-vip-payment",
+        status: "CLOSED",
+        paymentsList: [{ totalAmount: 99_999, last4: "1234" }],
+      }),
+    ).toBe(false);
   });
 });

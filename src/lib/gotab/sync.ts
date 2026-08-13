@@ -41,6 +41,10 @@ export function tabSatisfiesReservationPayment(
     return tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
   }
 
+  if (!tab.tabUuid || tab.tabUuid !== reservation.gotabTabUuid) {
+    return false;
+  }
+
   const successfulPaymentCents = (tab.paymentsList ?? []).reduce(
     (total, payment) =>
       total + Number(payment.totalAmount ?? payment.subtotal ?? 0),
@@ -98,6 +102,14 @@ async function applyGoTabUpdate(
   allowPaidNotification = true,
 ): Promise<boolean> {
   if (reservation.status === "cancelled") return false;
+
+  const pendingModification = parsePendingModification(reservation.notes);
+  if (
+    pendingModification?.modificationKind === "vip_addons" &&
+    (!tab.tabUuid || tab.tabUuid !== reservation.gotabTabUuid)
+  ) {
+    return false;
+  }
 
   const patch: Partial<Reservation> & {
     gotabTabUuid?: string | null;
