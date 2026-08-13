@@ -2556,7 +2556,6 @@ body:has(.customer-shell) {
   line-height: 1.35;
 }
 
-.customer-shell .customer-hero-cta,
 .customer-shell .customer-call-link {
   display: inline-flex;
   align-items: center;
@@ -2575,7 +2574,6 @@ body:has(.customer-shell) {
   transition: transform 160ms ease, background 160ms ease;
 }
 
-.customer-shell .customer-hero-cta:hover,
 .customer-shell .customer-call-link:hover {
   transform: translateY(-2px);
   background: #ff7690;
@@ -4876,11 +4874,6 @@ body:has(.customer-shell) {
   .customer-shell .customer-hero-lead {
     max-width: 350px;
     font-size: 1.08rem;
-  }
-
-  .customer-shell .customer-hero-cta {
-    min-height: 48px;
-    margin-top: 1.25rem;
   }
 
   .customer-shell .customer-shell-main {

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown,
   ArrowRight,
   ChevronLeft,
   Clock3,
@@ -329,9 +328,6 @@ export function CustomerBookingPage() {
               <p className="customer-hero-lead">
                 Your crew. Your songs. Zero strangers.
               </p>
-              <a className="customer-hero-cta" href="#customer-booking">
-                Find your space <ArrowDown size={18} />
-              </a>
             </div>
           </section>
 
