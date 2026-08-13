@@ -15,6 +15,7 @@ describe("customer messages", () => {
     expect(message).toContain("No room code is needed");
     expect(message).not.toContain("front desk");
     expect(message).toContain("non-refundable");
+    expect(message).toContain("at least 24 hours before your scheduled start time");
     expect(message).toContain("/modify?id=");
     expect(message).not.toContain("your karaoke code is");
   });
@@ -32,6 +33,7 @@ describe("customer messages", () => {
     expect(message).toContain("start only your reserved karaoke room");
     expect(message).not.toContain("front desk");
     expect(message).toContain("This replaces the time in your previous confirmation");
-    expect(message).toContain("Change yours again here:");
+    expect(message).toContain("at least 24 hours before your scheduled start time");
+    expect(message).toContain("Change your reservation again here:");
   });
 });

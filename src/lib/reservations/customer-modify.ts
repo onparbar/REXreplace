@@ -44,9 +44,12 @@ import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { parseVipPackage } from "@/lib/vip-package";
 import {
-  VIP_RESCHEDULE_LEAD_MINUTES,
   vipStartPolicyError,
 } from "@/lib/vip-booking-policy";
+import {
+  CUSTOMER_MODIFICATION_LEAD_MINUTES,
+  customerModificationStartError,
+} from "@/lib/reservations/customer-policy";
 import { reservationModifyToken } from "./customer-links";
 
 const MODIFIABLE_STATUSES = new Set(["confirmed"]);
@@ -138,13 +141,10 @@ function modificationBlockedReason(reservation: Reservation): string | null {
   if (new Date(reservation.endsAt) <= new Date()) {
     return "This reservation has already ended and can no longer be changed.";
   }
-  if (
-    reservation.bookingType === "vip" &&
-    new Date(reservation.startsAt).getTime() <
-      Date.now() + VIP_RESCHEDULE_LEAD_MINUTES * 60_000
-  ) {
-    return "VIP reservations can only be rescheduled at least 24 hours before the start time.";
-  }
+  const changePolicyError = customerModificationStartError(
+    new Date(reservation.startsAt),
+  );
+  if (changePolicyError) return changePolicyError;
   return null;
 }
 
@@ -427,10 +427,7 @@ export async function loadCustomerModifyReservation(
     ? []
     : availableSlotsForResource(day, resourceCode, durationMinutes, existing, {
         excludeReservationId: reservation.id,
-        vipMinimumLeadMinutes:
-          reservation.bookingType === "vip"
-            ? VIP_RESCHEDULE_LEAD_MINUTES
-            : undefined,
+        minimumLeadMinutes: CUSTOMER_MODIFICATION_LEAD_MINUTES,
       });
   const quoteStartsAt =
     slots[0]?.startsAt ||
@@ -480,9 +477,11 @@ export async function modifyReservation(
   const startsAt = nextStartsAt.toISOString();
   const nextEndsAt = addMinutes(nextStartsAt, change.durationMinutes).toISOString();
   const day = operatingDayInVenue(startsAt);
+  const changePolicyError = customerModificationStartError(nextStartsAt);
+  if (changePolicyError) throw new Error(changePolicyError);
   if (reservation.bookingType === "vip") {
     const policyError = vipStartPolicyError(nextStartsAt, day, {
-      minimumLeadMinutes: VIP_RESCHEDULE_LEAD_MINUTES,
+      minimumLeadMinutes: CUSTOMER_MODIFICATION_LEAD_MINUTES,
     });
     if (policyError) throw new Error(policyError);
   }
@@ -494,10 +493,7 @@ export async function modifyReservation(
     existing,
     {
       excludeReservationId: reservation.id,
-      vipMinimumLeadMinutes:
-        reservation.bookingType === "vip"
-          ? VIP_RESCHEDULE_LEAD_MINUTES
-          : undefined,
+      minimumLeadMinutes: CUSTOMER_MODIFICATION_LEAD_MINUTES,
     },
   );
 

@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { bookingSlotsForResource } from "@/lib/reservations/availability";
 import {
   VIP_BOOKING_LEAD_MINUTES,
-  VIP_RESCHEDULE_LEAD_MINUTES,
   vipServiceHoursForDay,
   vipStartPolicyError,
 } from "@/lib/vip-booking-policy";
+import { CUSTOMER_MODIFICATION_LEAD_MINUTES } from "@/lib/reservations/customer-policy";
 import { venueDateTimeToUtc } from "@/lib/venue-time";
 
 afterEach(() => vi.useRealTimers());
@@ -68,13 +68,13 @@ describe("VIP booking policy", () => {
     expect(
       vipStartPolicyError(tooSoon, "2026-08-13", {
         now,
-        minimumLeadMinutes: VIP_RESCHEDULE_LEAD_MINUTES,
+        minimumLeadMinutes: CUSTOMER_MODIFICATION_LEAD_MINUTES,
       }),
     ).toContain("24 hours");
     expect(
       vipStartPolicyError(allowed, "2026-08-13", {
         now,
-        minimumLeadMinutes: VIP_RESCHEDULE_LEAD_MINUTES,
+        minimumLeadMinutes: CUSTOMER_MODIFICATION_LEAD_MINUTES,
       }),
     ).toBeNull();
   });

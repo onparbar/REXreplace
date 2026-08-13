@@ -89,7 +89,7 @@ export function bookingSlotsForResource(
     closeHour?: number;
     stepMinutes?: number;
     excludeReservationId?: string;
-    vipMinimumLeadMinutes?: number;
+    minimumLeadMinutes?: number;
   },
 ): BookingSlot[] {
   const openHour = options?.openHour ?? 11;
@@ -110,10 +110,17 @@ export function bookingSlotsForResource(
   return slots.flatMap((slot) => {
     if (isToday && slot <= now) return [];
     if (
+      !isVip &&
+      options?.minimumLeadMinutes !== undefined &&
+      slot < new Date(now.getTime() + options.minimumLeadMinutes * 60_000)
+    ) {
+      return [];
+    }
+    if (
       isVip &&
       vipStartPolicyError(slot, dayIso, {
         now,
-        minimumLeadMinutes: options?.vipMinimumLeadMinutes,
+        minimumLeadMinutes: options?.minimumLeadMinutes,
       })
     ) {
       return [];
@@ -148,7 +155,7 @@ export function availableSlotsForResource(
     closeHour?: number;
     stepMinutes?: number;
     excludeReservationId?: string;
-    vipMinimumLeadMinutes?: number;
+    minimumLeadMinutes?: number;
   },
 ): AvailableSlot[] {
   return bookingSlotsForResource(

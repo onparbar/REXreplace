@@ -4805,6 +4805,27 @@ body:has(.customer-shell) {
   display: none;
 }
 
+.customer-reschedule-policy {
+  display: grid;
+  gap: 0.3rem;
+  margin: 1rem 0 1.35rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid #9fc6d2;
+  border-left: 4px solid #19738d;
+  border-radius: 6px;
+  background: #eefaff;
+  color: #173842;
+}
+
+.customer-reschedule-policy strong {
+  font-size: 0.86rem;
+}
+
+.customer-reschedule-policy span {
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
 .customer-vip-policy-backdrop {
   position: fixed;
   z-index: 1400;

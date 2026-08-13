@@ -303,8 +303,8 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
         <h1>Choose your new reservation</h1>
         <p className="modify-copy">
           {reservation?.bookingType === "vip"
-            ? "VIP reservations may be rescheduled at least 24 hours before the scheduled start time. Package selections are final."
-            : "Move your time, switch rooms, or stay longer. You will only pay when the new selection costs more than the booking you already purchased."}
+            ? "Changes must be made at least 24 hours before the scheduled start time. VIP package selections are final."
+            : "Changes must be made at least 24 hours before the scheduled start time. You will only pay when a new room or longer reservation costs more than the booking you already purchased."}
         </p>
 
         {initialLoading ? (

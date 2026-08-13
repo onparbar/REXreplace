@@ -41,7 +41,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
     ? `Complete payment: ${payUrl}\n`
     : "";
   const modifyBlock = modifyUrl
-    ? `Modify your reservation for free: ${modifyUrl}\n`
+    ? `Changes must be made at least 24 hours before your scheduled start time. Modify your reservation: ${modifyUrl}\n`
     : "";
 
   const text = [
@@ -94,7 +94,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
       }
       ${
         modifyUrl
-          ? `<p><a href="${modifyUrl}" style="display:inline-block;background:#111827;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Modify reservation for free</a></p>`
+          ? `<p style="font-size:0.9rem;color:#5c6570;"><strong>Change policy:</strong> Changes must be made at least 24 hours before your scheduled start time.</p><p><a href="${modifyUrl}" style="display:inline-block;background:#111827;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Modify reservation</a></p>`
           : ""
       }
       <p><a href="${ON_PAR_KARAOKE_FAQ_URL}" style="color:#2563eb;font-weight:600;">Karaoke FAQ</a></p>

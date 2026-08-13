@@ -1,7 +1,6 @@
 import { venueDateTimeToUtc } from "@/lib/venue-time";
 
 export const VIP_BOOKING_LEAD_MINUTES = 12 * 60;
-export const VIP_RESCHEDULE_LEAD_MINUTES = 24 * 60;
 
 type VipServiceHours = {
   kitchenClosesAt: Date;
@@ -51,4 +50,3 @@ export function vipStartPolicyError(
 
   return null;
 }
-

@@ -783,6 +783,17 @@ export function CustomerRoomDetails({
 
       {resource.bookingType === "karaoke" && timeSelector}
 
+      {resource.bookingType === "karaoke" && (
+        <div className="customer-reschedule-policy" role="note">
+          <strong>Reservation change policy</strong>
+          <span>
+            Reservations are non-refundable. After payment, changes must be
+            made through your confirmation link at least 24 hours before your
+            scheduled start time. Changes are not available inside 24 hours.
+          </span>
+        </div>
+      )}
+
       {showContact && (
         <div className="customer-contact-block">
           <h2 className="customer-details-subhead">Your information</h2>
