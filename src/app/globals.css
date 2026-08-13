@@ -4344,6 +4344,241 @@ body:has(.customer-shell) {
   border-left: 1px solid rgb(0 0 0 / 0.3);
 }
 
+/* Karaoke room photo palettes */
+
+.customer-shell-karaoke-details {
+  --room-accent: #ff5a36;
+  --room-accent-hover: #ff765a;
+  --room-highlight: #37d7d0;
+  --room-page: #fff1e8;
+  --room-panel: #ffe0d0;
+  --room-line: #d9967e;
+  --room-deep: #35100c;
+  --room-topbar: #2a0b08;
+  --room-on-accent: #190805;
+  --room-policy-bg: #e5fbf8;
+  --room-policy-border: #3aa9a3;
+  --room-policy-ink: #114943;
+  --customer-paper: var(--room-page);
+  --customer-coral: var(--room-accent);
+  --customer-lime: var(--room-highlight);
+  --customer-cyan: var(--room-highlight);
+  background: var(--room-page);
+}
+
+.customer-shell-room-di {
+  --room-accent: #ff5a36;
+  --room-accent-hover: #ff765a;
+  --room-highlight: #37d7d0;
+  --room-page: #fff1e8;
+  --room-panel: #ffe0d0;
+  --room-line: #d9967e;
+  --room-deep: #35100c;
+  --room-topbar: #2a0b08;
+  --room-on-accent: #190805;
+  --room-policy-bg: #e5fbf8;
+  --room-policy-border: #3aa9a3;
+  --room-policy-ink: #114943;
+}
+
+.customer-shell-room-gr {
+  --room-accent: #2563eb;
+  --room-accent-hover: #3d77ef;
+  --room-highlight: #ffc857;
+  --room-page: #f2f7ff;
+  --room-panel: #e2ecff;
+  --room-line: #91abd8;
+  --room-deep: #101c37;
+  --room-topbar: #101c37;
+  --room-on-accent: #fff;
+  --room-policy-bg: #fff6dc;
+  --room-policy-border: #d9a62a;
+  --room-policy-ink: #513a00;
+}
+
+.customer-shell-room-or {
+  --room-accent: #087990;
+  --room-accent-hover: #0b8ca5;
+  --room-highlight: #ff7a66;
+  --room-page: #edfbfc;
+  --room-panel: #d8f4f4;
+  --room-line: #79bec7;
+  --room-deep: #062f3a;
+  --room-topbar: #062f3a;
+  --room-on-accent: #fff;
+  --room-policy-bg: #fff0eb;
+  --room-policy-border: #e47864;
+  --room-policy-ink: #5f221b;
+}
+
+.customer-shell-room-p {
+  --room-accent: #7551c8;
+  --room-accent-hover: #8965d4;
+  --room-highlight: #d8f34a;
+  --room-page: #f6f2ff;
+  --room-panel: #e9e0fa;
+  --room-line: #ac97d3;
+  --room-deep: #241637;
+  --room-topbar: #241637;
+  --room-on-accent: #fff;
+  --room-policy-bg: #f5fadf;
+  --room-policy-border: #a5bd27;
+  --room-policy-ink: #34410d;
+}
+
+.customer-shell-room-rr {
+  --room-accent: #1d4fa3;
+  --room-accent-hover: #2c65bd;
+  --room-highlight: #e9ba42;
+  --room-page: #f2f5fc;
+  --room-panel: #e2e9f7;
+  --room-line: #869bc5;
+  --room-deep: #071a3b;
+  --room-topbar: #071a3b;
+  --room-on-accent: #fff;
+  --room-policy-bg: #fff7df;
+  --room-policy-border: #caa237;
+  --room-policy-ink: #55400b;
+}
+
+.customer-shell-karaoke-details .customer-topbar.karaoke-detail {
+  border-bottom-color: var(--room-highlight);
+  background: var(--room-topbar);
+}
+
+.customer-shell-karaoke-details .customer-topbar.karaoke-detail .customer-icon-btn {
+  border-color: color-mix(in srgb, var(--room-highlight) 70%, white);
+  background: rgb(0 0 0 / 0.2);
+}
+
+.customer-shell-karaoke-details .customer-details-header {
+  border: 2px solid var(--room-accent);
+  box-shadow: 6px 6px 0 var(--room-highlight);
+}
+
+.customer-shell-karaoke-details .customer-details-kicker {
+  color: var(--room-highlight);
+}
+
+.customer-shell-karaoke-details .customer-details-selects,
+.customer-shell-karaoke-details .customer-details-date-picker {
+  border-color: var(--room-line);
+}
+
+.customer-shell-karaoke-details .customer-details-selects label,
+.customer-shell-karaoke-details .customer-date-choices button,
+.customer-shell-karaoke-details .customer-time-slot,
+.customer-shell-karaoke-details .customer-time-nav {
+  border-color: var(--room-line);
+  background: #fff;
+}
+
+.customer-shell-karaoke-details .customer-details-select-icon,
+.customer-shell-karaoke-details .customer-time-section-heading .customer-eyebrow {
+  color: var(--room-accent);
+}
+
+.customer-shell-karaoke-details .branded-calendar-trigger {
+  border-color: var(--room-line);
+}
+
+.customer-shell-karaoke-details .branded-calendar-trigger svg,
+.customer-shell-karaoke-details .branded-calendar-footer button {
+  color: var(--room-accent);
+}
+
+.customer-shell-karaoke-details .branded-calendar-heading {
+  border-bottom-color: var(--room-highlight);
+  background: var(--room-deep);
+}
+
+.customer-shell-karaoke-details .branded-calendar-grid button:hover:not(:disabled) {
+  border-color: var(--room-line);
+  background: var(--room-panel);
+}
+
+.customer-shell-karaoke-details .branded-calendar-grid button.today {
+  border-color: var(--room-accent);
+  color: var(--room-accent);
+}
+
+.customer-shell-karaoke-details .branded-calendar-grid button.selected {
+  border-color: var(--room-deep);
+  background: var(--room-deep);
+  box-shadow: inset 0 -3px 0 var(--room-highlight);
+}
+
+.customer-shell-karaoke-details .customer-date-choices button:hover,
+.customer-shell-karaoke-details .customer-time-slot:hover,
+.customer-shell-karaoke-details .customer-time-nav:hover:not(:disabled) {
+  border-color: var(--room-accent);
+}
+
+.customer-shell-karaoke-details .customer-date-choices button.active,
+.customer-shell-karaoke-details .customer-time-slot.active {
+  border-color: var(--room-deep);
+  background: var(--room-deep);
+  color: #fff;
+  box-shadow: inset 0 -4px 0 var(--room-highlight);
+}
+
+.customer-shell-karaoke-details .customer-contact-block {
+  border-left-color: var(--room-accent);
+  background: var(--room-panel);
+}
+
+.customer-shell-karaoke-details .customer-contact-block input:focus {
+  border-color: var(--room-accent);
+  outline: 3px solid color-mix(in srgb, var(--room-accent) 24%, transparent);
+}
+
+.customer-shell-karaoke-details .customer-reschedule-policy {
+  border-color: var(--room-policy-border);
+  border-left-color: var(--room-policy-border);
+  background: var(--room-policy-bg);
+  color: var(--room-policy-ink);
+}
+
+.customer-shell-karaoke-details .customer-details-rex .customer-cta {
+  border-color: var(--room-accent);
+  background: var(--room-accent);
+  color: var(--room-on-accent);
+  box-shadow: 4px 4px 0 var(--room-deep);
+}
+
+.customer-shell-karaoke-details .customer-details-rex .customer-cta:hover:not(:disabled) {
+  background: var(--room-accent-hover);
+}
+
+.customer-shell-karaoke-details .customer-details-rex .customer-cta strong {
+  border-left-color: currentColor;
+}
+
+html:has(.customer-shell-room-di),
+body:has(.customer-shell-room-di) {
+  background: #fff1e8 !important;
+}
+
+html:has(.customer-shell-room-gr),
+body:has(.customer-shell-room-gr) {
+  background: #f2f7ff !important;
+}
+
+html:has(.customer-shell-room-or),
+body:has(.customer-shell-room-or) {
+  background: #edfbfc !important;
+}
+
+html:has(.customer-shell-room-p),
+body:has(.customer-shell-room-p) {
+  background: #f6f2ff !important;
+}
+
+html:has(.customer-shell-room-rr),
+body:has(.customer-shell-room-rr) {
+  background: #f2f5fc !important;
+}
+
 /* VIP room details */
 
 .customer-shell-vip-details {

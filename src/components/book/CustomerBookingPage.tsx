@@ -279,6 +279,12 @@ export function CustomerBookingPage() {
         step === "details" &&
           selectedResource?.bookingType === "vip" &&
           "customer-shell-vip-details",
+        step === "details" &&
+          selectedResource?.bookingType === "karaoke" &&
+          "customer-shell-karaoke-details",
+        step === "details" &&
+          selectedResource?.bookingType === "karaoke" &&
+          `customer-shell-room-${selectedResource.code.toLowerCase()}`,
       )}
     >
       <header
@@ -288,6 +294,9 @@ export function CustomerBookingPage() {
           step === "details" &&
             selectedResource?.bookingType === "vip" &&
             "vip-detail",
+          step === "details" &&
+            selectedResource?.bookingType === "karaoke" &&
+            "karaoke-detail",
         )}
       >
         {step === "details" ? (
