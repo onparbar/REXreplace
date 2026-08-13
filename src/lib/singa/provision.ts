@@ -1,18 +1,14 @@
-import { addMinutes } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { demoActivateSinga } from "@/lib/reservations/demo-store";
-import { rowToSinga, type SingaRow } from "@/lib/reservations/map";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
-import { createSingaCodes } from "./client";
 import { isSingaConfigured } from "./config";
+import { checkInWithSinga } from "./session";
 
 export type ProvisionSingaResult = {
   session: SingaSession;
   configured: boolean;
 };
 
-/** Generate a real Singa code and attach it to the reservation. */
+/** Start the reservation's mapped Singa room and attach the timer session. */
 export async function provisionSingaForReservation(
   reservation: Reservation,
 ): Promise<ProvisionSingaResult | null> {
@@ -25,38 +21,11 @@ export async function provisionSingaForReservation(
     return null;
   }
 
-  const records = await createSingaCodes(reservation.durationMinutes, 1);
-  const code = records[0].code.toUpperCase();
-  const now = new Date();
-  const expiresAt = addMinutes(now, reservation.durationMinutes).toISOString();
-
-  if (!isSupabaseConfigured()) {
-    const session = demoActivateSinga(
-      reservation.id,
-      reservation.durationMinutes,
-      code,
-    );
-    return { session, configured: true };
-  }
-
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("singa_sessions")
-    .insert({
-      reservation_id: reservation.id,
-      session_code: code,
-      duration_minutes: reservation.durationMinutes,
-      expires_at: expiresAt,
-    })
-    .select("*")
-    .single();
-
-  if (error) {
-    throw new Error(`Failed to save Singa session: ${error.message}`);
-  }
-
-  return {
-    session: rowToSinga(data as SingaRow),
-    configured: true,
-  };
+  const { session } = await checkInWithSinga(
+    reservation,
+    !isSupabaseConfigured(),
+    reservation.durationMinutes,
+    { includeEarlyStartMinutes: true },
+  );
+  return { session, configured: true };
 }

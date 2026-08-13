@@ -16,7 +16,7 @@ import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import {
   buildModifiedBookingSms,
   buildPaidBookingSms,
-  buildRoomCodeSms,
+  buildRoomStartedSms,
 } from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import type { Reservation } from "@/lib/types/reservation";
@@ -98,16 +98,15 @@ export async function notifyBookingPaid(
   }
 }
 
-/** After karaoke check-in - text the room iPad PIN (remaining time). */
-export async function notifyRoomCode(
+/** After karaoke check-in - confirm that only the reserved room started. */
+export async function notifyRoomStarted(
   reservation: Reservation,
-  sessionCode: string,
   remainingMinutes: number,
 ): Promise<boolean> {
   if (!reservation.guestPhone) return false;
   return sendSms(
     reservation.guestPhone,
-    buildRoomCodeSms(reservation, sessionCode, remainingMinutes),
+    buildRoomStartedSms(reservation, remainingMinutes),
   );
 }
 

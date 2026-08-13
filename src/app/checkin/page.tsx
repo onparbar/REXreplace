@@ -10,7 +10,7 @@ import { formatMoney, formatTimeRange } from "@/lib/format";
 type CheckInResult = {
   resourceName: string;
   guestName: string;
-  sessionCode: string;
+  roomStarted: boolean;
   durationMinutes: number;
   remainingMinutes: number;
   endsAt: string;
@@ -314,8 +314,8 @@ export default function KaraokeCheckInPage() {
                 <div className="checkin-empty">
                   <h2>No current karaoke booking found</h2>
                   <p>
-                    Book a room here at the desk. Your room code appears after
-                    payment is complete.
+                    Book a room here at the desk. Paid reservations appear here
+                    when they are ready to start.
                   </p>
                 </div>
               )}
@@ -348,15 +348,15 @@ export default function KaraokeCheckInPage() {
           <p className="checkin-remaining">
             {result.durationMinutes} minutes booked
           </p>
-          <div className="checkin-code-display" aria-label="Room code">
-            {result.sessionCode}
+          <div className="checkin-code-display" aria-label="Room started">
+            Room started
           </div>
           <p className="checkin-instruction">
-            Enter this 4-character code on the <strong>room iPad</strong> to
-            start karaoke.
+            Go to <strong>{result.resourceName}</strong>. Your reserved room is
+            ready, and no room code is needed.
             {result.alreadyCheckedIn
-              ? " (You were already checked in - here's your active code.)"
-              : " We also texted it to your phone."}
+              ? " (This room was already started for your reservation.)"
+              : " We also texted the confirmation to your phone."}
           </p>
           <button type="button" className="customer-cta" onClick={reset}>
             Check in another guest

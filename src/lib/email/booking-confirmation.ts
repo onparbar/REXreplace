@@ -10,7 +10,6 @@ import type { Reservation } from "@/lib/types/reservation";
 export type BookingEmailInput = {
   reservation: Reservation;
   payUrl?: string;
-  singaCode?: string | null;
   appOrigin?: string;
 };
 
@@ -19,7 +18,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
   text: string;
   html: string;
 } {
-  const { reservation, payUrl, singaCode } = input;
+  const { reservation, payUrl } = input;
   const when = format(parseISO(reservation.startsAt), "EEEE, MMMM d, yyyy");
   const time = formatTimeRange(reservation.startsAt, reservation.endsAt);
   const duration =
@@ -35,9 +34,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
 
   const singaBlock =
     reservation.bookingType === "karaoke"
-      ? singaCode
-        ? `Room code: ${singaCode} — enter on the room iPad when you check in.\n`
-        : "After payment, you'll get a text with check-in instructions. Your room timer starts when you check in at the lobby — late arrivals only get the time left until your slot ends.\n"
+      ? "After payment, you'll get a text with check-in instructions. The karaoke kiosk starts only your reserved room — late arrivals only get the time left until your slot ends.\n"
       : "";
 
   const payBlock = payUrl
@@ -103,9 +100,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
       <p><a href="${ON_PAR_KARAOKE_FAQ_URL}" style="color:#2563eb;font-weight:600;">Karaoke FAQ</a></p>
       ${
         reservation.bookingType === "karaoke"
-          ? singaCode
-            ? `<p style="margin:16px 0;padding:16px;background:#f0fdf4;border-radius:12px;font-size:1.1rem;text-align:center;"><strong style="font-size:1.5rem;letter-spacing:0.2em;">${singaCode}</strong><br><span style="font-size:0.85rem;color:#166534;">Enter on the room iPad</span></p>`
-            : `<p style="margin:16px 0;padding:16px;background:#f8fafc;border-radius:12px;font-size:0.9rem;color:#5c6570;">After payment you'll get a text with your receipt. When you arrive, check in at the karaoke kiosk — your room timer starts then. Running late? You only get the time remaining until your slot ends.</p>`
+          ? `<p style="margin:16px 0;padding:16px;background:#f8fafc;border-radius:12px;font-size:0.9rem;color:#5c6570;">After payment you'll get a text with your receipt. When you arrive, check in at the karaoke kiosk. It starts only your reserved room, and no room code is needed. Running late? You only get the time remaining until your slot ends.</p>`
           : ""
       }
       <p style="font-size:0.85rem;color:#5c6570;">${VENUE_ADDRESS}<br>${VENUE_PHONE}</p>

@@ -522,43 +522,6 @@ code {
   font-weight: 600;
 }
 
-.singa-admin-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
-  text-decoration: none;
-}
-
-.singa-pin-input {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-
-.singa-pin-slot {
-  width: 3rem;
-  height: 3.25rem;
-  text-align: center;
-  font-size: 1.5rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  font-family: var(--font-geist-mono);
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
-}
-
-.singa-pin-slot:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.singa-pin-slot.filled {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-}
-
 .singa-steps {
   margin: 0.5rem 0 1rem;
   padding-left: 1.1rem;

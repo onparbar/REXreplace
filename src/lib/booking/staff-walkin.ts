@@ -16,8 +16,7 @@ import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations";
-import { checkInWithSinga, startStaffSingaSession } from "@/lib/singa/session";
-import { isSingaConfigured } from "@/lib/singa/config";
+import { startStaffSingaSession } from "@/lib/singa/session";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 
@@ -34,7 +33,7 @@ export type StaffWalkInInput = {
   allowShortDuration?: boolean;
   vipBookingKind?: Reservation["vipBookingKind"];
   vipAddon?: Reservation["vipAddon"];
-  singaMode?: "none" | "guest_code" | "staff_timer";
+  singaMode?: "none" | "staff_timer";
 };
 
 export type StaffWalkInResult = {
@@ -270,40 +269,11 @@ export async function createStaffWalkIn(
     }
   }
 
-  if (!isSingaConfigured()) {
-    return {
-      reservation,
-      singaCode: null,
-      singaSession: null,
-      singaError: "Singa not configured — booking saved without room code",
-      demo,
-    };
-  }
-
-  try {
-    const { session } = await checkInWithSinga(
-      reservation,
-      demo,
-      durationMinutes,
-      { includeEarlyStartMinutes: true },
-    );
-    const updated = await reservationAfterSingaAction(reservation, demo);
-
-    return {
-      reservation: updated,
-      singaCode: session.sessionCode,
-      singaSession: session,
-      singaError: null,
-      demo,
-    };
-  } catch (e) {
-    return {
-      reservation,
-      singaCode: null,
-      singaSession: null,
-      singaError:
-        e instanceof Error ? e.message : "Could not generate Singa code",
-      demo,
-    };
-  }
+  return {
+    reservation,
+    singaCode: null,
+    singaSession: null,
+    singaError: null,
+    demo,
+  };
 }

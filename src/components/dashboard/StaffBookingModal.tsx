@@ -68,7 +68,7 @@ export function StaffBookingModal({
   const [durationHours, setDurationHours] = useState(1);
   const [startIso, setStartIso] = useState(() => defaultStartForDay(day));
   const [singaAction, setSingaAction] = useState<
-    "none" | "staff_timer" | "guest_code"
+    "none" | "staff_timer"
   >("none");
   const [vipKind, setVipKind] = useState<"event" | "walk_in" | null>(null);
   const [vipAddon, setVipAddon] = useState<VipAddonCode | null>(null);
@@ -76,7 +76,6 @@ export function StaffBookingModal({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<{
     reservation: Reservation;
-    singaCode: string | null;
     staffTimerStarted: boolean;
     singaError: string | null;
   } | null>(null);
@@ -158,9 +157,7 @@ export function StaffBookingModal({
   const submitLabel =
     resource?.bookingType === "karaoke" && singaAction === "staff_timer"
       ? "Create block + start room"
-      : resource?.bookingType === "karaoke" && singaAction === "guest_code"
-        ? "Create block + generate code"
-        : "Add paid booking";
+      : "Add paid booking";
 
   if (!open) return null;
 
@@ -215,7 +212,6 @@ export function StaffBookingModal({
 
     setSuccess({
       reservation: body.reservation,
-      singaCode: body.singaCode ?? null,
       staffTimerStarted:
         body.singaSession?.sessionCode === "STAFF" ||
         Boolean(body.singaSession?.sessionCode?.startsWith("STAFF:")),
@@ -261,15 +257,7 @@ export function StaffBookingModal({
               {success.reservation.confirmationCode} - until{" "}
               {format(new Date(success.reservation.endsAt), "h:mm a")}
             </p>
-            {success.singaCode ? (
-              <div className="staff-modal-code-box">
-                <p>Karaoke room code</p>
-                <p className="singa-code">{success.singaCode}</p>
-                <p className="section-note">
-                  Guest enters this on the room iPad to start.
-                </p>
-              </div>
-            ) : success.staffTimerStarted ? (
+            {success.staffTimerStarted ? (
               <div className="staff-modal-code-box">
                 <p>Staff timer started</p>
                 <p className="section-note">
@@ -282,8 +270,8 @@ export function StaffBookingModal({
               </p>
             ) : (
               <p className="section-note">
-                Paid booking saved. Start the room or generate a code when the
-                guest is ready.
+                Paid booking saved. Start the reserved room when the guest is
+                ready.
               </p>
             )}
             {success.singaError && (
@@ -464,15 +452,6 @@ export function StaffBookingModal({
                     onChange={() => setSingaAction("staff_timer")}
                   />
                   Start room
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="singaAction"
-                    checked={singaAction === "guest_code"}
-                    onChange={() => setSingaAction("guest_code")}
-                  />
-                  Generate code
                 </label>
               </fieldset>
             )}

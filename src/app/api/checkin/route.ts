@@ -4,7 +4,7 @@ import {
   guestCheckInByContact,
   lookupGuestByContact,
 } from "@/lib/booking/checkin";
-import { notifyRoomCode } from "@/lib/booking/fulfill-paid";
+import { notifyRoomStarted } from "@/lib/booking/fulfill-paid";
 import { syncGoTabPendingPayments } from "@/lib/gotab/sync";
 import { readJsonBody } from "@/lib/http-input";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -87,9 +87,8 @@ export async function POST(req: NextRequest) {
         }
 
         if (!result.alreadyCheckedIn && result.reservation.guestPhone) {
-          await notifyRoomCode(
+          await notifyRoomStarted(
             result.reservation,
-            result.sessionCode,
             result.remainingMinutes,
           );
         }
@@ -98,7 +97,7 @@ export async function POST(req: NextRequest) {
           ok: true,
           resourceName: result.reservation.resourceName,
           guestName: result.reservation.guestName,
-          sessionCode: result.sessionCode,
+          roomStarted: true,
           durationMinutes: result.reservation.durationMinutes,
           remainingMinutes: result.remainingMinutes,
           endsAt: result.reservation.endsAt,
@@ -125,9 +124,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.alreadyCheckedIn && result.reservation.guestPhone) {
-      await notifyRoomCode(
+      await notifyRoomStarted(
         result.reservation,
-        result.sessionCode,
         result.remainingMinutes,
       );
     }
@@ -136,7 +134,7 @@ export async function POST(req: NextRequest) {
       ok: true,
       resourceName: result.reservation.resourceName,
       guestName: result.reservation.guestName,
-      sessionCode: result.sessionCode,
+      roomStarted: true,
       durationMinutes: result.reservation.durationMinutes,
       remainingMinutes: result.remainingMinutes,
       endsAt: result.reservation.endsAt,

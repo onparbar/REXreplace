@@ -21,7 +21,6 @@ import {
 import { rowToSinga, rowToReservation, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import {
-  createSingaCodes,
   createSingaDeviceSession,
   deleteSingaTimerSession,
   listSingaTimerDevices,
@@ -191,6 +190,19 @@ async function resolveSingaDeviceForRoom(
   return match;
 }
 
+export async function startSingaDeviceForRoom(
+  resourceCode: string,
+  durationMinutes: number,
+): Promise<SingaTimerSession> {
+  const device = await resolveSingaDeviceForRoom(resourceCode);
+  if (activeDeviceSession(device)) {
+    throw new Error(
+      `${device.name} is already running in Singa. Ask staff to verify the room before check-in.`,
+    );
+  }
+  return createSingaDeviceSession(device.id, durationMinutes);
+}
+
 export function sessionRemainingSeconds(
   expiresAt: string,
   now = new Date(),
@@ -296,7 +308,7 @@ function addSingaSessionBuffer(durationMinutes: number): number {
 function assertReservationCanStartCode(reservation: Reservation): void {
   if (!canStartSingaAt(reservation.startsAt)) {
     throw new Error(
-      `Room code can only be started ${SINGA_EARLY_CHECKIN_MINUTES} minutes before the reservation time`,
+      `Room can only be started ${SINGA_EARLY_CHECKIN_MINUTES} minutes before the reservation time`,
     );
   }
 }
@@ -402,6 +414,7 @@ export async function startStaffSingaSession(
   reservation: Reservation,
   demo: boolean,
   durationMinutes: number,
+  options?: { durationAlreadyIncludesBuffer?: boolean },
 ): Promise<{ session: SingaSession; remainingMinutes: number }> {
   if (reservation.bookingType !== "karaoke") {
     throw new Error("Singa start is only for karaoke rooms");
@@ -423,7 +436,9 @@ export async function startStaffSingaSession(
   if (bookedMinutes < 5) {
     throw new Error("Room start requires at least 5 minutes");
   }
-  const singaMinutes = addSingaSessionBuffer(bookedMinutes);
+  const singaMinutes = options?.durationAlreadyIncludesBuffer
+    ? bookedMinutes
+    : addSingaSessionBuffer(bookedMinutes);
 
   const remoteSession = demo
     ? null
@@ -446,7 +461,7 @@ export async function startStaffSingaSession(
   return { session, remainingMinutes: session.durationMinutes };
 }
 
-/** Create a Singa code for remaining booking time and check the guest in. */
+/** Start only the reserved Singa room for the remaining booking time. */
 export async function checkInWithSinga(
   reservation: Reservation,
   demo: boolean,
@@ -486,21 +501,25 @@ export async function checkInWithSinga(
       ? addSingaSessionBuffer(bookedMinutes)
       : bookedMinutes;
 
-  const records = await createSingaCodes(remainingMinutes, 1);
-  const code = records[0].code.toUpperCase();
-  const now = new Date();
-  const expiresAt = addMinutes(now, remainingMinutes).toISOString();
-
+  const remoteSession = demo
+    ? null
+    : await startSingaDeviceForRoom(
+        reservation.resourceCode,
+        remainingMinutes,
+      );
+  const expiresAt =
+    remoteSession?.expires_at ??
+    addMinutes(new Date(), remainingMinutes).toISOString();
   const session = await saveSession(
     reservation.id,
-    code,
-    remainingMinutes,
+    staffSessionCode(remoteSession?.id),
+    minutesUntil(expiresAt),
     expiresAt,
     demo,
   );
   await markCheckedIn(reservation.id, demo);
 
-  return { session, remainingMinutes };
+  return { session, remainingMinutes: session.durationMinutes };
 }
 
 /** Extend or reduce a staff-controlled room timer without creating a new code. */
@@ -555,7 +574,7 @@ export async function adjustStaffSingaSession(
   );
 }
 
-/** Issue a new Singa code with adjusted remaining time (add or subtract minutes). */
+/** Move a legacy code session onto the reservation's device with adjusted time. */
 export async function adjustSingaSession(
   reservation: Reservation,
   session: SingaSession,
@@ -573,12 +592,13 @@ export async function adjustSingaSession(
     throw new Error("Cannot adjust below 5 minutes");
   }
 
-  const records = await createSingaCodes(nextRemaining, 1);
-  const code = records[0].code.toUpperCase();
-  const now = new Date();
-  const expiresAt = addMinutes(now, nextRemaining).toISOString();
-
-  return saveSession(reservation.id, code, nextRemaining, expiresAt, demo);
+  const { session: directSession } = await startStaffSingaSession(
+    reservation,
+    demo,
+    nextRemaining,
+    { durationAlreadyIncludesBuffer: true },
+  );
+  return directSession;
 }
 
 /** End the active session early and mark the reservation completed. */

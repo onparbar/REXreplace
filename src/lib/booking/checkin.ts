@@ -17,7 +17,10 @@ import {
   type ReservationRow,
   type SingaRow,
 } from "@/lib/reservations/map";
-import { checkInWithSinga } from "@/lib/singa/session";
+import {
+  checkInWithSinga,
+  isStaffControlledSingaSession,
+} from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
 import type {
   PaymentStatus,
@@ -328,7 +331,11 @@ async function performCheckIn(
     const sessions = demo
       ? demoListSinga(reservation.id)
       : await loadLatestSinga(reservation.id);
-    const live = sessions.find((s) => isSessionLive(s, now));
+    const live = sessions.find(
+      (session) =>
+        isSessionLive(session, now) &&
+        isStaffControlledSingaSession(reservation, session),
+    );
     if (live) {
       return {
         reservation,

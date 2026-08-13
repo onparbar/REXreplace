@@ -5,13 +5,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   canStartSingaAt,
   SINGA_EARLY_CHECKIN_MINUTES,
-  normalizeSingaCode,
-  SINGA_CODE_LENGTH,
   singaRemainingMinutes,
 } from "@/lib/reservations/codes";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import {
-  demoActivateSinga,
   demoGetReservation,
   demoListReservations,
   demoListSinga,
@@ -169,11 +166,7 @@ export async function POST(
   if (unauthorized) return unauthorized;
   const { id } = await ctx.params;
   const body = await readJsonBody<{
-    autoGenerate?: boolean;
-    durationMinutes?: number;
-    sessionCode?: string;
-    checkIn?: boolean;
-    staffActivated?: boolean;
+    startReservedRoom?: boolean;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
@@ -195,13 +188,13 @@ export async function POST(
   if (!canStartSingaAt(loaded.reservation.startsAt)) {
     return NextResponse.json(
       {
-        error: `Room code can only be started ${SINGA_EARLY_CHECKIN_MINUTES} minutes before the reservation time`,
+        error: `Room can only be started ${SINGA_EARLY_CHECKIN_MINUTES} minutes before the reservation time`,
       },
       { status: 400 },
     );
   }
 
-  if (body.autoGenerate) {
+  if (body.startReservedRoom) {
     try {
       const result = await checkInWithSinga(loaded.reservation, loaded.demo);
       return NextResponse.json({
@@ -216,68 +209,10 @@ export async function POST(
       );
     }
   }
-
-  const durationMinutes = Number(body.durationMinutes);
-  if (!durationMinutes || durationMinutes < 5) {
-    return NextResponse.json(
-      { error: "durationMinutes required (min 5)" },
-      { status: 400 },
-    );
-  }
-
-  let code: string;
-  if (body.staffActivated) {
-    code = "STAFF";
-  } else {
-    const normalized = normalizeSingaCode(body.sessionCode ?? "");
-    if (!normalized) {
-      return NextResponse.json(
-        {
-          error: `Singa code must be exactly ${SINGA_CODE_LENGTH} characters from admin.singa.com (Codes tab)`,
-        },
-        { status: 400 },
-      );
-    }
-    code = normalized;
-  }
-
-  if (loaded.demo) {
-    if (body.checkIn) {
-      demoUpdateReservation(id, { status: "checked_in" });
-    }
-    const session = demoActivateSinga(id, durationMinutes, code);
-    return NextResponse.json({ session, demo: true });
-  }
-
-  const supabase = createAdminClient();
-
-  if (body.checkIn) {
-    await supabase
-      .from("reservations")
-      .update({ status: "checked_in" })
-      .eq("id", id);
-  }
-
-  const now = new Date();
-  const { data, error } = await supabase
-    .from("singa_sessions")
-    .insert({
-      reservation_id: id,
-      session_code: code,
-      duration_minutes: durationMinutes,
-      activated_at: now.toISOString(),
-      expires_at: new Date(
-        now.getTime() + durationMinutes * 60_000,
-      ).toISOString(),
-    })
-    .select("*")
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ session: rowToSinga(data as SingaRow) });
+  return NextResponse.json(
+    { error: "startReservedRoom is required" },
+    { status: 400 },
+  );
 }
 
 export async function PATCH(

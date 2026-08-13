@@ -160,10 +160,10 @@ export function RoomLiveTimers({
     }
     setMessage(
       body.managerOverride
-        ? `Manager override applied - new guest code: ${body.session.sessionCode}`
+        ? "Manager override applied - room timer updated"
         : payload.adjustMinutes && payload.adjustMinutes > 0
-        ? `Added ${payload.adjustMinutes} min - new guest code: ${body.session.sessionCode}`
-        : `Updated - new guest code: ${body.session.sessionCode}`,
+          ? `Added ${payload.adjustMinutes} min`
+          : "Room timer updated",
     );
   }
 
@@ -271,17 +271,11 @@ export function RoomLiveTimers({
                   >
                     {active.guestName}
                   </button>
-                  {active.staffStarted ? (
-                    <p className="room-live-pin">
-                      {active.source === "singa_device"
-                        ? "Live in Singa"
-                        : "Staff timer running"}
-                    </p>
-                  ) : (
-                    <p className="room-live-pin">
-                      Guest code <strong>{active.sessionCode}</strong>
-                    </p>
-                  )}
+                  <p className="room-live-pin">
+                    {active.source === "singa_device"
+                      ? "Live in Singa"
+                      : "Room timer running"}
+                  </p>
                   {active.reservationId ? (
                     <div className="room-live-actions">
                       <div className="room-live-adjust-custom">

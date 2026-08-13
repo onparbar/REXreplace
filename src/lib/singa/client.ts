@@ -199,7 +199,7 @@ export async function createSingaDeviceSession(
     SingaCodeRecord[] | SingaListResponse<SingaCodeRecord>
   >("/pro/timer/codes/batch/", {
     method: "POST",
-    body: JSON.stringify({ duration, count: 1, device_id: deviceId }),
+    body: JSON.stringify({ duration, count: 1 }),
   });
   const records = Array.isArray(data)
     ? data

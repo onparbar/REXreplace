@@ -78,9 +78,9 @@ export function buildPaidBookingSms(
       "When you arrive:",
       "1. Walk back to karaoke.",
       "2. Enter your booking phone number on the check-in tablet there.",
-      "3. The tablet will give you your karaoke room code at check-in.",
-      "4. Enter that code on the iPad inside your karaoke room to start your time.",
-      "Room codes are not issued before on-site check-in on your reservation date.",
+      "3. Tap Start this room. The tablet will start only your reserved karaoke room.",
+      "4. Go to your reserved room and start singing. No room code is needed.",
+      "Rooms cannot be started before on-site check-in on your reservation date.",
       "Check in here:",
       checkIn,
       "Reservations are non-refundable, but you can move yours to an available time:",
@@ -129,10 +129,10 @@ export function buildModifiedBookingSms(
       ? "1. Walk back to karaoke and enter your booking phone number on the check-in tablet there."
       : null,
     reservation.bookingType === "karaoke"
-      ? "2. Enter the room code shown there on the iPad inside your karaoke room."
+      ? "2. Tap Start this room. The tablet will start only your reserved karaoke room."
       : null,
     reservation.bookingType === "karaoke"
-      ? "Room codes are only issued at on-site check-in on your reservation date."
+      ? "No room code is needed. Rooms only start at on-site check-in on your reservation date."
       : null,
     reservation.bookingType === "karaoke" ? "Check in here:" : null,
     reservation.bookingType === "karaoke" ? checkIn : null,
@@ -161,17 +161,15 @@ export function buildModificationPaymentSms(
   ]);
 }
 
-/** Sent at check-in with the Singa iPad PIN (remaining minutes). */
-export function buildRoomCodeSms(
+/** Sent after check-in starts only the reservation's mapped Singa room. */
+export function buildRoomStartedSms(
   reservation: Reservation,
-  singaCode: string,
   remainingMinutes: number,
 ): string {
   const ends = format(parseISO(reservation.endsAt), "h:mm a");
   return smsLines([
-    `${venueName()}: your karaoke code is ${singaCode}`,
-    `Room: ${reservation.resourceName}`,
-    `Enter ${singaCode} on the iPad inside your karaoke room to start your time.`,
+    `${venueName()}: ${reservation.resourceName} is ready`,
+    "Your reserved room has been started. No room code is needed.",
     `Time: ${remainingMinutes} min, ends around ${ends}`,
     `Confirmation: ${reservation.confirmationCode}`,
     "Reply STOP to opt out.",
