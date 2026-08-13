@@ -67,7 +67,6 @@ const VIP_PLATTER_ORDER = [
   "mozzarella-sticks",
   "tater-kegs",
   "wings",
-  "veggie-tray",
   "fry-platters",
 ] as const;
 
@@ -104,6 +103,7 @@ export function CustomerRoomDetails({
   const [slots, setSlots] = useState<BookingSlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [slotsError, setSlotsError] = useState<string | null>(null);
+  const [showVipPolicy, setShowVipPolicy] = useState(false);
 
   const durationOptions = useMemo(() => {
     const options: number[] = [];
@@ -184,7 +184,12 @@ export function CustomerRoomDetails({
       })
       .then((catalog) => {
         if (cancelled || !catalog) return;
-        setVipCatalog(catalog);
+        setVipCatalog({
+          ...catalog,
+          platters: catalog.platters.filter(
+            (item) => item.code !== "veggie-tray",
+          ),
+        });
       })
       .catch(() => undefined);
     return () => {
@@ -305,13 +310,21 @@ export function CustomerRoomDetails({
     setShowContact(true);
   }
 
-  function handleSubmit() {
+  function submitSelectedBooking() {
     if (!selectedStartsAt) return;
     onSubmit({
       startsAt: selectedStartsAt,
       durationMinutes: Math.round(durationHours * 60),
       vipPackage: resource.bookingType === "vip" ? vipPackage : null,
     });
+  }
+
+  function handleSubmit() {
+    if (resource.bookingType === "vip") {
+      setShowVipPolicy(true);
+      return;
+    }
+    submitSelectedBooking();
   }
 
   function updateVipPackage(patch: Partial<VipPackageRequest>) {
@@ -354,6 +367,66 @@ export function CustomerRoomDetails({
     if (kind === "miniGolf") updateVipPackage({ miniGolfQuantity: 0 });
     if (kind === "drinkCard") updateVipPackage({ drinkCardCents: 0 });
   }
+
+  const timeSelector = (
+    <>
+      <div className="customer-time-section-heading">
+        <div>
+          <p className="customer-eyebrow">Choose your entrance</p>
+          <h2 className="customer-details-subhead">Available start times</h2>
+        </div>
+        {!slotsLoading && !slotsError && slots.length > 0 ? (
+          <span>{availableSlotCount} available</span>
+        ) : null}
+      </div>
+      {slotsLoading ? (
+        <p className="section-note">Loading available times…</p>
+      ) : slotsError ? (
+        <p className="form-error">{slotsError}</p>
+      ) : slots.length === 0 ? (
+        <p className="form-error">No times available for this date and duration.</p>
+      ) : (
+        <div className="customer-time-grid-wrap">
+          <button
+            type="button"
+            className="customer-time-nav"
+            disabled={slotPage === 0}
+            onClick={() => setSlotPage((p) => Math.max(0, p - 1))}
+            aria-label="Earlier times"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <div className="customer-time-grid">
+            {pagedSlots.map((slot) => (
+              <button
+                key={slot.startsAt}
+                type="button"
+                className={cn(
+                  "customer-time-slot",
+                  selectedStartsAt === slot.startsAt && "active",
+                  !slot.available && "booked",
+                )}
+                disabled={!slot.available}
+                onClick={() => setSelectedStartsAt(slot.startsAt)}
+              >
+                <strong>{slot.label}</strong>
+                <span>{slot.available ? "Available" : "Booked"}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="customer-time-nav"
+            disabled={slotPage >= totalPages - 1}
+            onClick={() => setSlotPage((p) => p + 1)}
+            aria-label="Later times"
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <section className="customer-details customer-details-rex">
@@ -432,6 +505,8 @@ export function CustomerRoomDetails({
         <CustomerDatePicker date={date} onChange={onDateChange} compact />
       </div>
 
+      {resource.bookingType === "vip" && timeSelector}
+
       {resource.bookingType === "karaoke" && (
         <div className="customer-details-selects">
           <label>
@@ -502,7 +577,7 @@ export function CustomerRoomDetails({
             Choose any combination of available food platters. After adding an
             item, use its quantity controls to choose how many you want. A 20%
             VIP gratuity is added at checkout and does not count toward the
-            $500 minimum.
+            $500 minimum. Your food will be ready at your VIP start time.
           </p>
 
           <div className="customer-vip-builder-grid">
@@ -518,7 +593,8 @@ export function CustomerRoomDetails({
                     <option value="">Choose a food item</option>
                     {orderedVipPlatters.map((item) => (
                       <option value={item.code} key={item.code}>
-                        {item.label} · {formatMoney(item.unitPriceCents)}
+                        {item.label} · Feeds 8 adults ·{" "}
+                        {formatMoney(item.unitPriceCents)}
                       </option>
                     ))}
                   </select>
@@ -705,63 +781,7 @@ export function CustomerRoomDetails({
         </div>
       )}
 
-      <div className="customer-time-section-heading">
-        <div>
-          <p className="customer-eyebrow">Choose your entrance</p>
-          <h2 className="customer-details-subhead">Available start times</h2>
-        </div>
-        {!slotsLoading && !slotsError && slots.length > 0 ? (
-          <span>{availableSlotCount} available</span>
-        ) : null}
-      </div>
-      {slotsLoading ? (
-        <p className="section-note">Loading available times…</p>
-      ) : slotsError ? (
-        <p className="form-error">{slotsError}</p>
-      ) : slots.length === 0 ? (
-        <p className="form-error">No times available for this date and duration.</p>
-      ) : (
-        <div className="customer-time-grid-wrap">
-          <button
-            type="button"
-            className="customer-time-nav"
-            disabled={slotPage === 0}
-            onClick={() => setSlotPage((p) => Math.max(0, p - 1))}
-            aria-label="Earlier times"
-          >
-            <ChevronLeft size={20} />
-          </button>
-          <div className="customer-time-grid">
-            {pagedSlots.map((slot) => (
-              <button
-                key={slot.startsAt}
-                type="button"
-                className={cn(
-                  "customer-time-slot",
-                  selectedStartsAt === slot.startsAt && "active",
-                  !slot.available && "booked",
-                )}
-                disabled={!slot.available}
-                onClick={() => setSelectedStartsAt(slot.startsAt)}
-              >
-                <strong>{slot.label}</strong>
-                <span>
-                  {slot.available ? "Available" : "Booked"}
-                </span>
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="customer-time-nav"
-            disabled={slotPage >= totalPages - 1}
-            onClick={() => setSlotPage((p) => p + 1)}
-            aria-label="Later times"
-          >
-            <ChevronRight size={20} />
-          </button>
-        </div>
-      )}
+      {resource.bookingType === "karaoke" && timeSelector}
 
       {showContact && (
         <div className="customer-contact-block">
@@ -834,6 +854,62 @@ export function CustomerRoomDetails({
             </>
           )}
         </button>
+      )}
+
+      {showVipPolicy && (
+        <div
+          className="customer-vip-policy-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowVipPolicy(false);
+          }}
+        >
+          <div
+            className="customer-vip-policy-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vip-policy-title"
+          >
+            <p className="customer-eyebrow">Before you pay</p>
+            <h2 id="vip-policy-title">VIP reservation policy</h2>
+            <ul>
+              <li>VIP reservations are non-refundable and cannot be cancelled.</li>
+              <li>
+                Reservations may be rescheduled at least 24 hours before the
+                scheduled start time, subject to availability.
+              </li>
+              <li>
+                Package selections and quantities are final once payment is
+                completed and cannot be changed.
+              </li>
+              <li>Your food will be ready at your selected VIP start time.</li>
+              <li>
+                All ages are welcome Sunday through Thursday. Fridays and
+                Saturdays are 21+ after 10:00 PM.
+              </li>
+            </ul>
+            <div className="customer-vip-policy-actions">
+              <button
+                type="button"
+                className="customer-vip-policy-back"
+                onClick={() => setShowVipPolicy(false)}
+              >
+                Go back
+              </button>
+              <button
+                type="button"
+                className="customer-vip-policy-confirm"
+                disabled={submitting}
+                onClick={() => {
+                  setShowVipPolicy(false);
+                  submitSelectedBooking();
+                }}
+              >
+                {submitting ? "Processing…" : "Agree & continue to payment"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

@@ -34,6 +34,7 @@ function validCatalog(value: unknown): VipCatalog | null {
   return {
     ...catalog,
     source: "event-host-api",
+    platters: catalog.platters.filter((item) => item.code !== "veggie-tray"),
   } as VipCatalog;
 }
 
@@ -122,4 +123,3 @@ export async function getVipCatalog(force = false): Promise<VipCatalog> {
   cache = { value, expiresAt: Date.now() + CACHE_MILLISECONDS };
   return value;
 }
-

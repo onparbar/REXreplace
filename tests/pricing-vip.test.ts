@@ -50,7 +50,7 @@ describe("karaoke and VIP pricing", () => {
         foodItems: [
           { code: "wings", quantity: 1 },
           { code: "fry-platters", quantity: 2 },
-          { code: "veggie-tray", quantity: 1 },
+          { code: "tater-kegs", quantity: 1 },
         ],
         dessertQuantity: 0,
         miniGolfQuantity: 16,
@@ -63,21 +63,21 @@ describe("karaoke and VIP pricing", () => {
       expect.arrayContaining([
         expect.objectContaining({ code: "wings", quantity: 1 }),
         expect.objectContaining({ code: "fry-platters", quantity: 2 }),
-        expect.objectContaining({ code: "veggie-tray", quantity: 1 }),
+        expect.objectContaining({ code: "tater-kegs", quantity: 1 }),
       ]),
     );
-    expect(vip.spendSubtotalCents).toBe(58_900);
-    expect(vip.salesTaxCents).toBe(3_004);
-    expect(vip.gratuityCents).toBe(11_780);
-    expect(vip.totalCents).toBe(73_684);
-    expect(paymentChargeCents("vip", vip.totalCents, 100)).toBe(73_684);
+    expect(vip.spendSubtotalCents).toBe(63_400);
+    expect(vip.salesTaxCents).toBe(3_308);
+    expect(vip.gratuityCents).toBe(12_680);
+    expect(vip.totalCents).toBe(79_388);
+    expect(paymentChargeCents("vip", vip.totalCents, 100)).toBe(79_388);
 
     const changedQuantities = buildVipPackage(
       {
         foodItems: [
           { code: "wings", quantity: 2 },
           { code: "fry-platters", quantity: 2 },
-          { code: "veggie-tray", quantity: 1 },
+          { code: "tater-kegs", quantity: 1 },
         ],
         dessertQuantity: 1,
         miniGolfQuantity: 16,
@@ -86,10 +86,10 @@ describe("karaoke and VIP pricing", () => {
       EVENT_HOST_VIP_CATALOG_SNAPSHOT,
     );
 
-    expect(changedQuantities.totalCents).toBe(110_441);
+    expect(changedQuantities.totalCents).toBe(116_145);
     expect(
       paymentChargeCents("vip", changedQuantities.totalCents, 100),
-    ).toBe(110_441);
+    ).toBe(116_145);
     expect(changedQuantities.totalCents).not.toBe(vip.totalCents);
   });
 
@@ -147,5 +147,15 @@ describe("karaoke and VIP pricing", () => {
         EVENT_HOST_VIP_CATALOG_SNAPSHOT,
       ),
     ).toThrow(VipPackageValidationError);
+    expect(() =>
+      buildVipPackage(
+        {
+          ...base,
+          foodItems: [{ code: "veggie-tray", quantity: 1 }],
+          drinkCardCents: 50_000,
+        },
+        EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+      ),
+    ).toThrow("Unknown food platter choice");
   });
 });

@@ -4805,6 +4805,104 @@ body:has(.customer-shell) {
   display: none;
 }
 
+.customer-vip-policy-backdrop {
+  position: fixed;
+  z-index: 1400;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgb(10 4 17 / 0.82);
+  backdrop-filter: blur(10px);
+}
+
+.customer-vip-policy-dialog {
+  width: min(100%, 620px);
+  max-height: calc(100svh - 2.5rem);
+  overflow-y: auto;
+  border: 1px solid #ff68bd;
+  border-radius: 8px;
+  padding: clamp(1.4rem, 4vw, 2.2rem);
+  background: #211033;
+  color: #fff9ff;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.06) inset,
+    0 0 32px rgb(255 79 179 / 0.24),
+    0 28px 80px rgb(0 0 0 / 0.52);
+}
+
+.customer-vip-policy-dialog .customer-eyebrow {
+  margin: 0 0 0.35rem;
+  color: #ff91d5;
+}
+
+.customer-vip-policy-dialog h2 {
+  margin: 0;
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+  line-height: 1.05;
+}
+
+.customer-vip-policy-dialog ul {
+  display: grid;
+  gap: 0;
+  margin: 1.4rem 0 1.65rem;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-vip-policy-dialog li {
+  padding: 0.78rem 0;
+  border-bottom: 1px solid #513361;
+  color: #ded2e4;
+  line-height: 1.45;
+}
+
+.customer-vip-policy-dialog li:first-child {
+  border-top: 1px solid #513361;
+}
+
+.customer-vip-policy-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.35fr);
+  gap: 0.75rem;
+}
+
+.customer-vip-policy-actions button {
+  min-height: 50px;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.customer-vip-policy-back {
+  border: 1px solid #684180;
+  background: #190d2b;
+  color: #fff9ff;
+}
+
+.customer-vip-policy-confirm {
+  border: 1px solid #ff4fb3;
+  background: #ff4fb3;
+  color: #15091f;
+  box-shadow: 0 0 20px rgb(255 79 179 / 0.24);
+}
+
+.customer-vip-policy-actions button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.customer-vip-policy-actions button:focus-visible {
+  outline: 3px solid rgb(255 255 255 / 0.9);
+  outline-offset: 3px;
+}
+
+.customer-vip-policy-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 @media (max-width: 800px) {
   .customer-shell .customer-topbar {
     min-height: 70px;
@@ -5117,6 +5215,16 @@ body:has(.customer-shell) {
 
   .customer-shell-vip-details .customer-vip-builder-control {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .customer-vip-policy-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .customer-vip-policy-confirm {
+    grid-row: 1;
   }
 }
 

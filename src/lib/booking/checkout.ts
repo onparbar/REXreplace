@@ -30,6 +30,7 @@ import {
   encodeVipPackage,
   type VipPackageRequest,
 } from "@/lib/vip-package";
+import { vipStartPolicyError } from "@/lib/vip-booking-policy";
 
 export type BookCheckoutInput = {
   resourceCode: string;
@@ -339,6 +340,13 @@ export async function bookWithCheckout(
   }
   if (resource.bookingType === "vip" && input.durationMinutes !== 120) {
     throw new BookingCheckoutInputError("VIP seating is reserved for two hours");
+  }
+  if (resource.bookingType === "vip") {
+    const policyError = vipStartPolicyError(
+      startsAt,
+      operatingDayInVenue(startsAt.toISOString()),
+    );
+    if (policyError) throw new BookingCheckoutInputError(policyError);
   }
 
   if (!isGoTabConfigured()) {

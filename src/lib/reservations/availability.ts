@@ -11,6 +11,8 @@ import {
   venueDateTimeToUtc,
 } from "@/lib/venue-time";
 import { isWeekendRateDate } from "@/lib/pricing";
+import { resourceByCode } from "@/lib/constants";
+import { vipStartPolicyError } from "@/lib/vip-booking-policy";
 
 export const CLEANING_BUFFER_MINUTES = 20;
 export const CHECKOUT_HOLD_MINUTES = 10;
@@ -87,6 +89,7 @@ export function bookingSlotsForResource(
     closeHour?: number;
     stepMinutes?: number;
     excludeReservationId?: string;
+    vipMinimumLeadMinutes?: number;
   },
 ): BookingSlot[] {
   const openHour = options?.openHour ?? 11;
@@ -95,6 +98,7 @@ export function bookingSlotsForResource(
   const stepMinutes = options?.stepMinutes ?? 10;
   const slots = timeSlotsForDay(dayIso, openHour, closeHour, stepMinutes);
   const now = new Date();
+  const isVip = resourceByCode(resourceCode)?.bookingType === "vip";
   const isToday = operatingDayNowInVenue() === dayIso;
   const dayReservations = existing.filter(
     (r) =>
@@ -105,6 +109,15 @@ export function bookingSlotsForResource(
 
   return slots.flatMap((slot) => {
     if (isToday && slot <= now) return [];
+    if (
+      isVip &&
+      vipStartPolicyError(slot, dayIso, {
+        now,
+        minimumLeadMinutes: options?.vipMinimumLeadMinutes,
+      })
+    ) {
+      return [];
+    }
 
     const startsAt = slot.toISOString();
     const endsAt = addMinutes(slot, durationMinutes).toISOString();
@@ -135,6 +148,7 @@ export function availableSlotsForResource(
     closeHour?: number;
     stepMinutes?: number;
     excludeReservationId?: string;
+    vipMinimumLeadMinutes?: number;
   },
 ): AvailableSlot[] {
   return bookingSlotsForResource(

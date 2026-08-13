@@ -20,9 +20,9 @@ export type VipBookingKind = "online" | "walk_in" | "event";
 
 export const VIP_PACKAGE_INCLUDED = [
   "VIP seating for two hours",
-  "One-time skip-the-line pass",
   "Brand-new Brunswick bowling pin",
   "Free soda for the whole group",
+  "One-time skip-the-line pass",
 ] as const;
 
 export const VIP_PACKAGE_NOTE =

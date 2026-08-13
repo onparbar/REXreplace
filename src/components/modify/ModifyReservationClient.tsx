@@ -302,8 +302,9 @@ export function ModifyReservationClient({ reservationId, token }: Props) {
         <p className="customer-details-kicker">Reservation changes</p>
         <h1>Choose your new reservation</h1>
         <p className="modify-copy">
-          Move your time, switch rooms, or stay longer. You will only pay when
-          the new selection costs more than the booking you already purchased.
+          {reservation?.bookingType === "vip"
+            ? "VIP reservations may be rescheduled at least 24 hours before the scheduled start time. Package selections are final."
+            : "Move your time, switch rooms, or stay longer. You will only pay when the new selection costs more than the booking you already purchased."}
         </p>
 
         {initialLoading ? (

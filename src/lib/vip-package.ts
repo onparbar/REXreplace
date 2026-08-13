@@ -86,7 +86,6 @@ export const EVENT_HOST_VIP_CATALOG_SNAPSHOT: VipCatalog = {
       label: "Chicken Tenders",
       unitPriceCents: 12_000,
     },
-    { code: "veggie-tray", label: "Veggie Tray", unitPriceCents: 7_500 },
   ],
   dessert: {
     code: "dessert-platter",
