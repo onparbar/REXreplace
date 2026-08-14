@@ -93,7 +93,7 @@ export function buildKioskExtensionPaidSms(
   return smsLines([
     `${venueName()}: karaoke time added`,
     `${reservation.resourceName}: ${addedMinutes / 60} additional hour${addedMinutes === 60 ? "" : "s"}`,
-    `Your room now runs until ${format(parseISO(reservation.endsAt), "h:mm a")}.`,
+    `Your room now runs until ${formatVenueTime(reservation.endsAt)}.`,
     "The time was added directly to your current room. No new check-in is needed.",
     "Reply STOP to opt out.",
   ]);

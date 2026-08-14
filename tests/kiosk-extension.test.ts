@@ -204,10 +204,15 @@ describe("kiosk paid extensions", () => {
     expect(checkout).toContain("directly to your current room");
 
     const paid = buildKioskExtensionPaidSms(
-      demoGetReservation(extension.id)!,
+      reservation({
+        ...demoGetReservation(extension.id)!,
+        endsAt: "2026-08-14T21:00:00.000Z",
+      }),
       120,
     );
     expect(paid).toContain("karaoke time added");
+    expect(paid).toContain("Your room now runs until 5:00 PM");
+    expect(paid).not.toContain("9:00 PM");
     expect(paid).toContain("No new check-in is needed");
   });
 });

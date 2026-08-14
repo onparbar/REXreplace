@@ -19,6 +19,7 @@ import {
   type StaffBookingDefaults,
 } from "@/components/dashboard/StaffBookingModal";
 import { useReservations } from "@/hooks/useReservations";
+import { isCompletedKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
 import type { RoomLiveSession } from "@/lib/singa/session";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
@@ -144,12 +145,22 @@ export default function StaffSchedulePage() {
   );
 
   const paidReservations = useMemo(
-    () => reservations.filter((r) => r.paymentStatus === "paid"),
+    () =>
+      reservations.filter(
+        (r) =>
+          r.paymentStatus === "paid" &&
+          !isCompletedKioskExtension(r.notes),
+      ),
     [reservations],
   );
 
   const paidScheduleReservations = useMemo(
-    () => filtered.filter((r) => r.paymentStatus === "paid"),
+    () =>
+      filtered.filter(
+        (r) =>
+          r.paymentStatus === "paid" &&
+          !isCompletedKioskExtension(r.notes),
+      ),
     [filtered],
   );
 
