@@ -100,6 +100,7 @@ export async function POST(req: NextRequest) {
           roomStarted: true,
           durationMinutes: result.reservation.durationMinutes,
           remainingMinutes: result.remainingMinutes,
+          startsAt: result.reservation.startsAt,
           endsAt: result.reservation.endsAt,
           alreadyCheckedIn: result.alreadyCheckedIn,
         });
@@ -137,6 +138,7 @@ export async function POST(req: NextRequest) {
       roomStarted: true,
       durationMinutes: result.reservation.durationMinutes,
       remainingMinutes: result.remainingMinutes,
+      startsAt: result.reservation.startsAt,
       endsAt: result.reservation.endsAt,
       alreadyCheckedIn: result.alreadyCheckedIn,
     });

@@ -24,6 +24,7 @@ type CheckInResult = {
   roomStarted: boolean;
   durationMinutes: number;
   remainingMinutes: number;
+  startsAt: string;
   endsAt: string;
   alreadyCheckedIn: boolean;
 };
@@ -431,7 +432,7 @@ export default function KaraokeCheckInPage() {
           <p className="checkin-guest">Hi {result.guestName}</p>
           <h2>{result.resourceName}</h2>
           <p className="checkin-remaining">
-            {result.durationMinutes} minutes booked
+            Reservation: {formatTimeRange(result.startsAt, result.endsAt)}
           </p>
           <div className="checkin-code-display" aria-label="Room ready">
             Room ready
