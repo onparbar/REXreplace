@@ -92,7 +92,7 @@ function startDiscoConfetti(canvas: HTMLCanvasElement) {
         decay: 0.93,
         gravity: 0.9,
         drift: originX < 0.5 ? 0.35 : -0.35,
-        ticks: 205,
+        ticks: 180,
         scalar: 1.12,
         origin: { x: originX, y: 0.82 },
         colors: DISCO_COLORS,
@@ -114,14 +114,14 @@ function startDiscoConfetti(canvas: HTMLCanvasElement) {
           startVelocity: 34,
           decay: 0.94,
           gravity: 0.7,
-          ticks: 190,
+          ticks: 165,
           scalar: 0.95,
           origin: { x: 0.5, y: 0.12 },
           colors: DISCO_COLORS,
           shapes: ["square"],
           disableForReducedMotion: true,
         });
-      }, 360),
+      }, 300),
     );
   });
 
@@ -138,10 +138,10 @@ function createBubbles(viewport: Viewport): Bubble[] {
     x: between(18, viewport.width - 18),
     startY: viewport.height + between(8, viewport.height * 0.18),
     radius: between(4, viewport.width < 640 ? 11 : 15),
-    speed: viewport.height * between(0.36, 0.55),
+    speed: viewport.height * between(0.42, 0.63),
     drift: between(7, 25),
     phase: between(0, Math.PI * 2),
-    delay: between(0, 0.42),
+    delay: between(0, 0.32),
   }));
 }
 
@@ -197,8 +197,8 @@ function createSparkles(viewport: Viewport): Sparkle[] {
     y: between(30, viewport.height - 30),
     size: between(5, viewport.width < 640 ? 11 : 15),
     rotation: between(-0.25, 0.25),
-    delay: between(0, 2.25) + (index % 4) * 0.035,
-    life: between(0.48, 0.78),
+    delay: between(0, 1.9) + (index % 4) * 0.03,
+    life: between(0.42, 0.68),
     color: SPARKLE_COLORS[index % SPARKLE_COLORS.length],
   }));
 }
@@ -247,8 +247,8 @@ function createLasers(viewport: Viewport): Laser[] {
     fromLeft: index % 2 === 0,
     target: between(0.12, 0.88),
     sweep: between(-0.24, 0.24),
-    delay: (index / Math.max(1, count - 1)) * 2.35 + between(0, 0.07),
-    life: between(0.4, 0.62),
+    delay: (index / Math.max(1, count - 1)) * 1.95 + between(0, 0.06),
+    life: between(0.36, 0.54),
     color: LASER_COLORS[index % LASER_COLORS.length],
   }));
 }
@@ -304,7 +304,7 @@ function createCoins(viewport: Viewport): Coin[] {
     x: between(18, viewport.width - 18),
     startY: between(-viewport.height * 0.32, -18),
     radius: between(7, viewport.width < 640 ? 11 : 14),
-    speed: viewport.height * between(0.37, 0.59),
+    speed: viewport.height * between(0.42, 0.65),
     sway: between(8, 28),
     phase: between(0, Math.PI * 2),
     spinSpeed: between(5.5, 9.5),
@@ -408,12 +408,13 @@ function startRoomAnimation(
         : roomCode === "P"
           ? createLasers(viewport)
           : createCoins(viewport);
-  const duration = 3.45;
+  const duration = 3;
   const startedAt = performance.now();
 
   function render(timestamp: number) {
     const elapsed = (timestamp - startedAt) / 1000;
     context.clearRect(0, 0, viewport.width, viewport.height);
+    canvas.style.opacity = String(clamp((duration - elapsed) / 0.18));
 
     if (roomCode === "OR") {
       drawBubbles(context, particles as Bubble[], elapsed, viewport);
@@ -429,6 +430,7 @@ function startRoomAnimation(
       frameId = window.requestAnimationFrame(render);
     } else {
       context.clearRect(0, 0, viewport.width, viewport.height);
+      canvas.style.opacity = "0";
     }
   }
 
@@ -438,6 +440,7 @@ function startRoomAnimation(
     window.cancelAnimationFrame(frameId);
     window.removeEventListener("resize", resize);
     context.clearRect(0, 0, viewport.width, viewport.height);
+    canvas.style.opacity = "";
   };
 }
 
