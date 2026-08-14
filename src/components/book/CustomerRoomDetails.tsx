@@ -840,6 +840,13 @@ export function CustomerRoomDetails({
               autoComplete="tel"
             />
           </label>
+          {resource.bookingType === "karaoke" && (
+            <p className="customer-checkin-phone-reminder">
+              <strong>Remember this phone number.</strong> You will enter it on
+              the karaoke check-in screen when you arrive so we can find your
+              reservation and generate access for your room.
+            </p>
+          )}
         </div>
       )}
 

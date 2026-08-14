@@ -69,10 +69,16 @@ export function CustomerBookingPage() {
   const initialGuests = initialResource?.capacityMax ?? requestedInitialGuests;
   const initialEmail =
     searchParams.get("email") ?? searchParams.get("guestEmail") ?? "";
+  const initialPhone = searchParams.get("phone") ?? "";
+  const isCheckInKioskBooking = searchParams.get("source") === "checkin";
 
   const [step, setStep] = useState<Step>(initialRoom ? "details" : "packages");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(() =>
-    typeof window === "undefined" ? "all" : hashToFilter(window.location.hash),
+    isCheckInKioskBooking
+      ? "karaoke"
+      : typeof window === "undefined"
+        ? "all"
+        : hashToFilter(window.location.hash),
   );
   const [date, setDate] = useState(initialDate);
   const [guests, setGuests] = useState(initialGuests);
@@ -81,7 +87,7 @@ export function CustomerBookingPage() {
   );
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState(initialEmail);
-  const [guestPhone, setGuestPhone] = useState("");
+  const [guestPhone, setGuestPhone] = useState(initialPhone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showBookingPolicy, setShowBookingPolicy] = useState(false);
@@ -275,6 +281,16 @@ export function CustomerBookingPage() {
     }
 
     if (body.payUrl) {
+      if (isCheckInKioskBooking) {
+        if (body.smsSent) {
+          router.push("/checkin?payment=link-sent");
+        } else {
+          setError(
+            "The reservation was held, but the payment text could not be sent. Please ask a staff member for help.",
+          );
+        }
+        return;
+      }
       window.location.href = body.payUrl;
       return;
     }
