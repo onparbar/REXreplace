@@ -35,7 +35,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
 
   const singaBlock =
     reservation.bookingType === "karaoke"
-      ? "After payment, you'll get a text with check-in instructions. The karaoke kiosk starts only your reserved room — late arrivals only get the time left until your slot ends.\n"
+      ? "After payment, you'll get a text with check-in instructions. At karaoke, enter your booking phone number on the kiosk up to 5 minutes before your reservation, then tap Start my room. You will start only your reserved room. It ends at the scheduled reservation end time, so checking in early does not extend it and late arrivals receive only the time remaining.\n"
       : "";
 
   const payBlock = payUrl
@@ -111,7 +111,7 @@ export function buildBookingConfirmationEmail(input: BookingEmailInput): {
       }
       ${
         reservation.bookingType === "karaoke"
-          ? `<p style="margin:16px 0;padding:16px;background:#f8fafc;border-radius:12px;font-size:0.9rem;color:#5c6570;">After payment you'll get a text with your receipt. When you arrive, check in at the karaoke kiosk. It starts only your reserved room, and no room code is needed. Running late? You only get the time remaining until your slot ends.</p>`
+          ? `<p style="margin:16px 0;padding:16px;background:#f8fafc;border-radius:12px;font-size:0.9rem;color:#5c6570;">After payment you'll get a text with your receipt. At karaoke, enter your booking phone number on the kiosk up to 5 minutes before your reservation, then tap <strong>Start my room</strong>. You will start only your reserved room. It ends at the scheduled reservation end time, so checking in early does not extend it and late arrivals receive only the time remaining.</p>`
           : ""
       }
       <p style="font-size:0.85rem;color:#5c6570;">${VENUE_ADDRESS}<br>${VENUE_PHONE}</p>

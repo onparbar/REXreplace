@@ -34,8 +34,8 @@ export default function DevEmailsPage() {
       <header className="book-header">
         <h1>Booking emails (local test)</h1>
         <p className="section-note">
-          Emails are saved here when Resend is not configured. Forward manually or
-          copy the Singa code to test.
+          Emails are saved here when Resend is not configured. Use this outbox
+          to review the guest confirmation and check-in instructions.
         </p>
       </header>
       <ul className="room-list">

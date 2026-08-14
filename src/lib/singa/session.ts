@@ -193,6 +193,7 @@ async function resolveSingaDeviceForRoom(
 export async function startSingaDeviceForRoom(
   resourceCode: string,
   durationMinutes: number,
+  exactExpiresAt?: string,
 ): Promise<SingaTimerSession> {
   const device = await resolveSingaDeviceForRoom(resourceCode);
   if (activeDeviceSession(device)) {
@@ -200,7 +201,9 @@ export async function startSingaDeviceForRoom(
       `${device.name} is already running in Singa. Ask staff to verify the room before check-in.`,
     );
   }
-  return createSingaDeviceSession(device.id, durationMinutes);
+  const session = await createSingaDeviceSession(device.id, durationMinutes);
+  if (!exactExpiresAt || session.expires_at === exactExpiresAt) return session;
+  return updateSingaTimerSession(session.id, exactExpiresAt);
 }
 
 export function sessionRemainingSeconds(
@@ -461,7 +464,7 @@ export async function startStaffSingaSession(
   return { session, remainingMinutes: session.durationMinutes };
 }
 
-/** Start only the reserved Singa room for the remaining booking time. */
+/** Let a guest start only their reserved room until its scheduled end. */
 export async function checkInWithSinga(
   reservation: Reservation,
   demo: boolean,
@@ -506,10 +509,15 @@ export async function checkInWithSinga(
     : await startSingaDeviceForRoom(
         reservation.resourceCode,
         remainingMinutes,
+        durationOverrideMinutes === undefined
+          ? reservation.endsAt
+          : undefined,
       );
   const expiresAt =
     remoteSession?.expires_at ??
-    addMinutes(new Date(), remainingMinutes).toISOString();
+    (durationOverrideMinutes === undefined
+      ? reservation.endsAt
+      : addMinutes(new Date(), remainingMinutes).toISOString());
   const session = await saveSession(
     reservation.id,
     staffSessionCode(remoteSession?.id),

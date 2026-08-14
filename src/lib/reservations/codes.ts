@@ -23,7 +23,7 @@ export function normalizeSingaCode(raw: string): string | null {
   return code;
 }
 
-/** Minutes left until booking ends (for late check-in Singa codes). */
+/** Minutes left until the booked room must stop. */
 export function singaRemainingMinutes(
   endsAt: string,
   now = new Date(),
@@ -43,30 +43,17 @@ export function canStartSingaAt(
   return now >= singaEarliestCheckInAt(startsAt);
 }
 
-/** Match Singa activation to the booked window (max 8 h). */
+/** Whole Singa minutes needed to reach the scheduled end (max 8 h). */
 export function singaDurationFromReservation(
   startsAt: string,
   endsAt: string,
   now = new Date(),
 ): number {
-  const start = parseISO(startsAt);
   const end = parseISO(endsAt);
-  const booked = Math.max(0, differenceInMinutes(end, start));
-
-  if (now < start) {
-    const earlyMinutes = Math.min(
-      SINGA_EARLY_CHECKIN_MINUTES,
-      Math.max(0, differenceInMinutes(start, now)),
-    );
-    return Math.min(
-      480,
-      booked + earlyMinutes + SINGA_SESSION_BUFFER_MINUTES,
-    );
-  }
-
-  const remaining = differenceInMinutes(end, now);
-  return Math.max(
-    0,
-    Math.min(480, remaining + SINGA_SESSION_BUFFER_MINUTES),
+  const earliestStart = singaEarliestCheckInAt(startsAt);
+  const effectiveStart = now < earliestStart ? earliestStart : now;
+  const remaining = Math.ceil(
+    (end.getTime() - effectiveStart.getTime()) / 60_000,
   );
+  return Math.max(0, Math.min(480, remaining));
 }

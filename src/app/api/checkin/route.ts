@@ -87,10 +87,7 @@ export async function POST(req: NextRequest) {
         }
 
         if (!result.alreadyCheckedIn && result.reservation.guestPhone) {
-          await notifyRoomStarted(
-            result.reservation,
-            result.remainingMinutes,
-          );
+          await notifyRoomStarted(result.reservation);
         }
 
         return NextResponse.json({
@@ -125,10 +122,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.alreadyCheckedIn && result.reservation.guestPhone) {
-      await notifyRoomStarted(
-        result.reservation,
-        result.remainingMinutes,
-      );
+      await notifyRoomStarted(result.reservation);
     }
 
     return NextResponse.json({

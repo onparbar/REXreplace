@@ -6,6 +6,7 @@ import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
+import { formatVenueTime } from "@/lib/venue-time";
 import {
   vipPackagePricingLines,
   vipPackageSummaryLines,
@@ -93,7 +94,7 @@ export function buildKioskExtensionPaidSms(
   ]);
 }
 
-/** Sent when GoTab payment completes - booking receipt, not the room iPad PIN yet. */
+/** Sent when GoTab payment completes with the guest self-start instructions. */
 export function buildPaidBookingSms(
   reservation: Reservation,
   requestOrigin?: string,
@@ -107,11 +108,11 @@ export function buildPaidBookingSms(
       bookingLine(reservation),
       `Paid: ${formatMoney(reservation.priceCents)}`,
       "When you arrive:",
-      "1. Walk back to karaoke.",
+      "1. Walk back to karaoke up to 5 minutes before your reservation.",
       "2. Enter your booking phone number on the check-in tablet there.",
-      "3. Tap Get my room ready. The tablet will start only your reserved karaoke room.",
-      "4. Go to your reserved room and start singing. No room code is needed.",
-      "Rooms cannot be started before on-site check-in on your reservation date.",
+      "3. Tap Start my room. You will start only your reserved karaoke room.",
+      "4. Go to your reserved room and start singing.",
+      "Your room ends at the scheduled reservation end time shown above, whether you check in early or arrive late.",
       "Check in here:",
       checkIn,
       "Reservations are non-refundable. Changes must be made at least 24 hours before your scheduled start time.",
@@ -159,13 +160,13 @@ export function buildModifiedBookingSms(
       : null,
     reservation.bookingType === "karaoke" ? "When you arrive:" : null,
     reservation.bookingType === "karaoke"
-      ? "1. Walk back to karaoke and enter your booking phone number on the check-in tablet there."
+      ? "1. Walk back to karaoke up to 5 minutes before your reservation and enter your booking phone number on the check-in tablet there."
       : null,
     reservation.bookingType === "karaoke"
-      ? "2. Tap Get my room ready. The tablet will start only your reserved karaoke room."
+      ? "2. Tap Start my room. You will start only your reserved karaoke room."
       : null,
     reservation.bookingType === "karaoke"
-      ? "No room code is needed. Rooms only start at on-site check-in on your reservation date."
+      ? "3. Go to your reserved room. It ends at the scheduled reservation end time shown above, whether you check in early or arrive late."
       : null,
     reservation.bookingType === "karaoke" ? "Check in here:" : null,
     reservation.bookingType === "karaoke" ? checkIn : null,
@@ -214,13 +215,12 @@ export function buildModificationPaymentSms(
 /** Sent after check-in starts only the reservation's mapped Singa room. */
 export function buildRoomStartedSms(
   reservation: Reservation,
-  remainingMinutes: number,
 ): string {
-  const ends = format(parseISO(reservation.endsAt), "h:mm a");
+  const ends = formatVenueTime(reservation.endsAt);
   return smsLines([
-    `${venueName()}: ${reservation.resourceName} is ready`,
-    "Your reserved room is ready. No room code is needed.",
-    `Time: ${remainingMinutes} min, ends around ${ends}`,
+    `${venueName()}: ${reservation.resourceName} started`,
+    "You started only your reserved karaoke room.",
+    `Your reservation ends at ${ends}.`,
     `Confirmation: ${reservation.confirmationCode}`,
     "Reply STOP to opt out.",
   ]);

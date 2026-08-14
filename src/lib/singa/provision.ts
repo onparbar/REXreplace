@@ -16,7 +16,7 @@ export async function provisionSingaForReservation(
 
   if (!isSingaConfigured()) {
     console.warn(
-      "[singa] SINGA_USERNAME / SINGA_PASSWORD not set — skipping code generation",
+      "[singa] SINGA_USERNAME / SINGA_PASSWORD not set - skipping mapped room start",
     );
     return null;
   }
@@ -24,8 +24,6 @@ export async function provisionSingaForReservation(
   const { session } = await checkInWithSinga(
     reservation,
     !isSupabaseConfigured(),
-    reservation.durationMinutes,
-    { includeEarlyStartMinutes: true },
   );
   return { session, configured: true };
 }

@@ -6,6 +6,7 @@ import {
   buildPaidBookingSms,
   buildRoomStartedSms,
 } from "@/lib/sms/messages";
+import { buildBookingConfirmationEmail } from "@/lib/email/booking-confirmation";
 import { encodePendingModification } from "@/lib/reservations/modification-metadata";
 import {
   buildVipPackage,
@@ -19,9 +20,10 @@ describe("customer messages", () => {
     const message = buildPaidBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
     expect(message).toContain("check-in tablet there");
-    expect(message).toContain("Get my room ready");
-    expect(message).toContain("start only your reserved karaoke room");
-    expect(message).toContain("No room code is needed");
+    expect(message).toContain("up to 5 minutes before your reservation");
+    expect(message).toContain("Start my room");
+    expect(message).toContain("You will start only your reserved karaoke room");
+    expect(message).toContain("ends at the scheduled reservation end time");
     expect(message).not.toContain("front desk");
     expect(message).toContain("non-refundable");
     expect(message).toContain("at least 24 hours before your scheduled start time");
@@ -29,23 +31,39 @@ describe("customer messages", () => {
     expect(message).not.toContain("your karaoke code is");
   });
 
-  it("confirms only the reserved room is ready after check-in", () => {
-    const message = buildRoomStartedSms(reservation(), 41);
-    expect(message).toContain("Disco Inferno is ready");
-    expect(message).toContain("No room code is needed");
-    expect(message).toContain("reserved room is ready");
-    expect(message).toContain("Time: 41 min");
+  it("confirms the guest started only the reserved room", () => {
+    const message = buildRoomStartedSms(reservation());
+    expect(message).toContain("Disco Inferno started");
+    expect(message).toContain("You started only your reserved karaoke room");
+    expect(message).toContain("Your reservation ends at 7:00 PM");
+    expect(message).not.toContain("room code");
+    expect(message).not.toContain("min, ends around");
   });
 
   it("makes an updated confirmation replace the previous time", () => {
     const message = buildModifiedBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
-    expect(message).toContain("start only your reserved karaoke room");
-    expect(message).toContain("Get my room ready");
+    expect(message).toContain("up to 5 minutes before your reservation");
+    expect(message).toContain("You will start only your reserved karaoke room");
+    expect(message).toContain("Start my room");
+    expect(message).toContain("ends at the scheduled reservation end time");
     expect(message).not.toContain("front desk");
     expect(message).toContain("This replaces the time in your previous confirmation");
     expect(message).toContain("at least 24 hours before your scheduled start time");
     expect(message).toContain("Change your reservation again here:");
+  });
+
+  it("uses the self-start flow in karaoke confirmation emails", () => {
+    const email = buildBookingConfirmationEmail({
+      reservation: reservation(),
+      appOrigin: "https://booking.example",
+    });
+
+    expect(email.text).toContain("up to 5 minutes before your reservation");
+    expect(email.text).toContain("tap Start my room");
+    expect(email.text).toContain("ends at the scheduled reservation end time");
+    expect(email.html).toContain("Start my room");
+    expect(email.text).not.toContain("room code");
   });
 
   it("gives paid VIP guests an add-only modification link", () => {

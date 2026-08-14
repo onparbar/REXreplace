@@ -842,9 +842,10 @@ export function CustomerRoomDetails({
           </label>
           {resource.bookingType === "karaoke" && (
             <p className="customer-checkin-phone-reminder">
-              <strong>Remember this phone number.</strong> You will enter it on
-              the karaoke check-in screen when you arrive so we can find your
-              reservation and generate access for your room.
+              <strong>Remember this phone number.</strong> Enter it on the
+              karaoke check-in screen up to 5 minutes before your reservation,
+              then tap Start my room. Your room will end at the scheduled
+              reservation end time.
             </p>
           )}
         </div>

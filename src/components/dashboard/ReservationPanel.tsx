@@ -342,10 +342,10 @@ export function ReservationPanel({
         <section className="singa-section">
           <h3>Singa - {reservation.resourceName}</h3>
           <p className="section-note">
-            Guests can self check-in at <strong>/checkin</strong> on the lobby
-            tablet. Reserved rooms can start up to {SINGA_EARLY_CHECKIN_MINUTES} minutes
-            early. The timer uses the reservation time remaining,
-            the actual early-arrival minutes, and a 1-minute room buffer.
+            Guests start their own reserved room at <strong>/checkin</strong> on
+            the lobby tablet, up to {SINGA_EARLY_CHECKIN_MINUTES} minutes early.
+            The room ends at the scheduled reservation end time, so late
+            arrivals receive only the time remaining.
           </p>
 
           {!activeSession && (

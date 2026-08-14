@@ -27,23 +27,26 @@ describe("venue time and Singa duration", () => {
     expect(operatingDayInVenue("2026-08-15T06:00:00.000Z")).toBe("2026-08-15");
   });
 
-  it("adds only actual early arrival plus the one-minute buffer", () => {
+  it("runs from guest check-in to the scheduled end without a fixed buffer", () => {
     const starts = "2026-08-15T22:00:00.000Z";
     const ends = "2026-08-15T23:00:00.000Z";
     expect(
       singaDurationFromReservation(starts, ends, new Date("2026-08-15T21:55:00Z")),
-    ).toBe(66);
+    ).toBe(65);
     expect(
       singaDurationFromReservation(starts, ends, new Date("2026-08-15T21:57:00Z")),
-    ).toBe(64);
+    ).toBe(63);
     expect(
       singaDurationFromReservation(starts, ends, new Date("2026-08-15T22:20:00Z")),
-    ).toBe(41);
+    ).toBe(40);
     expect(
-      singaDurationFromReservation(starts, ends, new Date("2026-08-15T23:00:01Z")),
+      singaDurationFromReservation(starts, ends, new Date("2026-08-15T22:59:00.001Z")),
     ).toBe(1);
     expect(
-      singaDurationFromReservation(starts, ends, new Date("2026-08-15T23:01:01Z")),
+      singaDurationFromReservation(starts, ends, new Date("2026-08-15T23:00:00Z")),
+    ).toBe(0);
+    expect(
+      singaDurationFromReservation(starts, ends, new Date("2026-08-15T23:00:01Z")),
     ).toBe(0);
   });
 

@@ -16,7 +16,7 @@ import {
 } from "@/lib/constants";
 import { buildKioskReservationHref } from "@/lib/booking/kiosk-links";
 import { formatMoney, formatTimeRange } from "@/lib/format";
-import { todayInVenue } from "@/lib/venue-time";
+import { formatVenueTime, todayInVenue } from "@/lib/venue-time";
 
 type CheckInResult = {
   resourceName: string;
@@ -348,9 +348,10 @@ export default function KaraokeCheckInPage() {
               {loading ? "Looking..." : "Find my booking"}
             </button>
             <p className="checkin-note">
-              You can check in up to 5 minutes before your reservation time.
-              The tablet will get only your reserved room ready; no room code
-              is needed. Staff can help at the desk if anything looks off.
+              Check in up to 5 minutes before your reservation. Enter your
+              booking phone number, then tap Start my room. You will start only
+              your reserved room, and it will end at the scheduled reservation
+              end time. Staff can help at the desk if anything looks off.
             </p>
           </form>
 
@@ -385,9 +386,9 @@ export default function KaraokeCheckInPage() {
                           onClick={() => startRoom(match.id)}
                         >
                           {startingId === match.id
-                            ? "Starting..."
+                            ? "Starting my room..."
                             : match.canCheckIn
-                              ? "Get my room ready"
+                              ? "Start my room"
                               : "Not ready yet"}
                         </button>
                       </article>
@@ -434,15 +435,15 @@ export default function KaraokeCheckInPage() {
           <p className="checkin-remaining">
             Reservation: {formatTimeRange(result.startsAt, result.endsAt)}
           </p>
-          <div className="checkin-code-display" aria-label="Room ready">
-            Room ready
+          <div className="checkin-code-display" aria-label="Room started">
+            Room started
           </div>
           <p className="checkin-instruction">
-            Go to <strong>{result.resourceName}</strong>. Your reserved room is
-            ready, and no room code is needed.
+            Go to <strong>{result.resourceName}</strong>. You started your
+            reserved room, and it will end at {formatVenueTime(result.endsAt)}.
             {result.alreadyCheckedIn
-              ? " (This room was already started for your reservation.)"
-              : " We also texted the confirmation to your phone."}
+              ? " This room was already running for your reservation."
+              : " We also texted the start confirmation to your phone."}
           </p>
           <button type="button" className="customer-cta" onClick={reset}>
             Check in another guest

@@ -179,15 +179,14 @@ export async function notifyBookingPaid(
   }
 }
 
-/** After karaoke check-in - confirm that only the reserved room is ready. */
+/** After self check-in, confirm that the guest started only the reserved room. */
 export async function notifyRoomStarted(
   reservation: Reservation,
-  remainingMinutes: number,
 ): Promise<boolean> {
   if (!reservation.guestPhone) return false;
   return sendSms(
     reservation.guestPhone,
-    buildRoomStartedSms(reservation, remainingMinutes),
+    buildRoomStartedSms(reservation),
   );
 }
 

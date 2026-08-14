@@ -26,6 +26,12 @@ describe("Singa reserved-room starting", () => {
       id: "timer-1",
       expires_at: "2026-08-13T19:00:00.000Z",
     });
+    singaMocks.updateSingaTimerSession.mockImplementation(
+      async (id: string, expiresAt: string) => ({
+        id,
+        expires_at: expiresAt,
+      }),
+    );
   });
 
   it("starts only the Prime device for a Prime reservation", async () => {
@@ -44,6 +50,22 @@ describe("Singa reserved-room starting", () => {
       "gem-device",
       41,
     );
+  });
+
+  it("sets a guest-started room to the exact reservation end", async () => {
+    const exactEnd = "2026-08-13T20:00:00.000Z";
+
+    const session = await startSingaDeviceForRoom("P", 65, exactEnd);
+
+    expect(singaMocks.createSingaDeviceSession).toHaveBeenCalledWith(
+      "prime-device",
+      65,
+    );
+    expect(singaMocks.updateSingaTimerSession).toHaveBeenCalledWith(
+      "timer-1",
+      exactEnd,
+    );
+    expect(session.expires_at).toBe(exactEnd);
   });
 
   it("prefers a configured device id and fails if it is stale", async () => {

@@ -168,8 +168,8 @@ function kioskCheckInState(
     canCheckIn: true,
     reason:
       reservation.status === "checked_in"
-        ? "Already checked in - show active code"
-        : "Ready to start",
+        ? "Room already started"
+        : "Ready for you to start",
     remainingMinutes,
   };
 }

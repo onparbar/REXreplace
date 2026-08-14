@@ -261,12 +261,12 @@ export function StaffBookingModal({
               <div className="staff-modal-code-box">
                 <p>Staff timer started</p>
                 <p className="section-note">
-                  The room is running directly in Singa with no guest code.
+                  The room is running directly in Singa.
                 </p>
               </div>
             ) : success.reservation.bookingType === "vip" ? (
               <p className="section-note">
-                VIP booking added to the calendar - no Singa code needed.
+                VIP booking added to the calendar.
               </p>
             ) : (
               <p className="section-note">
