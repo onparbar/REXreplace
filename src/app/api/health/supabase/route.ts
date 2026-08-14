@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSupabaseUrl, isSupabaseConfigured } from "@/lib/supabase/env";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function GET() {
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({
-      configured: false,
-      connected: false,
-      message: "Supabase env vars missing — running in demo mode (.data/)",
-    });
+    return NextResponse.json(
+      {
+        service: "supabase",
+        status: "unhealthy",
+        configured: false,
+        connected: false,
+      },
+      { status: 503, headers: NO_STORE_HEADERS },
+    );
   }
 
   try {
@@ -16,33 +22,38 @@ export async function GET() {
     const { error } = await supabase.from("reservations").select("id").limit(1);
 
     if (error) {
-      return NextResponse.json({
-        configured: true,
-        connected: false,
-        url: getSupabaseUrl(),
-        error: error.message,
-        hint:
-          error.message.includes("relation") ||
-          error.message.includes("schema cache") ||
-          error.message.includes("Could not find the table") ||
-          ("code" in error && error.code === "42P01")
-            ? "Run supabase/setup-all.sql in the Supabase SQL editor"
-            : undefined,
-      });
+      return NextResponse.json(
+        {
+          service: "supabase",
+          status: "unhealthy",
+          configured: true,
+          connected: false,
+          reason: "database_query_failed",
+        },
+        { status: 503, headers: NO_STORE_HEADERS },
+      );
     }
 
-    return NextResponse.json({
-      configured: true,
-      connected: true,
-      url: getSupabaseUrl(),
-      tablesReady: true,
-    });
-  } catch (e) {
-    return NextResponse.json({
-      configured: true,
-      connected: false,
-      url: getSupabaseUrl(),
-      error: e instanceof Error ? e.message : "Connection failed",
-    });
+    return NextResponse.json(
+      {
+        service: "supabase",
+        status: "healthy",
+        configured: true,
+        connected: true,
+        tablesReady: true,
+      },
+      { headers: NO_STORE_HEADERS },
+    );
+  } catch {
+    return NextResponse.json(
+      {
+        service: "supabase",
+        status: "unhealthy",
+        configured: true,
+        connected: false,
+        reason: "connection_failed",
+      },
+      { status: 503, headers: NO_STORE_HEADERS },
+    );
   }
 }

@@ -10,6 +10,7 @@ import type { GoTabWebhookPayload } from "./webhook";
 import { syncGoTabForDay, syncGoTabPendingPayments } from "./sync";
 import { operatingDayInVenue, todayInVenue } from "@/lib/venue-time";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
+import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
 
 async function findReservationByTabUuid(tabUuid: string) {
   if (!isSupabaseConfigured()) {
@@ -47,12 +48,15 @@ async function markPaidByTabUuid(tabUuid: string, requestOrigin?: string) {
   }
 
   const wasPaid = reservation.paymentStatus === "paid";
+  const pendingKioskExtension = Boolean(
+    parsePendingKioskExtension(reservation.notes),
+  );
   const updated = await markReservationPaid(reservation.id, {
     gotabTabUuid: tabUuid,
     gotabSyncStatus: "webhook_paid",
   });
 
-  if (!wasPaid && updated) {
+  if ((!wasPaid || pendingKioskExtension) && updated) {
     await notifyBookingPaid(updated.id, requestOrigin);
   }
 

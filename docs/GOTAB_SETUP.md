@@ -27,7 +27,7 @@ before GoTab enables webhook management for the location. To force a different
 confirmation page, set:
 
 ```env
-GOTAB_CHECKOUT_REDIRECT_URL=https://your-app.vercel.app/checkin
+GOTAB_CHECKOUT_REDIRECT_URL=https://onparbookings.com/checkin
 ```
 
 The redirect URL supports `{id}`, `{token}`, and `{confirmationCode}` placeholders.
@@ -44,9 +44,10 @@ The redirect URL supports `{id}`, `{token}`, and `{confirmationCode}` placeholde
 ### Debug / inspect the map
 
 ```bash
-curl http://localhost:3000/api/gotab/catalog
-curl "http://localhost:3000/api/gotab/catalog?refresh=1"   # bypass cache
-curl -X POST http://localhost:3000/api/gotab/catalog         # refresh cache
+curl --cookie "onpar_staff_session=<SIGNED_SESSION>" \
+  https://onparbookings.com/api/gotab/catalog
+curl --cookie "onpar_staff_session=<SIGNED_SESSION>" \
+  "https://onparbookings.com/api/gotab/catalog?refresh=1"
 ```
 
 Response includes matched rooms, confidence scores, and anything that did not match.
@@ -66,12 +67,13 @@ GOTAB_DEPOSIT_SPOT_UUID=...
 
 Register in GoTab Integration Dashboard:
 
-`https://YOUR_DOMAIN/api/webhooks/gotab`
+`https://onparbookings.com/api/webhooks/gotab`
 
 The minimum required event is `CLOSE_TAB`. The app validates the raw-body
 HMAC in `X-GoTab-Signature`, verifies the location UUID, and processes duplicate
 deliveries idempotently. GoTab retries non-2xx responses, so configure the secret
-before enabling the endpoint.
+before enabling the endpoint. After configuration, the staff-protected
+`/api/gotab/status` response must report `hasWebhookSecret: true`.
 
 ---
 
@@ -95,6 +97,6 @@ curl -X POST \
 | Need | What to provide |
 |------|-----------------|
 | **Supabase** | URL + anon + service role keys; run all migrations through `005` |
-| **Deploy URL** | For webhooks and staff bookmark |
+| **Deploy URL** | `https://onparbookings.com` |
 | **Staff login** | `STAFF_ACCESS_CODE` and `STAFF_AUTH_SECRET` |
 | **Guest phone** | Recommended on booking — GoTab tabs need phone |

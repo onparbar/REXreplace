@@ -17,6 +17,24 @@ npm run dev
 
 Run the full verification suite with `npm run check`.
 
+## Cloudflare production
+
+- Customer and kiosk URL: `https://onparbookings.com`
+- Staff dashboard: `https://onparbookings.com/staff`
+- Worker fallback URL: `https://onpar-bookings.derek-668.workers.dev`
+
+OpenNext builds the Next.js app for Cloudflare Workers. Use
+`npm run build:cloudflare` for a production artifact,
+`npm run preview:cloudflare` for a local workerd smoke test, and
+`npm run deploy:cloudflare` to publish. Runtime credentials must be added with
+Cloudflare secrets; `.dev.vars`, `.env`, and `.env.local` are local-only and
+must not be committed.
+
+`BOOKING_TEST_AMOUNT_CENTS` must remain unset in production. The public
+Supabase check is `/api/health/supabase`; the GoTab, Singa, reservations, and
+room-status checks require a valid staff session. A healthy Singa check reports
+five mapped devices without exposing their identifiers.
+
 ## Database
 
 Set the Supabase URL, public key, and service-role key, then run every SQL file
@@ -39,7 +57,7 @@ in `supabase/migrations` in filename order. New installs may start from
 | Singa guest code and staff timer control | Ready |
 | GoTab checkout and authenticated staff sync | Ready |
 | Payment confirmation on GoTab return | Ready; performs authoritative GoTab sync |
-| Signed GoTab webhook confirmation | Additional path when GoTab enables endpoint access |
+| Signed GoTab webhook confirmation | Pending `GOTAB_WEBHOOK_SECRET`; return/sync reconciliation remains active |
 | Twilio booking and modification texts | Ready |
 | VIP prep feed for EventHost | Ready |
 
@@ -49,8 +67,10 @@ in `supabase/migrations` in filename order. New installs may start from
 2. Confirm migrations `004_production_hardening.sql` and
    `005_atomic_reservations.sql` are installed.
 3. Set all production environment variables listed in `.env.example`.
-4. Configure the GoTab `CLOSE_TAB` webhook and its signing secret when GoTab
-   enables endpoint access, as described in [docs/GOTAB_SETUP.md](docs/GOTAB_SETUP.md).
+4. Configure the GoTab `CLOSE_TAB` webhook at
+   `https://onparbookings.com/api/webhooks/gotab` and set
+   `GOTAB_WEBHOOK_SECRET`, as described in
+   [docs/GOTAB_SETUP.md](docs/GOTAB_SETUP.md).
 5. Confirm `/api/health/supabase`, staff login, EventHost schedule health,
    GoTab catalog, and Singa room-status reads.
 6. Keep `BOOKING_TEST_AMOUNT_CENTS` only while test-dollar karaoke checkout is

@@ -37,13 +37,17 @@ export function saveDemoSnapshot(
   reservations: Map<string, Reservation>,
   singaByReservation: Map<string, SingaSession[]>,
 ): void {
-  mkdirSync(DATA_DIR, { recursive: true });
-  writeFileSync(
-    RESERVATIONS_FILE,
-    JSON.stringify([...reservations.values()], null, 2),
-  );
-  writeFileSync(
-    SINGA_FILE,
-    JSON.stringify(Object.fromEntries(singaByReservation.entries()), null, 2),
-  );
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(
+      RESERVATIONS_FILE,
+      JSON.stringify([...reservations.values()], null, 2),
+    );
+    writeFileSync(
+      SINGA_FILE,
+      JSON.stringify(Object.fromEntries(singaByReservation.entries()), null, 2),
+    );
+  } catch {
+    // Edge runtimes have no writable disk; demo data remains in memory there.
+  }
 }

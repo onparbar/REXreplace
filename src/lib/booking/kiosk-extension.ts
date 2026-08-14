@@ -1,6 +1,6 @@
 import "server-only";
 
-import { RESOURCES } from "@/lib/constants";
+import { resourceByCode } from "@/lib/constants";
 import { bookWithCheckout } from "@/lib/booking/checkout";
 import {
   getImportedSchedule,
@@ -12,19 +12,26 @@ import { availableSlotsForResource } from "@/lib/reservations/availability";
 import {
   demoListAllReservations,
   demoListReservationsInRange,
+  demoListSinga,
 } from "@/lib/reservations/demo-store";
-import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import { encodePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
+import {
+  rowToReservation,
+  rowToSinga,
+  type ReservationRow,
+  type SingaRow,
+} from "@/lib/reservations/map";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { fetchReservationsForVenueRange } from "@/lib/supabase/reservation-queries";
-import type { Reservation } from "@/lib/types/reservation";
+import type { Reservation, SingaSession } from "@/lib/types/reservation";
+import { isSessionLive } from "@/lib/singa/session-utils";
 import {
   formatVenueTime,
   operatingDayInVenue,
   operatingDayNowInVenue,
 } from "@/lib/venue-time";
 
-const EXTENSION_STEP_MINUTES = 10;
 const SOURCE_LOOKBACK_HOURS = 3;
 const SOURCE_LOOKAHEAD_MINUTES = 30;
 
@@ -44,6 +51,8 @@ export type KioskExtensionOptions = {
   startsAt: string;
   startsAtLabel: string;
   rooms: KioskExtensionRoom[];
+  sourceReservationId: string;
+  sourceSessionId: string;
 };
 
 async function listExtensionSourceReservations(): Promise<Reservation[]> {
@@ -75,7 +84,7 @@ async function findExtensionSource(
       (reservation) =>
         reservation.bookingType === "karaoke" &&
         reservation.paymentStatus === "paid" &&
-        ["confirmed", "checked_in"].includes(reservation.status) &&
+        reservation.status === "checked_in" &&
         reservation.guestPhone &&
         phonesMatch(reservation.guestPhone, normalizedPhone) &&
         operatingDayInVenue(reservation.startsAt) === today &&
@@ -95,13 +104,28 @@ async function findExtensionSource(
   return matches[0];
 }
 
-function extensionStart(source: Reservation, now: Date): Date {
-  const sourceEnd = new Date(source.endsAt).getTime();
-  const baseline = Math.max(sourceEnd, now.getTime());
-  const stepMs = EXTENSION_STEP_MINUTES * 60_000;
-  let rounded = Math.ceil(baseline / stepMs) * stepMs;
-  if (rounded <= now.getTime()) rounded += stepMs;
-  return new Date(rounded);
+async function findActiveSourceSession(
+  source: Reservation,
+  now: Date,
+): Promise<SingaSession> {
+  const sessions = !isSupabaseConfigured()
+    ? demoListSinga(source.id)
+    : await (async () => {
+        const { data, error } = await createAdminClient()
+          .from("singa_sessions")
+          .select("*")
+          .eq("reservation_id", source.id)
+          .order("created_at", { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((row) => rowToSinga(row as SingaRow));
+      })();
+  const active = sessions.find((session) => isSessionLive(session, now));
+  if (!active) {
+    throw new Error(
+      "Start your current karaoke room before adding more time",
+    );
+  }
+  return active;
 }
 
 async function listExistingForDay(day: string): Promise<Reservation[]> {
@@ -117,11 +141,11 @@ async function listExistingForDay(day: string): Promise<Reservation[]> {
   );
 }
 
-function assertExtensionDuration(durationMinutes: number): void {
+export function assertKioskExtensionDuration(durationMinutes: number): void {
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes < 60 ||
-    durationMinutes > 360 ||
+    durationMinutes > 240 ||
     durationMinutes % 60 !== 0
   ) {
     throw new Error("Extra time must be selected in full-hour increments");
@@ -133,47 +157,52 @@ export async function getKioskExtensionOptions(
   durationMinutes: number,
   now = new Date(),
 ): Promise<KioskExtensionOptions> {
-  assertExtensionDuration(durationMinutes);
+  assertKioskExtensionDuration(durationMinutes);
   const source = await findExtensionSource(phone, now);
-  const starts = extensionStart(source, now);
+  const sourceSession = await findActiveSourceSession(source, now);
+  const starts = new Date(source.endsAt);
+  if (starts <= now) {
+    throw new Error(
+      "This room's booked time has ended. Create a new reservation instead.",
+    );
+  }
   const startsAt = starts.toISOString();
   const day = operatingDayInVenue(startsAt);
   const existing = await listExistingForDay(day);
   const closeHour = isWeekendRateDate(day) ? 25 : 23;
 
-  const rooms = RESOURCES.filter(
-    (resource) =>
-      resource.bookingType === "karaoke" &&
-      source.partySize >= resource.capacityMin &&
-      source.partySize <= resource.capacityMax,
-  ).flatMap<KioskExtensionRoom>((resource) => {
-    const available = availableSlotsForResource(
-      day,
-      resource.code,
-      durationMinutes,
-      existing,
-      {
-        closeHour,
-        excludeReservationId:
-          resource.code === source.resourceCode ? source.id : undefined,
-      },
-    ).some((slot) => slot.startsAt === startsAt);
-    if (!available) return [];
-    return [
-      {
-        resourceCode: resource.code,
-        resourceName: resource.name,
-        startsAt,
-        startsAtLabel: formatVenueTime(starts),
-        durationMinutes,
-        priceCents: displayBookingTotalCents(
-          resource,
-          day,
-          durationMinutes / 60,
-        ),
-      },
-    ];
-  });
+  const resource = resourceByCode(source.resourceCode);
+  const rooms =
+    !resource || resource.bookingType !== "karaoke"
+      ? []
+      : [resource].flatMap<KioskExtensionRoom>((room) => {
+          const available = availableSlotsForResource(
+            day,
+            room.code,
+            durationMinutes,
+            existing,
+            {
+              closeHour,
+              excludeReservationId:
+                room.code === source.resourceCode ? source.id : undefined,
+            },
+          ).some((slot) => slot.startsAt === startsAt);
+          if (!available) return [];
+          return [
+            {
+              resourceCode: room.code,
+              resourceName: room.name,
+              startsAt,
+              startsAtLabel: formatVenueTime(starts),
+              durationMinutes,
+              priceCents: displayBookingTotalCents(
+                room,
+                day,
+                durationMinutes / 60,
+              ),
+            },
+          ];
+        });
 
   return {
     phone: normalizePhone(phone),
@@ -182,6 +211,8 @@ export async function getKioskExtensionOptions(
     startsAt,
     startsAtLabel: formatVenueTime(starts),
     rooms,
+    sourceReservationId: source.id,
+    sourceSessionId: sourceSession.id,
   };
 }
 
@@ -218,5 +249,10 @@ export async function createKioskExtensionCheckout(input: {
     checkoutOrigin: input.checkoutOrigin,
     excludeReservationId:
       selected.resourceCode === source.resourceCode ? source.id : undefined,
+    notes: encodePendingKioskExtension({
+      sourceReservationId: options.sourceReservationId,
+      sourceSessionId: options.sourceSessionId,
+      durationMinutes: selected.durationMinutes,
+    }),
   });
 }

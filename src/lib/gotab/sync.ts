@@ -22,6 +22,7 @@ import {
 import { matchTabToReservation } from "./match";
 import { resolveGoTabMap } from "./map-resolver";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
+import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
 
 export type SyncResult = {
   date: string;
@@ -163,6 +164,7 @@ async function applyGoTabUpdate(
     paid &&
     allowPaidNotification &&
     (reservation.paymentStatus !== "paid" ||
+      Boolean(parsePendingKioskExtension(reservation.notes)) ||
       parsePendingModification(reservation.notes)?.modificationKind ===
         "vip_addons")
   ) {

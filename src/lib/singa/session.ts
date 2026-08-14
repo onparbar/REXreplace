@@ -574,6 +574,52 @@ export async function adjustStaffSingaSession(
   );
 }
 
+/** Set a mapped room timer to an exact expiration so paid extensions are retry-safe. */
+export async function setStaffSingaSessionExpiration(
+  reservation: Reservation,
+  session: SingaSession,
+  expiresAt: string,
+  demo: boolean,
+): Promise<SingaSession> {
+  const target = parseISO(expiresAt);
+  if (Number.isNaN(target.getTime()) || target <= new Date()) {
+    throw new Error("The paid extension no longer has usable time remaining");
+  }
+  if (!demo && !isSingaConfigured()) {
+    throw new Error(
+      "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",
+    );
+  }
+
+  const remoteSession = demo
+    ? null
+    : await setStaffDeviceExpiration(
+        reservation,
+        session,
+        target.toISOString(),
+      );
+  const remoteExpiresAt = remoteSession?.expires_at ?? target.toISOString();
+  const durationMinutes = Math.max(
+    1,
+    differenceInMinutes(
+      parseISO(remoteExpiresAt),
+      parseISO(session.activatedAt),
+    ),
+  );
+
+  return updateSession(
+    session,
+    {
+      sessionCode: staffSessionCode(
+        remoteSession?.id ?? externalStaffSessionId(session),
+      ),
+      durationMinutes,
+      expiresAt: remoteExpiresAt,
+    },
+    demo,
+  );
+}
+
 /** Move a legacy code session onto the reservation's device with adjusted time. */
 export async function adjustSingaSession(
   reservation: Reservation,

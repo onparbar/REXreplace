@@ -47,6 +47,7 @@ export type BookCheckoutInput = {
   vipPackage?: VipPackageRequest | null;
   checkoutOrigin?: string;
   excludeReservationId?: string;
+  notes?: string | null;
 };
 
 export class BookingCheckoutInputError extends Error {}
@@ -181,6 +182,7 @@ async function persistReservation(
       markPaid: false,
       vipAddon: encodedVipPackage as Reservation["vipAddon"],
       vipBookingKind: resource.bookingType === "vip" ? "online" : null,
+      notes: input.notes ?? null,
     });
     reservation.priceCents = priceCents;
     reservation.paymentStatus = "pending";
@@ -237,6 +239,7 @@ async function persistReservation(
       status: "pending_payment",
       vip_addon: encodedVipPackage,
       vip_booking_kind: resource.bookingType === "vip" ? "online" : null,
+      notes: input.notes ?? null,
     },
     input.excludeReservationId,
   );

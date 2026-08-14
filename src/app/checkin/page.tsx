@@ -9,7 +9,11 @@ import {
   KioskPhoneKeypad,
   phoneDigits,
 } from "@/components/checkin/KioskPhoneKeypad";
-import { VENUE_LOGO_URL, VENUE_NAME } from "@/lib/constants";
+import {
+  VENUE_HOME_URL,
+  VENUE_LOGO_URL,
+  VENUE_NAME,
+} from "@/lib/constants";
 import { buildKioskReservationHref } from "@/lib/booking/kiosk-links";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { todayInVenue } from "@/lib/venue-time";
@@ -115,6 +119,15 @@ export default function KaraokeCheckInPage() {
     setExtensionSuccess(null);
   }
 
+  function clearPaymentNotice() {
+    setPaymentNotice(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("payment");
+    url.searchParams.delete("phone");
+    url.searchParams.delete("email");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }
+
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
     if (!contact.includes("@") && phoneDigits(contact).length !== 10) {
@@ -122,6 +135,7 @@ export default function KaraokeCheckInPage() {
       return;
     }
     setLoading(true);
+    clearPaymentNotice();
     setError(null);
     setResult(null);
     setLookup(null);
@@ -175,6 +189,11 @@ export default function KaraokeCheckInPage() {
     setResult(null);
     setError(null);
     setStartingId(null);
+    setHelpSent(false);
+    closeReservationActions();
+    setExtensionPhone("");
+    setExtensionStartLabel("");
+    clearPaymentNotice();
   }
 
   async function requestHelp() {
@@ -249,37 +268,56 @@ export default function KaraokeCheckInPage() {
     setExtensionRooms([]);
     setExtensionSuccess(
       body.paymentLinkSent
-        ? `We texted the GoTab payment link for ${body.resourceName ?? room.resourceName}. Pay on your phone, then enter this number again to check in.`
+        ? `We texted the GoTab payment link for ${body.resourceName ?? room.resourceName}. Pay on your phone and the added time will go directly onto your current room.`
         : "The reservation was created, but the text could not be sent. Please ask a staff member for help.",
     );
   }
 
+  const initialKioskView = !lookup && !result && !extensionOpen;
+
   return (
-    <div className="checkin-page">
+    <div
+      className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}`}
+    >
       <header className="checkin-header">
-        <Image
-          src={VENUE_LOGO_URL}
-          alt={VENUE_NAME}
-          width={220}
-          height={56}
-          className="checkin-logo"
-          priority
-        />
+        <a
+          href={VENUE_HOME_URL}
+          className="checkin-logo-link"
+          aria-label="On Par home"
+        >
+          <Image
+            src={VENUE_LOGO_URL}
+            alt={VENUE_NAME}
+            width={220}
+            height={56}
+            className="checkin-logo"
+            priority
+          />
+        </a>
         <h1>Karaoke check-in</h1>
         <p>Enter the phone number used for your booking.</p>
       </header>
 
       {paymentNotice && (
-        <p
+        <div
           className={`checkin-payment-notice ${paymentNotice}`}
           role="status"
         >
-          {paymentNotice === "complete"
-            ? "Payment confirmed. Enter your phone number to find your booking."
-            : paymentNotice === "link-sent"
-              ? "We texted your GoTab payment link. Pay on your phone, then enter the same phone number here after payment."
-            : "Your payment is still syncing. Wait a moment, then enter your phone number. Staff can help if it does not appear."}
-        </p>
+          <strong>
+            {paymentNotice === "complete"
+              ? "Payment confirmed"
+              : paymentNotice === "link-sent"
+                ? "Payment link sent to your phone"
+                : "Payment is syncing"}
+          </strong>
+          <span>
+            {paymentNotice === "complete"
+              ? "Enter your phone number below to find your booking."
+              : paymentNotice === "link-sent"
+                ? "Open the GoTab text and pay on your phone. Then enter that same phone number here."
+                : "Wait a moment, then enter your phone number. Staff can help if it does not appear."}
+          </span>
+        </div>
       )}
 
       {!result ? (
@@ -347,7 +385,7 @@ export default function KaraokeCheckInPage() {
                           {startingId === match.id
                             ? "Starting..."
                             : match.canCheckIn
-                              ? "Start this room"
+                              ? "Get my room ready"
                               : "Not ready yet"}
                         </button>
                       </article>
@@ -378,6 +416,7 @@ export default function KaraokeCheckInPage() {
                     setLookup(null);
                     setContact("");
                     setError(null);
+                    clearPaymentNotice();
                   }}
                 >
                   Use another number
@@ -393,8 +432,8 @@ export default function KaraokeCheckInPage() {
           <p className="checkin-remaining">
             {result.durationMinutes} minutes booked
           </p>
-          <div className="checkin-code-display" aria-label="Room started">
-            Room started
+          <div className="checkin-code-display" aria-label="Room ready">
+            Room ready
           </div>
           <p className="checkin-instruction">
             Go to <strong>{result.resourceName}</strong>. Your reserved room is
@@ -487,9 +526,9 @@ export default function KaraokeCheckInPage() {
                   <Clock3 size={22} />
                   <div>
                     <h2>Add more karaoke time</h2>
-                    <p>
-                      Choose full hours, then pay from the GoTab link texted to
-                      your phone.
+                      <p>
+                      Choose one to four hours for your current room, then pay
+                      from the GoTab link texted to your phone.
                     </p>
                   </div>
                 </div>
@@ -534,7 +573,7 @@ export default function KaraokeCheckInPage() {
                             setExtensionRooms([]);
                           }}
                         >
-                          {[1, 2, 3, 4, 5, 6].map((hours) => (
+                          {[1, 2, 3, 4].map((hours) => (
                             <option value={hours} key={hours}>
                               {hours} hour{hours === 1 ? "" : "s"}
                             </option>
@@ -551,13 +590,13 @@ export default function KaraokeCheckInPage() {
                       >
                         {extensionBusy
                           ? "Checking rooms..."
-                          : "Find available rooms"}
+                          : "Check my current room"}
                       </button>
                     </form>
 
                     {extensionRooms.length > 0 ? (
                       <div className="checkin-extension-rooms">
-                        <p>Available from {extensionStartLabel}</p>
+                        <p>Your current room is available from {extensionStartLabel}</p>
                         {extensionRooms.map((room) => (
                           <button
                             type="button"
@@ -585,8 +624,8 @@ export default function KaraokeCheckInPage() {
                       </div>
                     ) : extensionStartLabel && !extensionBusy ? (
                       <p className="checkin-extension-empty">
-                        No room can fit that full extension before the next
-                        booking and 20-minute reset.
+                        Your current room cannot fit that full extension before
+                        the next booking and 20-minute reset.
                       </p>
                     ) : null}
                   </>

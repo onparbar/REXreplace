@@ -1,14 +1,19 @@
 export const STAFF_AUTH_COOKIE = "onpar_staff_session";
 
 function staffCode(): string {
-  return process.env.STAFF_ACCESS_CODE?.trim() || "4464";
+  const configured = process.env.STAFF_ACCESS_CODE?.trim();
+  if (configured) return configured;
+  return process.env.NODE_ENV === "production" ? "" : "4464";
 }
 
 function authSecret(): string {
+  const configured = process.env.STAFF_AUTH_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("STAFF_AUTH_SECRET is required in production");
+  }
   return (
-    process.env.STAFF_AUTH_SECRET?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    "onpar-local-staff-auth"
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "onpar-local-staff-auth"
   );
 }
 
@@ -37,9 +42,13 @@ export function isValidStaffCode(value: string): boolean {
 }
 
 export function isValidManagerOverrideCode(value?: string | null): boolean {
+  const configured = process.env.MANAGER_OVERRIDE_CODE?.trim();
+  const expected =
+    configured || (process.env.NODE_ENV === "production" ? "" : "9999");
   return (
     Boolean(value?.trim()) &&
-    value?.trim() === (process.env.MANAGER_OVERRIDE_CODE?.trim() || "9999")
+    Boolean(expected) &&
+    value?.trim() === expected
   );
 }
 

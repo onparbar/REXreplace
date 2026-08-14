@@ -56,7 +56,15 @@ export async function POST(req: NextRequest) {
     }
 
     const options = await getKioskExtensionOptions(phone, durationMinutes);
-    return NextResponse.json({ ok: true, ...options });
+    return NextResponse.json({
+      ok: true,
+      phone: options.phone,
+      guestName: options.guestName,
+      durationMinutes: options.durationMinutes,
+      startsAt: options.startsAt,
+      startsAtLabel: options.startsAtLabel,
+      rooms: options.rooms,
+    });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Could not add karaoke time";

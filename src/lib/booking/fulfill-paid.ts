@@ -16,10 +16,16 @@ import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import {
   buildModifiedBookingSms,
   buildPaidBookingSms,
+  buildKioskExtensionPaidSms,
   buildRoomStartedSms,
 } from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import type { Reservation } from "@/lib/types/reservation";
+import { finalizePaidKioskExtension } from "@/lib/booking/kiosk-extension-fulfillment";
+import {
+  isCompletedKioskExtension,
+  parsePendingKioskExtension,
+} from "@/lib/reservations/kiosk-extension-metadata";
 
 async function loadReservation(id: string): Promise<Reservation | null> {
   if (!isSupabaseConfigured()) {
@@ -116,7 +122,29 @@ export async function notifyBookingPaid(
   const reservation = await loadReservation(reservationId);
   if (!reservation) return;
 
-  if (isCompletedModification(reservation.notes)) return;
+  if (
+    isCompletedModification(reservation.notes) ||
+    isCompletedKioskExtension(reservation.notes)
+  ) {
+    return;
+  }
+  const kioskExtension = parsePendingKioskExtension(reservation.notes);
+  if (kioskExtension) {
+    const result = await finalizePaidKioskExtension(
+      { ...reservation, paymentStatus: "paid", status: "confirmed" },
+      kioskExtension,
+    );
+    if (result.source.guestPhone) {
+      await sendSms(
+        result.source.guestPhone,
+        buildKioskExtensionPaidSms(
+          result.source,
+          kioskExtension.durationMinutes,
+        ),
+      );
+    }
+    return;
+  }
   const modification = parsePendingModification(reservation.notes);
   if (modification) {
     const result = await finalizePaidModification(
@@ -151,7 +179,7 @@ export async function notifyBookingPaid(
   }
 }
 
-/** After karaoke check-in - confirm that only the reserved room started. */
+/** After karaoke check-in - confirm that only the reserved room is ready. */
 export async function notifyRoomStarted(
   reservation: Reservation,
   remainingMinutes: number,

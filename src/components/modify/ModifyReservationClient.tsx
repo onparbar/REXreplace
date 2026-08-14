@@ -25,6 +25,7 @@ import {
 } from "react";
 import {
   RESOURCES,
+  VENUE_HOME_URL,
   VENUE_LOGO_URL,
   VENUE_NAME,
   resourcePublicName,
@@ -295,7 +296,7 @@ export function ModifyReservationClient({
         <Link href="/" className="customer-icon-btn" aria-label="Back to booking">
           <ChevronLeft size={22} />
         </Link>
-        <Link href="/" aria-label="On Par booking home">
+        <a href={VENUE_HOME_URL} aria-label="On Par home">
           <Image
             src={VENUE_LOGO_URL}
             alt={VENUE_NAME}
@@ -304,7 +305,7 @@ export function ModifyReservationClient({
             className="customer-logo-img"
             priority
           />
-        </Link>
+        </a>
         <span className="customer-topbar-spacer" />
       </header>
 

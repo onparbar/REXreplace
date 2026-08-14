@@ -123,6 +123,8 @@ async function singaRequest<T>(
   const tokens = await getTokens();
   const headers = new Headers(init.headers);
   headers.set("Authorization", `${tokens.token_type} ${tokens.access_token}`);
+  headers.set("Accept", "application/json");
+  headers.set("User-Agent", "OnParKaraoke/1.0");
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }

@@ -10,12 +10,12 @@ import {
   Users,
 } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   RESOURCES,
   VENUE_ABOUT,
   VENUE_ABOUT_NOTE,
+  VENUE_HOME_URL,
   VENUE_LOGO_URL,
   VENUE_NAME,
   resourcePublicName,
@@ -98,10 +98,15 @@ export function CustomerBookingPage() {
   const [oceanMermaidState, setOceanMermaidState] =
     useState<OceanMermaidState>("waiting");
   const oceanRoomImageRef = useRef<HTMLDivElement | null>(null);
+  const roomOpenedFromCatalogRef = useRef(false);
 
   const syncUrl = useCallback(
-    (patch: { date?: string; guests?: number; room?: string | null }) => {
-      const params = new URLSearchParams(searchParams.toString());
+    (
+      patch: { date?: string; guests?: number; room?: string | null },
+      historyMode: "push" | "replace" = "replace",
+    ) => {
+      if (typeof window === "undefined") return;
+      const params = new URLSearchParams(window.location.search);
       params.set("venue", params.get("venue") ?? "On Par Bar");
       if (patch.date !== undefined) params.set("date", patch.date);
       if (patch.guests !== undefined)
@@ -110,11 +115,14 @@ export function CustomerBookingPage() {
         if (patch.room) params.set("room", patch.room);
         else params.delete("room");
       }
-      const hash =
-        typeof window !== "undefined" ? window.location.hash : "";
-      router.replace(`/?${params.toString()}${hash}`, { scroll: false });
+      const url = `/?${params.toString()}${window.location.hash}`;
+      if (historyMode === "push") {
+        window.history.pushState(null, "", url);
+      } else {
+        window.history.replaceState(null, "", url);
+      }
     },
-    [router, searchParams],
+    [],
   );
 
   const handleDateChange = useCallback(
@@ -131,6 +139,32 @@ export function CustomerBookingPage() {
     }
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    function syncFromBrowserHistory() {
+      const params = new URLSearchParams(window.location.search);
+      const roomCode = params.get("room") ?? "";
+      const nextResource =
+        RESOURCES.find((room) => room.code === roomCode) ?? null;
+      const requestedGuests = Math.max(
+        1,
+        Number(params.get("guests")) || 1,
+      );
+
+      setDate(params.get("date") ?? todayInVenue());
+      setGuests(
+        nextResource
+          ? Math.min(requestedGuests, nextResource.capacityMax)
+          : requestedGuests,
+      );
+      setSelectedResource(nextResource);
+      setStep(nextResource ? "details" : "packages");
+      if (!nextResource) roomOpenedFromCatalogRef.current = false;
+    }
+
+    window.addEventListener("popstate", syncFromBrowserHistory);
+    return () => window.removeEventListener("popstate", syncFromBrowserHistory);
   }, []);
 
   useEffect(() => {
@@ -210,6 +244,7 @@ export function CustomerBookingPage() {
         `${window.location.pathname}${window.location.search}`,
       );
     }
+    roomOpenedFromCatalogRef.current = true;
     setSelectedResource(room);
     setGuests(room.capacityMax);
     setStep("details");
@@ -220,11 +255,20 @@ export function CustomerBookingPage() {
         roomCode: room.code,
       }));
     }
-    syncUrl({ room: room.code, guests: room.capacityMax });
+    syncUrl({ room: room.code, guests: room.capacityMax }, "push");
     window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   }
 
   function backToPackages() {
+    if (
+      typeof window !== "undefined" &&
+      roomOpenedFromCatalogRef.current
+    ) {
+      roomOpenedFromCatalogRef.current = false;
+      setError(null);
+      window.history.back();
+      return;
+    }
     setStep("packages");
     setSelectedResource(null);
     setError(null);
@@ -343,7 +387,11 @@ export function CustomerBookingPage() {
         ) : (
           <span className="customer-topbar-spacer" />
         )}
-        <Link href="/" className="customer-logo" aria-label="On Par home">
+        <a
+          href={VENUE_HOME_URL}
+          className="customer-logo"
+          aria-label="On Par home"
+        >
           <Image
             src={VENUE_LOGO_URL}
             alt={VENUE_NAME}
@@ -352,7 +400,7 @@ export function CustomerBookingPage() {
             className="customer-logo-img"
             loading="eager"
           />
-        </Link>
+        </a>
         <span className="customer-topbar-spacer" aria-hidden="true" />
       </header>
 

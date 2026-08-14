@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
 import { encodePendingModification } from "@/lib/reservations/modification-metadata";
 import { reservation } from "./support/reservation";
 
 describe("GoTab checkout return", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("uses lite mode and a token-bound server return", () => {
     const booking = reservation({
       id: "reservation-id",
@@ -55,5 +57,25 @@ describe("GoTab checkout return", () => {
     expect(redirect.searchParams.get("returnTo")).toBe("vip-addons");
     expect(redirect.searchParams.get("returnId")).toBe("original-vip");
     expect(redirect.searchParams.get("returnToken")).toBe("original-token");
+  });
+
+  it("pins production payment returns to the configured booking domain", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://onparbookings.com/");
+    const booking = reservation({
+      id: "production-reservation",
+      reservationToken: "production-token",
+    });
+    const result = new URL(
+      buildGoTabLiteCheckoutUrl(
+        "https://gotab.io/pay/tab-id",
+        booking,
+        booking.guestPhone,
+        "https://temporary-worker.example",
+      ),
+    );
+    const redirect = new URL(result.searchParams.get("redirect")!);
+
+    expect(redirect.origin).toBe("https://onparbookings.com");
+    expect(redirect.pathname).toBe("/api/gotab/return");
   });
 });

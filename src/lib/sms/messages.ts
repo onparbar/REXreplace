@@ -5,6 +5,7 @@ import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
 import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
+import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
 import {
   vipPackagePricingLines,
   vipPackageSummaryLines,
@@ -34,6 +35,20 @@ export function buildCheckoutBookingSms(
   reservation: Reservation,
   payUrl: string | null | undefined,
 ): string {
+  const kioskExtension = parsePendingKioskExtension(reservation.notes);
+  if (kioskExtension) {
+    return smsLines([
+      `${venueName()}: finish adding karaoke time`,
+      `${reservation.resourceName}: ${kioskExtension.durationMinutes / 60} additional hour${kioskExtension.durationMinutes === 60 ? "" : "s"}`,
+      `Additional amount: ${formatMoney(reservation.priceCents)}`,
+      "Complete payment within 10 minutes to keep this extension available.",
+      payUrl ? "Pay here:" : "Payment link is being prepared.",
+      payUrl,
+      "After payment, the time will be added directly to your current room.",
+      "Reply STOP to opt out.",
+    ]);
+  }
+
   if (reservation.bookingType === "karaoke") {
     return smsLines([
       `${venueName()}: finish your karaoke booking`,
@@ -65,6 +80,19 @@ export function buildCheckoutBookingSms(
   ]);
 }
 
+export function buildKioskExtensionPaidSms(
+  reservation: Reservation,
+  addedMinutes: number,
+): string {
+  return smsLines([
+    `${venueName()}: karaoke time added`,
+    `${reservation.resourceName}: ${addedMinutes / 60} additional hour${addedMinutes === 60 ? "" : "s"}`,
+    `Your room now runs until ${format(parseISO(reservation.endsAt), "h:mm a")}.`,
+    "The time was added directly to your current room. No new check-in is needed.",
+    "Reply STOP to opt out.",
+  ]);
+}
+
 /** Sent when GoTab payment completes - booking receipt, not the room iPad PIN yet. */
 export function buildPaidBookingSms(
   reservation: Reservation,
@@ -81,7 +109,7 @@ export function buildPaidBookingSms(
       "When you arrive:",
       "1. Walk back to karaoke.",
       "2. Enter your booking phone number on the check-in tablet there.",
-      "3. Tap Start this room. The tablet will start only your reserved karaoke room.",
+      "3. Tap Get my room ready. The tablet will start only your reserved karaoke room.",
       "4. Go to your reserved room and start singing. No room code is needed.",
       "Rooms cannot be started before on-site check-in on your reservation date.",
       "Check in here:",
@@ -134,7 +162,7 @@ export function buildModifiedBookingSms(
       ? "1. Walk back to karaoke and enter your booking phone number on the check-in tablet there."
       : null,
     reservation.bookingType === "karaoke"
-      ? "2. Tap Start this room. The tablet will start only your reserved karaoke room."
+      ? "2. Tap Get my room ready. The tablet will start only your reserved karaoke room."
       : null,
     reservation.bookingType === "karaoke"
       ? "No room code is needed. Rooms only start at on-site check-in on your reservation date."
@@ -191,7 +219,7 @@ export function buildRoomStartedSms(
   const ends = format(parseISO(reservation.endsAt), "h:mm a");
   return smsLines([
     `${venueName()}: ${reservation.resourceName} is ready`,
-    "Your reserved room has been started. No room code is needed.",
+    "Your reserved room is ready. No room code is needed.",
     `Time: ${remainingMinutes} min, ends around ${ends}`,
     `Confirmation: ${reservation.confirmationCode}`,
     "Reply STOP to opt out.",

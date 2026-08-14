@@ -1,6 +1,7 @@
 export const VENUE_NAME = "On Par Entertainment";
 export const VENUE_ADDRESS = "4464 Indian Ripple Rd, Beavercreek, OH 45440";
 export const VENUE_PHONE = "(937) 705-6024";
+export const VENUE_HOME_URL = "https://onparbar.com";
 export const VENUE_LOGO_URL = "/images/on-par-logo.png";
 export const VENUE_HERO_URL = "/images/customer-karaoke-hero.jpg";
 

@@ -19,6 +19,7 @@ describe("customer messages", () => {
     const message = buildPaidBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
     expect(message).toContain("check-in tablet there");
+    expect(message).toContain("Get my room ready");
     expect(message).toContain("start only your reserved karaoke room");
     expect(message).toContain("No room code is needed");
     expect(message).not.toContain("front desk");
@@ -28,10 +29,11 @@ describe("customer messages", () => {
     expect(message).not.toContain("your karaoke code is");
   });
 
-  it("confirms only the reserved room started after check-in", () => {
+  it("confirms only the reserved room is ready after check-in", () => {
     const message = buildRoomStartedSms(reservation(), 41);
     expect(message).toContain("Disco Inferno is ready");
     expect(message).toContain("No room code is needed");
+    expect(message).toContain("reserved room is ready");
     expect(message).toContain("Time: 41 min");
   });
 
@@ -39,6 +41,7 @@ describe("customer messages", () => {
     const message = buildModifiedBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
     expect(message).toContain("start only your reserved karaoke room");
+    expect(message).toContain("Get my room ready");
     expect(message).not.toContain("front desk");
     expect(message).toContain("This replaces the time in your previous confirmation");
     expect(message).toContain("at least 24 hours before your scheduled start time");

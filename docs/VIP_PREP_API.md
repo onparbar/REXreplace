@@ -4,7 +4,7 @@ This read-only API lets EventHost import paid On Par VIP reservations and the fo
 
 ## Connection
 
-- Endpoint: `https://rexreplace.vercel.app/api/vip-prep`
+- Endpoint: `https://onparbookings.com/api/vip-prep`
 - Method: `GET`
 - Authentication: `Authorization: Bearer <TOKEN>`
 - Date format: `YYYY-MM-DD`
@@ -18,7 +18,7 @@ The bearer token is supplied separately. Keep it server-side and do not place it
 
 ```bash
 curl --request GET \
-  'https://rexreplace.vercel.app/api/vip-prep?from=2026-08-11&to=2026-08-18' \
+  'https://onparbookings.com/api/vip-prep?from=2026-08-11&to=2026-08-18' \
   --header 'Authorization: Bearer <TOKEN>'
 ```
 
