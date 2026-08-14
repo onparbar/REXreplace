@@ -347,8 +347,9 @@ export default function KaraokeCheckInPage() {
               {loading ? "Looking..." : "Find my booking"}
             </button>
             <p className="checkin-note">
-              Your room can start at your reservation time. Staff can help at
-              the desk if anything looks off.
+              You can check in up to 5 minutes before your reservation time.
+              The tablet will get only your reserved room ready; no room code
+              is needed. Staff can help at the desk if anything looks off.
             </p>
           </form>
 
