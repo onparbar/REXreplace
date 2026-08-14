@@ -7003,11 +7003,18 @@ body:has(.customer-shell-room-rr) {
 
 @media (orientation: landscape) and (min-width: 1200px) and (min-height: 1000px) {
   .checkin-page-initial {
-    padding-top: clamp(7rem, 20vh, 13.5rem);
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-top: clamp(8rem, 25vh, 17rem);
   }
 
   .checkin-page-initial .checkin-logo {
-    margin-bottom: clamp(2.5rem, 5vh, 3.5rem);
+    margin-bottom: clamp(2.75rem, 5.5vh, 4rem);
+  }
+
+  .checkin-page-initial .checkin-help {
+    margin-top: auto;
   }
 }
 
@@ -7204,11 +7211,18 @@ body:has(.customer-shell-room-rr) {
 
 @media (orientation: portrait) and (min-width: 600px) and (min-height: 1200px) {
   .checkin-page-initial {
-    padding-top: clamp(10rem, 24vh, 28rem);
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-top: clamp(12rem, 28vh, 32rem);
   }
 
   .checkin-page-initial .checkin-logo {
-    margin-bottom: clamp(2.5rem, 4vh, 5rem);
+    margin-bottom: clamp(3rem, 4.5vh, 5.5rem);
+  }
+
+  .checkin-page-initial .checkin-help {
+    margin-top: auto;
   }
 }
 
