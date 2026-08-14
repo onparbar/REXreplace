@@ -23,6 +23,9 @@ Run the full verification suite with `npm run check`.
 - Staff dashboard: `https://onparbookings.com/staff`
 - Worker fallback URL: `https://onpar-bookings.derek-668.workers.dev`
 
+Plain HTTP requests to the custom domain are permanently redirected to the
+same path and query string over HTTPS at the Worker entry point.
+
 OpenNext builds the Next.js app for Cloudflare Workers. Use
 `npm run build:cloudflare` for a production artifact,
 `npm run preview:cloudflare` for a local workerd smoke test, and
