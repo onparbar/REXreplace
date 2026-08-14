@@ -7001,6 +7001,16 @@ body:has(.customer-shell-room-rr) {
   }
 }
 
+@media (orientation: landscape) and (min-width: 1200px) and (min-height: 850px) {
+  .checkin-page-initial {
+    padding-top: clamp(5rem, 13vh, 9rem);
+  }
+
+  .checkin-page-initial .checkin-logo {
+    margin-bottom: clamp(1.75rem, 4vh, 3rem);
+  }
+}
+
 /* 31.5-inch 16:9 kiosk rotated to a 9:16 portrait canvas. */
 @media (orientation: portrait) and (min-width: 600px) and (min-height: 900px) {
   .checkin-page {
@@ -7189,6 +7199,16 @@ body:has(.customer-shell-room-rr) {
   .checkin-extension-rooms > button {
     min-height: 72px;
     font-size: 1.15rem;
+  }
+}
+
+@media (orientation: portrait) and (min-width: 600px) and (min-height: 1200px) {
+  .checkin-page-initial {
+    padding-top: clamp(8rem, 18vh, 22rem);
+  }
+
+  .checkin-page-initial .checkin-logo {
+    margin-bottom: clamp(1.75rem, 3vh, 3.5rem);
   }
 }
 
