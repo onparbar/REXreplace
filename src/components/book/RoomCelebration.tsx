@@ -92,7 +92,7 @@ function startDiscoConfetti(canvas: HTMLCanvasElement) {
         decay: 0.93,
         gravity: 0.9,
         drift: originX < 0.5 ? 0.35 : -0.35,
-        ticks: 250,
+        ticks: 205,
         scalar: 1.12,
         origin: { x: originX, y: 0.82 },
         colors: DISCO_COLORS,
@@ -105,7 +105,7 @@ function startDiscoConfetti(canvas: HTMLCanvasElement) {
         if (cancelled) return;
         sideBurst(0.03, 58);
         sideBurst(0.97, 122);
-      }, 80),
+      }, 60),
       window.setTimeout(() => {
         if (cancelled) return;
         fire({
@@ -114,14 +114,14 @@ function startDiscoConfetti(canvas: HTMLCanvasElement) {
           startVelocity: 34,
           decay: 0.94,
           gravity: 0.7,
-          ticks: 230,
+          ticks: 190,
           scalar: 0.95,
           origin: { x: 0.5, y: 0.12 },
           colors: DISCO_COLORS,
           shapes: ["square"],
           disableForReducedMotion: true,
         });
-      }, 460),
+      }, 360),
     );
   });
 
@@ -138,7 +138,7 @@ function createBubbles(viewport: Viewport): Bubble[] {
     x: between(18, viewport.width - 18),
     startY: viewport.height + between(8, viewport.height * 0.18),
     radius: between(4, viewport.width < 640 ? 11 : 15),
-    speed: viewport.height * between(0.3, 0.46),
+    speed: viewport.height * between(0.36, 0.55),
     drift: between(7, 25),
     phase: between(0, Math.PI * 2),
     delay: between(0, 0.42),
@@ -197,8 +197,8 @@ function createSparkles(viewport: Viewport): Sparkle[] {
     y: between(30, viewport.height - 30),
     size: between(5, viewport.width < 640 ? 11 : 15),
     rotation: between(-0.25, 0.25),
-    delay: between(0, 2.85) + (index % 4) * 0.04,
-    life: between(0.55, 0.92),
+    delay: between(0, 2.25) + (index % 4) * 0.035,
+    life: between(0.48, 0.78),
     color: SPARKLE_COLORS[index % SPARKLE_COLORS.length],
   }));
 }
@@ -247,8 +247,8 @@ function createLasers(viewport: Viewport): Laser[] {
     fromLeft: index % 2 === 0,
     target: between(0.12, 0.88),
     sweep: between(-0.24, 0.24),
-    delay: (index / Math.max(1, count - 1)) * 3.05 + between(0, 0.08),
-    life: between(0.46, 0.72),
+    delay: (index / Math.max(1, count - 1)) * 2.35 + between(0, 0.07),
+    life: between(0.4, 0.62),
     color: LASER_COLORS[index % LASER_COLORS.length],
   }));
 }
@@ -304,7 +304,7 @@ function createCoins(viewport: Viewport): Coin[] {
     x: between(18, viewport.width - 18),
     startY: between(-viewport.height * 0.32, -18),
     radius: between(7, viewport.width < 640 ? 11 : 14),
-    speed: viewport.height * between(0.31, 0.49),
+    speed: viewport.height * between(0.37, 0.59),
     sway: between(8, 28),
     phase: between(0, Math.PI * 2),
     spinSpeed: between(5.5, 9.5),
@@ -408,7 +408,7 @@ function startRoomAnimation(
         : roomCode === "P"
           ? createLasers(viewport)
           : createCoins(viewport);
-  const duration = 4.2;
+  const duration = 3.45;
   const startedAt = performance.now();
 
   function render(timestamp: number) {
