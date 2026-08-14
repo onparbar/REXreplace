@@ -4669,12 +4669,14 @@ body:has(.customer-shell) {
 .customer-shell-karaoke-details .customer-topbar.karaoke-detail {
   border-bottom: 1px solid color-mix(in srgb, var(--room-accent) 58%, transparent);
   background: var(--room-topbar);
+  box-shadow: 0 1px 14px color-mix(in srgb, var(--room-accent) 26%, transparent);
 }
 
 .customer-shell-karaoke-details .customer-topbar.karaoke-detail .customer-icon-btn {
   border-color: color-mix(in srgb, var(--room-accent) 62%, transparent);
   background: var(--room-panel);
   color: var(--room-text);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--room-accent) 24%, transparent);
 }
 
 .customer-shell-karaoke-details .customer-topbar.karaoke-detail .customer-icon-btn:hover {
@@ -4690,8 +4692,9 @@ body:has(.customer-shell) {
 .customer-shell-karaoke-details .customer-details-header {
   border: 2px solid var(--room-accent);
   background: var(--room-deep);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--room-accent) 18%, transparent),
-    0 0 28px color-mix(in srgb, var(--room-accent) 25%, transparent),
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--room-accent) 44%, transparent),
+    0 0 16px color-mix(in srgb, var(--room-accent) 52%, transparent),
+    0 0 42px color-mix(in srgb, var(--room-accent) 30%, transparent),
     0 16px 40px rgb(0 0 0 / 0.3);
 }
 
@@ -4739,6 +4742,10 @@ body:has(.customer-shell) {
   border-color: var(--room-line);
   background: var(--room-panel);
   color: var(--room-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--room-accent) 10%, transparent),
+    0 0 10px color-mix(in srgb, var(--room-accent) 16%, transparent);
+  transition: border-color 150ms ease, background 150ms ease,
+    box-shadow 150ms ease, transform 150ms ease;
 }
 
 .customer-shell-karaoke-details .customer-details-selects label {
@@ -4765,6 +4772,17 @@ body:has(.customer-shell) {
   border-color: var(--room-line);
   background: var(--room-panel);
   color: var(--room-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--room-accent) 12%, transparent),
+    0 0 14px color-mix(in srgb, var(--room-accent) 24%, transparent);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.customer-shell-karaoke-details .branded-calendar-trigger:hover,
+.customer-shell-karaoke-details .branded-calendar-trigger:focus-visible {
+  border-color: var(--room-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--room-accent) 55%, transparent),
+    0 0 16px color-mix(in srgb, var(--room-accent) 52%, transparent),
+    0 0 30px color-mix(in srgb, var(--room-accent) 24%, transparent);
 }
 
 .customer-shell-karaoke-details .branded-calendar-trigger svg,
@@ -4783,7 +4801,9 @@ body:has(.customer-shell) {
   background: var(--room-deep);
   color: var(--room-text);
   box-shadow: 0 20px 55px rgb(0 0 0 / 0.56),
-    0 0 22px color-mix(in srgb, var(--room-accent) 14%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--room-accent) 55%, transparent),
+    0 0 18px color-mix(in srgb, var(--room-accent) 48%, transparent),
+    0 0 38px color-mix(in srgb, var(--room-accent) 26%, transparent);
 }
 
 .customer-shell-karaoke-details .branded-calendar-heading {
@@ -4820,7 +4840,9 @@ body:has(.customer-shell) {
   border-color: var(--room-accent);
   background: var(--room-accent);
   color: var(--room-on-accent);
-  box-shadow: inset 0 -3px 0 var(--room-highlight);
+  box-shadow: inset 0 -3px 0 var(--room-highlight),
+    0 0 10px color-mix(in srgb, var(--room-accent) 70%, transparent),
+    0 0 20px color-mix(in srgb, var(--room-accent) 36%, transparent);
 }
 
 .customer-shell-karaoke-details .branded-calendar-grid button:disabled {
@@ -4838,6 +4860,9 @@ body:has(.customer-shell) {
 .customer-shell-karaoke-details .customer-time-nav:hover:not(:disabled) {
   border-color: var(--room-accent);
   background: var(--room-panel-raised);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--room-accent) 46%, transparent),
+    0 0 15px color-mix(in srgb, var(--room-accent) 46%, transparent),
+    0 0 27px color-mix(in srgb, var(--room-accent) 22%, transparent);
 }
 
 .customer-shell-karaoke-details .customer-date-choices button.active,
@@ -4845,7 +4870,10 @@ body:has(.customer-shell) {
   border-color: var(--room-accent);
   background: var(--room-accent);
   color: var(--room-on-accent);
-  box-shadow: inset 0 -4px 0 var(--room-highlight);
+  box-shadow: inset 0 -4px 0 var(--room-highlight),
+    0 0 0 1px color-mix(in srgb, var(--room-accent) 65%, white),
+    0 0 14px color-mix(in srgb, var(--room-accent) 72%, transparent),
+    0 0 30px color-mix(in srgb, var(--room-accent) 38%, transparent);
 }
 
 .customer-shell-karaoke-details .customer-date-choices button.active span,
@@ -4873,7 +4901,9 @@ body:has(.customer-shell) {
 .customer-shell-karaoke-details .customer-contact-block {
   border-left-color: var(--room-accent);
   background: var(--room-panel);
-  box-shadow: 0 0 0 1px var(--room-line),
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--room-accent) 58%, transparent),
+    0 0 16px color-mix(in srgb, var(--room-accent) 34%, transparent),
+    0 0 34px color-mix(in srgb, var(--room-accent) 17%, transparent),
     0 14px 32px rgb(0 0 0 / 0.2);
 }
 
@@ -4890,6 +4920,7 @@ body:has(.customer-shell) {
 .customer-shell-karaoke-details .customer-contact-block input:focus {
   border-color: var(--room-accent);
   outline: 3px solid color-mix(in srgb, var(--room-accent) 24%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--room-accent) 35%, transparent);
 }
 
 .customer-shell-karaoke-details .customer-reschedule-policy {
@@ -4897,6 +4928,8 @@ body:has(.customer-shell) {
   border-left-color: var(--room-policy-border);
   background: var(--room-policy-bg);
   color: var(--room-policy-ink);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--room-highlight) 26%, transparent),
+    0 0 24px color-mix(in srgb, var(--room-highlight) 12%, transparent);
 }
 
 .customer-shell-karaoke-details .customer-details .form-error {
@@ -4910,14 +4943,16 @@ body:has(.customer-shell) {
   background: var(--room-accent);
   color: var(--room-on-accent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--room-accent) 50%, white),
-    0 0 20px color-mix(in srgb, var(--room-accent) 46%, transparent),
+    0 0 16px color-mix(in srgb, var(--room-accent) 72%, transparent),
+    0 0 38px color-mix(in srgb, var(--room-accent) 42%, transparent),
     0 10px 26px rgb(0 0 0 / 0.3);
 }
 
 .customer-shell-karaoke-details .customer-details-rex .customer-cta:hover:not(:disabled) {
   background: var(--room-accent-hover);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--room-accent) 65%, white),
-    0 0 28px color-mix(in srgb, var(--room-accent) 58%, transparent),
+    0 0 20px color-mix(in srgb, var(--room-accent) 80%, transparent),
+    0 0 46px color-mix(in srgb, var(--room-accent) 52%, transparent),
     0 12px 30px rgb(0 0 0 / 0.34);
 }
 
