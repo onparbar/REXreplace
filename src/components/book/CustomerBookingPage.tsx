@@ -23,7 +23,7 @@ import {
 } from "@/lib/constants";
 import { CustomerRoomDetails } from "@/components/book/CustomerRoomDetails";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
-import { DiscoCelebration } from "@/components/book/DiscoCelebration";
+import { RoomCelebration } from "@/components/book/RoomCelebration";
 import {
   displayHourlyRateCents,
   displayPriceContext,
@@ -62,10 +62,7 @@ export function CustomerBookingPage() {
     1,
     Number(searchParams.get("guests")) || 1,
   );
-  const initialGuests =
-    initialResource?.bookingType === "vip"
-      ? initialResource.capacityMax
-      : requestedInitialGuests;
+  const initialGuests = initialResource?.capacityMax ?? requestedInitialGuests;
   const initialEmail =
     searchParams.get("email") ?? searchParams.get("guestEmail") ?? "";
 
@@ -84,7 +81,10 @@ export function CustomerBookingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showBookingPolicy, setShowBookingPolicy] = useState(false);
-  const [discoCelebrationKey, setDiscoCelebrationKey] = useState(0);
+  const [roomCelebration, setRoomCelebration] = useState<{
+    key: number;
+    roomCode: string | null;
+  }>({ key: 0, roomCode: null });
   const [oceanMermaidState, setOceanMermaidState] =
     useState<OceanMermaidState>("waiting");
   const oceanRoomImageRef = useRef<HTMLDivElement | null>(null);
@@ -201,17 +201,16 @@ export function CustomerBookingPage() {
       );
     }
     setSelectedResource(room);
-    setGuests(
-      room.bookingType === "vip"
-        ? room.capacityMax
-        : Math.min(guests, room.capacityMax),
-    );
+    setGuests(room.capacityMax);
     setStep("details");
     setError(null);
-    if (room.code === "DI") {
-      setDiscoCelebrationKey((current) => current + 1);
+    if (room.bookingType === "karaoke") {
+      setRoomCelebration((current) => ({
+        key: current.key + 1,
+        roomCode: room.code,
+      }));
     }
-    syncUrl({ room: room.code });
+    syncUrl({ room: room.code, guests: room.capacityMax });
     window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   }
 
@@ -292,7 +291,10 @@ export function CustomerBookingPage() {
           `customer-shell-room-${selectedResource.code.toLowerCase()}`,
       )}
     >
-      <DiscoCelebration burstKey={discoCelebrationKey} />
+      <RoomCelebration
+        burstKey={roomCelebration.key}
+        roomCode={roomCelebration.roomCode}
+      />
       <header
         className={cn(
           "customer-topbar",
