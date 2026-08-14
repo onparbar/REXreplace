@@ -54,3 +54,26 @@ export function filterFutureStaffReservations(
         a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id),
     );
 }
+
+export function filterPastStaffReservations(
+  reservations: Reservation[],
+  query: string,
+  now = new Date(),
+): Reservation[] {
+  const normalized = query.trim();
+  if (normalized.length < MIN_STAFF_SEARCH_LENGTH) return [];
+
+  const nowMs = now.getTime();
+  return reservations
+    .filter(
+      (reservation) =>
+        reservation.paymentStatus === "paid" &&
+        !isCompletedKioskExtension(reservation.notes) &&
+        new Date(reservation.endsAt).getTime() <= nowMs &&
+        reservationMatchesStaffSearch(reservation, normalized),
+    )
+    .sort(
+      (a, b) =>
+        b.startsAt.localeCompare(a.startsAt) || a.id.localeCompare(b.id),
+    );
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   filterFutureStaffReservations,
+  filterPastStaffReservations,
   reservationMatchesStaffSearch,
 } from "@/lib/reservations/staff-search";
 import { completedKioskExtensionNote } from "@/lib/reservations/kiosk-extension-metadata";
@@ -75,5 +76,49 @@ describe("staff reservation search", () => {
         new Date("2026-08-14T12:00:00.000Z"),
       ),
     ).toEqual([]);
+  });
+
+  it("returns every past paid match with the newest reservation first", () => {
+    const bookings = [
+      reservation({
+        id: "oldest",
+        guestEmail: "repeat@example.com",
+        startsAt: "2026-08-10T22:00:00.000Z",
+        endsAt: "2026-08-10T23:00:00.000Z",
+      }),
+      reservation({
+        id: "newest",
+        guestEmail: "repeat@example.com",
+        startsAt: "2026-08-13T22:00:00.000Z",
+        endsAt: "2026-08-13T23:00:00.000Z",
+      }),
+      reservation({
+        id: "future",
+        guestEmail: "repeat@example.com",
+        startsAt: "2026-08-16T22:00:00.000Z",
+        endsAt: "2026-08-16T23:00:00.000Z",
+      }),
+      reservation({
+        id: "active",
+        guestEmail: "repeat@example.com",
+        startsAt: "2026-08-14T11:30:00.000Z",
+        endsAt: "2026-08-14T12:30:00.000Z",
+      }),
+      reservation({
+        id: "unpaid-past",
+        guestEmail: "repeat@example.com",
+        paymentStatus: "pending",
+        startsAt: "2026-08-12T22:00:00.000Z",
+        endsAt: "2026-08-12T23:00:00.000Z",
+      }),
+    ];
+
+    expect(
+      filterPastStaffReservations(
+        bookings,
+        "REPEAT@example.com",
+        new Date("2026-08-14T12:00:00.000Z"),
+      ).map((booking) => booking.id),
+    ).toEqual(["newest", "oldest"]);
   });
 });

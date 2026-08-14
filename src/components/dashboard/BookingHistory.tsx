@@ -10,11 +10,13 @@ import {
   subWeeks,
 } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { StaffReservationSearch } from "@/components/dashboard/StaffReservationSearch";
 import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
 import {
   formatTimeRange,
   statusLabel,
 } from "@/lib/format";
+import { MIN_STAFF_SEARCH_LENGTH } from "@/lib/reservations/staff-search";
 import type { Reservation } from "@/lib/types/reservation";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
 import { cn } from "@/lib/utils";
@@ -25,6 +27,13 @@ type Props = {
 };
 
 type RangeMode = "week" | "custom";
+
+type PastSearchState = {
+  query: string;
+  reservations: Reservation[];
+  loading: boolean;
+  error: string | null;
+};
 
 function weekRange(anchor: Date) {
   const start = startOfWeek(anchor, { weekStartsOn: 1 });
@@ -47,6 +56,13 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   const [addonFilter, setAddonFilter] = useState<
     "all" | "drink_card" | "mini_golf_tokens"
   >("all");
+  const [pastSearch, setPastSearch] = useState("");
+  const [pastSearchState, setPastSearchState] = useState<PastSearchState>({
+    query: "",
+    reservations: [],
+    loading: false,
+    error: null,
+  });
 
   const { start, end } = useMemo(() => weekRange(anchor), [anchor]);
   const fromIso =
@@ -81,6 +97,74 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  const normalizedPastSearch = pastSearch.trim();
+
+  useEffect(() => {
+    if (normalizedPastSearch.length < MIN_STAFF_SEARCH_LENGTH) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setPastSearchState({
+        query: normalizedPastSearch,
+        reservations: [],
+        loading: true,
+        error: null,
+      });
+      try {
+        const response = await fetch(
+          `/api/reservations?pastSearch=${encodeURIComponent(normalizedPastSearch)}`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        const body = (await response.json()) as {
+          reservations?: Reservation[];
+          error?: string;
+        };
+        if (!response.ok) {
+          throw new Error(body.error || "Reservation search failed");
+        }
+        setPastSearchState({
+          query: normalizedPastSearch,
+          reservations: body.reservations ?? [],
+          loading: false,
+          error: null,
+        });
+      } catch (searchError) {
+        if (controller.signal.aborted) return;
+        setPastSearchState({
+          query: normalizedPastSearch,
+          reservations: [],
+          loading: false,
+          error:
+            searchError instanceof Error
+              ? searchError.message
+              : "Reservation search failed",
+        });
+      }
+    }, 250);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [normalizedPastSearch]);
+
+  const currentPastSearch = pastSearchState.query === normalizedPastSearch;
+  const pastSearchResults = useMemo(() => {
+    const results = currentPastSearch ? pastSearchState.reservations : [];
+    return results.filter((reservation) => {
+      if (typeFilter !== "all" && reservation.bookingType !== typeFilter) {
+        return false;
+      }
+      if (addonFilter !== "all" && reservation.vipAddon !== addonFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [addonFilter, currentPastSearch, pastSearchState.reservations, typeFilter]);
+  const pastSearchLoading =
+    normalizedPastSearch.length >= MIN_STAFF_SEARCH_LENGTH &&
+    (!currentPastSearch || pastSearchState.loading);
 
   const filtered = useMemo(() => {
     return reservations.filter((r) => {
@@ -250,6 +334,19 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             <option value="drink_card">Drink card</option>
             <option value="mini_golf_tokens">Mini golf tokens</option>
           </select>
+          <StaffReservationSearch
+            query={pastSearch}
+            onQueryChange={setPastSearch}
+            results={pastSearchResults}
+            loading={pastSearchLoading}
+            error={currentPastSearch ? pastSearchState.error : null}
+            heading="Past reservations"
+            emptyMessage="No past paid reservations found."
+            placeholder="Search past name, phone, email, or code..."
+            resultsId="staff-past-search-results"
+            onSelect={onSelect}
+            className="booking-history-search"
+          />
         </div>
       </div>
 

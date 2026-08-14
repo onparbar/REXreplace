@@ -18,6 +18,7 @@ import {
   fetchReservationsForVenueDay,
   fetchReservationsForVenueRange,
   fetchFuturePaidReservations,
+  fetchPastPaidReservations,
   venueDayQueryBounds,
 } from "@/lib/supabase/reservation-queries";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
@@ -37,6 +38,7 @@ import { readJsonBody } from "@/lib/http-input";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import {
   filterFutureStaffReservations,
+  filterPastStaffReservations,
   MIN_STAFF_SEARCH_LENGTH,
 } from "@/lib/reservations/staff-search";
 
@@ -48,6 +50,7 @@ export async function GET(req: NextRequest) {
   const from = req.nextUrl.searchParams.get("from")?.slice(0, 10);
   const to = req.nextUrl.searchParams.get("to")?.slice(0, 10);
   const futureSearchParam = req.nextUrl.searchParams.get("futureSearch");
+  const pastSearchParam = req.nextUrl.searchParams.get("pastSearch");
   const dayIso = day?.slice(0, 10) ?? todayInVenue();
 
   if (futureSearchParam !== null) {
@@ -72,6 +75,35 @@ export async function GET(req: NextRequest) {
             futureSearch,
             now,
           ),
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Search failed" },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
+
+  if (pastSearchParam !== null) {
+    const pastSearch = pastSearchParam.trim().slice(0, 120);
+    if (pastSearch.length < MIN_STAFF_SEARCH_LENGTH) {
+      return NextResponse.json(
+        { demo: !isSupabaseConfigured(), reservations: [] },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    try {
+      const now = new Date();
+      const local = !isSupabaseConfigured()
+        ? demoListAllReservations()
+        : await fetchPastPaidReservations(now.toISOString());
+      return NextResponse.json(
+        {
+          demo: !isSupabaseConfigured(),
+          reservations: filterPastStaffReservations(local, pastSearch, now),
         },
         { headers: { "Cache-Control": "no-store" } },
       );

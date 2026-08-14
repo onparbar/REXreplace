@@ -2110,8 +2110,14 @@ body:has(.customer-shell) {
 
 .booking-history-filters {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
+}
+
+.booking-history-search {
+  flex: 1 1 340px;
+  max-width: 430px;
 }
 
 .booking-room-list {
