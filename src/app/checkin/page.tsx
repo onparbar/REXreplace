@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
 import Image from "next/image";
 import { BellRing, Clock3 } from "lucide-react";
+import {
+  formatKioskPhone,
+  KioskPhoneKeypad,
+  phoneDigits,
+} from "@/components/checkin/KioskPhoneKeypad";
 import { VENUE_LOGO_URL, VENUE_NAME } from "@/lib/constants";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 
@@ -70,7 +75,8 @@ export default function KaraokeCheckInPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search);
-      setContact(params.get("phone") ?? params.get("email") ?? "");
+      const initialContact = params.get("phone") ?? params.get("email") ?? "";
+      setContact(formatKioskPhone(initialContact));
       const payment = params.get("payment");
       setPaymentNotice(
         payment === "complete" || payment === "processing" ? payment : null,
@@ -92,6 +98,10 @@ export default function KaraokeCheckInPage() {
 
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
+    if (!contact.includes("@") && phoneDigits(contact).length !== 10) {
+      setError("Enter the full 10-digit phone number used for your booking.");
+      return;
+    }
     setLoading(true);
     setError(null);
     setResult(null);
@@ -163,6 +173,10 @@ export default function KaraokeCheckInPage() {
 
   async function findExtensionRooms(event: React.FormEvent) {
     event.preventDefault();
+    if (phoneDigits(extensionPhone).length !== 10) {
+      setExtensionError("Enter the full 10-digit booking phone number.");
+      return;
+    }
     setExtensionBusy(true);
     setExtensionError(null);
     setExtensionSuccess(null);
@@ -249,20 +263,28 @@ export default function KaraokeCheckInPage() {
 
       {!result ? (
         <>
-          <form className="checkin-form" onSubmit={handleLookup}>
-            <label>
-              Phone number
-              <input
-                type="tel"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                placeholder="330-990-6663"
-                autoComplete="tel"
-                required
-              />
-            </label>
+          <form
+            className={`checkin-form${lookup ? " is-hidden" : ""}`}
+            onSubmit={handleLookup}
+          >
+            <KioskPhoneKeypad
+              value={contact}
+              onChange={(nextContact) => {
+                setContact(nextContact);
+                setError(null);
+              }}
+              disabled={loading}
+              autoFocus
+            />
             {error && <p className="form-error">{error}</p>}
-            <button type="submit" className="customer-cta" disabled={loading}>
+            <button
+              type="submit"
+              className="customer-cta"
+              disabled={
+                loading ||
+                (!contact.includes("@") && phoneDigits(contact).length !== 10)
+              }
+            >
               {loading ? "Looking..." : "Find my booking"}
             </button>
             <p className="checkin-note">
@@ -273,6 +295,7 @@ export default function KaraokeCheckInPage() {
 
           {lookup && (
             <section className="checkin-matches" aria-live="polite">
+              {error && <p className="form-error checkin-lookup-error">{error}</p>}
               {lookup.matches.length > 0 ? (
                 <>
                   <h2>
@@ -332,6 +355,7 @@ export default function KaraokeCheckInPage() {
                   className="checkin-secondary"
                   onClick={() => {
                     setLookup(null);
+                    setContact("");
                     setError(null);
                   }}
                 >
@@ -385,7 +409,12 @@ export default function KaraokeCheckInPage() {
           <button
             type="button"
             className="checkin-extension-trigger"
-            onClick={() => setExtensionOpen(true)}
+            onClick={() => {
+              setExtensionOpen(true);
+              if (!extensionPhone && phoneDigits(contact).length === 10) {
+                setExtensionPhone(formatKioskPhone(contact));
+              }
+            }}
           >
             <Clock3 size={20} />
             Time&apos;s up? Add more time
@@ -417,20 +446,17 @@ export default function KaraokeCheckInPage() {
             ) : (
               <>
                 <form className="checkin-extension-form" onSubmit={findExtensionRooms}>
-                  <label>
-                    Booking phone number
-                    <input
-                      type="tel"
-                      value={extensionPhone}
-                      onChange={(event) => {
-                        setExtensionPhone(event.target.value);
-                        setExtensionRooms([]);
-                      }}
-                      placeholder="330-990-6663"
-                      autoComplete="tel"
-                      required
-                    />
-                  </label>
+                  <KioskPhoneKeypad
+                    value={extensionPhone}
+                    onChange={(nextPhone) => {
+                      setExtensionPhone(nextPhone);
+                      setExtensionRooms([]);
+                      setExtensionError(null);
+                    }}
+                    label="Booking phone number"
+                    disabled={extensionBusy}
+                    compact
+                  />
                   <label>
                     Extra time
                     <select
@@ -447,7 +473,13 @@ export default function KaraokeCheckInPage() {
                       ))}
                     </select>
                   </label>
-                  <button type="submit" className="customer-cta" disabled={extensionBusy}>
+                  <button
+                    type="submit"
+                    className="customer-cta"
+                    disabled={
+                      extensionBusy || phoneDigits(extensionPhone).length !== 10
+                    }
+                  >
                     {extensionBusy ? "Checking rooms..." : "Find available rooms"}
                   </button>
                 </form>

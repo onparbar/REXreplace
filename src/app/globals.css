@@ -6105,6 +6105,10 @@ body:has(.customer-shell-room-rr) {
   margin-left: auto;
 }
 
+.checkin-page > .checkin-form {
+  max-width: 620px;
+}
+
 .checkin-header {
   text-align: center;
   margin-bottom: 2rem;
@@ -6155,11 +6159,126 @@ body:has(.customer-shell-room-rr) {
 
 .checkin-form input {
   padding: 0.85rem 1rem;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid #333;
   background: #111;
   color: #fff;
   font-size: 1.1rem;
+}
+
+.checkin-form.is-hidden {
+  display: none;
+}
+
+.checkin-keypad {
+  width: 100%;
+}
+
+.checkin-keypad-field {
+  margin: 0 !important;
+}
+
+.checkin-keypad-field input {
+  min-height: 64px;
+  border-color: #454545;
+  background: #121212;
+  color: #fff;
+  caret-color: transparent;
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: 0;
+  text-align: center;
+  user-select: none;
+}
+
+.checkin-keypad-field input:focus-visible {
+  border-color: #dcf45f;
+  outline: 3px solid rgb(220 244 95 / 0.2);
+  outline-offset: 2px;
+}
+
+.checkin-keypad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin: 0.8rem 0 1.1rem;
+}
+
+.checkin-keypad-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 66px;
+  border: 1px solid #3b3b3b;
+  border-radius: 8px;
+  background: #181818;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 5px 14px rgb(0 0 0 / 0.2);
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: 0;
+  touch-action: manipulation;
+  transition: border-color 120ms ease, background 120ms ease,
+    box-shadow 120ms ease, transform 80ms ease;
+}
+
+.checkin-keypad-key:hover,
+.checkin-keypad-key:focus-visible {
+  border-color: #dcf45f;
+  background: #22251a;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 0 0 3px rgb(220 244 95 / 0.14);
+  outline: none;
+}
+
+.checkin-keypad-key:active {
+  background: #2a3019;
+  transform: translateY(1px) scale(0.99);
+}
+
+.checkin-keypad-key:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
+.checkin-keypad-clear {
+  color: #ff9b8f;
+  font-size: 0.92rem;
+  text-transform: uppercase;
+}
+
+.checkin-keypad-delete {
+  color: #67e8d7;
+}
+
+.checkin-keypad-delete svg {
+  width: 26px;
+  height: 26px;
+}
+
+.checkin-keypad.compact .checkin-keypad-field input {
+  min-height: 56px;
+  font-size: 1.35rem;
+}
+
+.checkin-keypad.compact .checkin-keypad-grid {
+  gap: 0.45rem;
+  margin: 0.55rem 0 0;
+}
+
+.checkin-keypad.compact .checkin-keypad-key {
+  min-height: 52px;
+  font-size: 1.15rem;
+}
+
+.checkin-keypad.compact .checkin-keypad-clear {
+  font-size: 0.76rem;
 }
 
 .checkin-form .customer-cta,
@@ -6179,6 +6298,10 @@ body:has(.customer-shell-room-rr) {
 
 .checkin-matches {
   margin-top: 2rem;
+}
+
+.checkin-lookup-error {
+  margin-bottom: 1rem;
 }
 
 .checkin-matches h2,
@@ -6337,8 +6460,12 @@ body:has(.customer-shell-room-rr) {
 
 .checkin-extension-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+.checkin-extension-form .checkin-keypad {
+  grid-column: 1 / -1;
 }
 
 .checkin-extension-form label {
@@ -6444,12 +6571,12 @@ body:has(.customer-shell-room-rr) {
 }
 
 @media (max-width: 420px) {
-  .checkin-extension-form {
-    grid-template-columns: 1fr;
+  .checkin-keypad-key {
+    min-height: 60px;
   }
 
-  .checkin-extension-form .customer-cta {
-    grid-column: 1;
+  .checkin-keypad-grid {
+    gap: 0.5rem;
   }
 }
 
@@ -6492,6 +6619,10 @@ body:has(.customer-shell-room-rr) {
     max-width: 84vw;
   }
 
+  .checkin-page > .checkin-form {
+    max-width: min(84vw, 720px);
+  }
+
   .checkin-header {
     margin-bottom: clamp(2.5rem, 4vh, 4.25rem);
   }
@@ -6528,6 +6659,25 @@ body:has(.customer-shell-room-rr) {
     padding: 1.1rem 1.35rem;
     border-radius: 12px;
     font-size: clamp(1.5rem, 2.5vw, 2rem);
+  }
+
+  .checkin-keypad-grid {
+    gap: clamp(0.8rem, 1.5vw, 1.15rem);
+    margin-top: 1.1rem;
+  }
+
+  .checkin-keypad-key {
+    min-height: clamp(78px, 7vh, 102px);
+    font-size: clamp(1.8rem, 3vw, 2.4rem);
+  }
+
+  .checkin-keypad-clear {
+    font-size: clamp(1rem, 1.5vw, 1.25rem);
+  }
+
+  .checkin-keypad-delete svg {
+    width: clamp(30px, 4vw, 40px);
+    height: clamp(30px, 4vw, 40px);
   }
 
   .checkin-form .customer-cta,
@@ -6626,8 +6776,13 @@ body:has(.customer-shell-room-rr) {
   }
 
   .checkin-extension-form {
-    grid-template-columns: minmax(0, 1fr) minmax(190px, 0.34fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
+  }
+
+  .checkin-keypad.compact .checkin-keypad-key {
+    min-height: clamp(66px, 5.5vh, 80px);
+    font-size: clamp(1.35rem, 2vw, 1.7rem);
   }
 
   .checkin-extension-form input,
