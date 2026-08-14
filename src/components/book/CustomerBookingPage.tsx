@@ -23,6 +23,7 @@ import {
 } from "@/lib/constants";
 import { CustomerRoomDetails } from "@/components/book/CustomerRoomDetails";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
+import { DiscoCelebration } from "@/components/book/DiscoCelebration";
 import {
   displayHourlyRateCents,
   displayPriceContext,
@@ -83,6 +84,7 @@ export function CustomerBookingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showBookingPolicy, setShowBookingPolicy] = useState(false);
+  const [discoCelebrationKey, setDiscoCelebrationKey] = useState(0);
   const [oceanMermaidState, setOceanMermaidState] =
     useState<OceanMermaidState>("waiting");
   const oceanRoomImageRef = useRef<HTMLDivElement | null>(null);
@@ -206,6 +208,9 @@ export function CustomerBookingPage() {
     );
     setStep("details");
     setError(null);
+    if (room.code === "DI") {
+      setDiscoCelebrationKey((current) => current + 1);
+    }
     syncUrl({ room: room.code });
     window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   }
@@ -287,6 +292,7 @@ export function CustomerBookingPage() {
           `customer-shell-room-${selectedResource.code.toLowerCase()}`,
       )}
     >
+      <DiscoCelebration burstKey={discoCelebrationKey} />
       <header
         className={cn(
           "customer-topbar",
