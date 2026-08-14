@@ -81,3 +81,31 @@ export async function fetchReservationsForVenueRange(
     (row) => rowToReservation(row),
   );
 }
+
+export async function fetchFuturePaidReservations(
+  nowIso = new Date().toISOString(),
+): Promise<Reservation[]> {
+  const supabase = createAdminClient();
+  const rows: ReservationRow[] = [];
+  const pageSize = 1000;
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("reservations")
+      .select("*")
+      .eq("payment_status", "paid")
+      .gte("starts_at", nowIso)
+      .order("starts_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw new Error(error.message);
+    const page = (data ?? []) as ReservationRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+    offset += pageSize;
+  }
+
+  return rows.map((row) => rowToReservation(row));
+}

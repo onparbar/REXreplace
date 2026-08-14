@@ -17,11 +17,13 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   fetchReservationsForVenueDay,
   fetchReservationsForVenueRange,
+  fetchFuturePaidReservations,
   venueDayQueryBounds,
 } from "@/lib/supabase/reservation-queries";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import {
   demoCreateReservation,
+  demoListAllReservations,
   demoListReservations,
   demoListReservationsInRange,
 } from "@/lib/reservations/demo-store";
@@ -33,6 +35,10 @@ import { requireStaffApi } from "@/lib/staff-request";
 import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations";
 import { readJsonBody } from "@/lib/http-input";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import {
+  filterFutureStaffReservations,
+  MIN_STAFF_SEARCH_LENGTH,
+} from "@/lib/reservations/staff-search";
 
 export async function GET(req: NextRequest) {
   const unauthorized = await requireStaffApi(req);
@@ -41,7 +47,41 @@ export async function GET(req: NextRequest) {
   const day = req.nextUrl.searchParams.get("day");
   const from = req.nextUrl.searchParams.get("from")?.slice(0, 10);
   const to = req.nextUrl.searchParams.get("to")?.slice(0, 10);
+  const futureSearchParam = req.nextUrl.searchParams.get("futureSearch");
   const dayIso = day?.slice(0, 10) ?? todayInVenue();
+
+  if (futureSearchParam !== null) {
+    const futureSearch = futureSearchParam.trim().slice(0, 120);
+    if (futureSearch.length < MIN_STAFF_SEARCH_LENGTH) {
+      return NextResponse.json(
+        { demo: !isSupabaseConfigured(), reservations: [] },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    try {
+      const now = new Date();
+      const local = !isSupabaseConfigured()
+        ? demoListAllReservations()
+        : await fetchFuturePaidReservations(now.toISOString());
+      return NextResponse.json(
+        {
+          demo: !isSupabaseConfigured(),
+          reservations: filterFutureStaffReservations(
+            local,
+            futureSearch,
+            now,
+          ),
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Search failed" },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
 
   if (from && to) {
     try {

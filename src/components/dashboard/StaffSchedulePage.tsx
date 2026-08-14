@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { CalendarDays, History, Plus } from "lucide-react";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
 import {
@@ -20,9 +20,14 @@ import {
 } from "@/components/dashboard/StaffBookingModal";
 import { useReservations } from "@/hooks/useReservations";
 import { isCompletedKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
+import {
+  MIN_STAFF_SEARCH_LENGTH,
+  reservationMatchesStaffSearch,
+} from "@/lib/reservations/staff-search";
 import type { RoomLiveSession } from "@/lib/singa/session";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
+import { operatingDayInVenue } from "@/lib/venue-time";
 
 function matchesFilters(
   r: Reservation,
@@ -30,16 +35,7 @@ function matchesFilters(
   search: string,
 ): boolean {
   if (typeFilter !== "all" && r.bookingType !== typeFilter) return false;
-  if (search.trim()) {
-    const q = search.toLowerCase();
-    if (
-      !r.guestName.toLowerCase().includes(q) &&
-      !r.confirmationCode.toLowerCase().includes(q)
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return reservationMatchesStaffSearch(r, search);
 }
 
 function formatDbError(message: string | null): string | null {
@@ -57,6 +53,13 @@ type RoomTimerRow = {
   resourceCode: string;
   resourceName: string;
   active: RoomLiveSession | null;
+};
+
+type FutureSearchState = {
+  query: string;
+  reservations: Reservation[];
+  loading: boolean;
+  error: string | null;
 };
 
 function liveSessionToReservation(room: RoomLiveSession): Reservation {
@@ -97,6 +100,12 @@ export default function StaffSchedulePage() {
   const dayIso = format(day, "yyyy-MM-dd");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [search, setSearch] = useState("");
+  const [futureSearch, setFutureSearch] = useState<FutureSearchState>({
+    query: "",
+    reservations: [],
+    loading: false,
+    error: null,
+  });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [historySelection, setHistorySelection] = useState<Reservation | null>(
     null,
@@ -136,11 +145,77 @@ export default function StaffSchedulePage() {
     };
   }, [loadLiveRooms]);
 
+  const normalizedSearch = search.trim();
+
+  useEffect(() => {
+    if (normalizedSearch.length < MIN_STAFF_SEARCH_LENGTH) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setFutureSearch({
+        query: normalizedSearch,
+        reservations: [],
+        loading: true,
+        error: null,
+      });
+      try {
+        const response = await fetch(
+          `/api/reservations?futureSearch=${encodeURIComponent(normalizedSearch)}`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        const body = (await response.json()) as {
+          reservations?: Reservation[];
+          error?: string;
+        };
+        if (!response.ok) {
+          throw new Error(body.error || "Reservation search failed");
+        }
+        setFutureSearch({
+          query: normalizedSearch,
+          reservations: body.reservations ?? [],
+          loading: false,
+          error: null,
+        });
+      } catch (searchError) {
+        if (controller.signal.aborted) return;
+        setFutureSearch({
+          query: normalizedSearch,
+          reservations: [],
+          loading: false,
+          error:
+            searchError instanceof Error
+              ? searchError.message
+              : "Reservation search failed",
+        });
+      }
+    }, 250);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [normalizedSearch]);
+
+  const currentFutureSearch = futureSearch.query === normalizedSearch;
+  const futureSearchResults = currentFutureSearch
+    ? futureSearch.reservations
+    : [];
+  const futureSearchLoading =
+    normalizedSearch.length >= MIN_STAFF_SEARCH_LENGTH &&
+    (!currentFutureSearch || futureSearch.loading);
+
+  const selectSearchResult = useCallback((reservation: Reservation) => {
+    setStaffTab("schedule");
+    setDay(parseISO(operatingDayInVenue(reservation.startsAt)));
+    setTypeFilter("all");
+    setSearch("");
+    setSelectedId(reservation.id);
+    setHistorySelection(null);
+  }, []);
+
   const filtered = useMemo(
     () =>
-      reservations.filter((r) =>
-        matchesFilters(r, typeFilter, search),
-      ),
+      reservations.filter((r) => matchesFilters(r, typeFilter, search)),
     [reservations, typeFilter, search],
   );
 
@@ -148,8 +223,7 @@ export default function StaffSchedulePage() {
     () =>
       reservations.filter(
         (r) =>
-          r.paymentStatus === "paid" &&
-          !isCompletedKioskExtension(r.notes),
+          r.paymentStatus === "paid" && !isCompletedKioskExtension(r.notes),
       ),
     [reservations],
   );
@@ -158,8 +232,7 @@ export default function StaffSchedulePage() {
     () =>
       filtered.filter(
         (r) =>
-          r.paymentStatus === "paid" &&
-          !isCompletedKioskExtension(r.notes),
+          r.paymentStatus === "paid" && !isCompletedKioskExtension(r.notes),
       ),
     [filtered],
   );
@@ -276,6 +349,10 @@ export default function StaffSchedulePage() {
             search={search}
             onSearch={setSearch}
             onRefresh={refetch}
+            searchResults={futureSearchResults}
+            searchLoading={futureSearchLoading}
+            searchError={currentFutureSearch ? futureSearch.error : null}
+            onSearchResultSelect={selectSearchResult}
             loading={loading}
             demoMode={demoMode}
           />
