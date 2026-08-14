@@ -9,6 +9,7 @@ import {
 } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { todayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue } from "@/lib/venue-time";
 import {
   filterRowsByVenueDay,
   venueDayQueryBounds,
@@ -17,6 +18,7 @@ import { isGoTabConfigured } from "./config";
 import {
   fetchTabsForFiscalDay,
   tabHasSuccessfulPayment,
+  tabTotalCents,
   type GoTabTabNode,
 } from "./tabs";
 import { matchTabToReservation } from "./match";
@@ -27,6 +29,16 @@ import {
   bookingCheckoutChargeCents,
   checkoutChargeCents,
 } from "@/lib/booking/checkout";
+import {
+  checkoutAmountFromSyncStatus,
+  checkoutSyncStatus,
+} from "./checkout-state";
+import {
+  getImportedSchedule,
+  mergeImportedReservations,
+} from "@/lib/entertainment-schedule/client";
+import { overlapsExisting } from "@/lib/reservations/availability";
+import { requestKaraokeHelp } from "@/lib/help-alerts";
 
 export type SyncResult = {
   date: string;
@@ -43,7 +55,7 @@ export function tabSatisfiesReservationPayment(
 ): boolean {
   const modification = parsePendingModification(reservation.notes);
   if (
-    modification?.modificationKind === "vip_addons" &&
+    reservation.gotabTabUuid &&
     (!tab.tabUuid || tab.tabUuid !== reservation.gotabTabUuid)
   ) {
     return false;
@@ -54,12 +66,17 @@ export function tabSatisfiesReservationPayment(
       total + Number(payment.totalAmount ?? payment.subtotal ?? 0),
     0,
   );
-  const expectedPaymentCents = modification
-    ? checkoutChargeCents(modification.additionalAmountCents)
-    : bookingCheckoutChargeCents(reservation);
+  const expectedPaymentCents =
+    checkoutAmountFromSyncStatus(reservation.gotabSyncStatus) ??
+    (modification
+      ? checkoutChargeCents(modification.additionalAmountCents)
+      : bookingCheckoutChargeCents(reservation));
+  const closedForExpectedTotal =
+    tab.status === "CLOSED" && tabTotalCents(tab) >= expectedPaymentCents;
   return (
-    tabHasSuccessfulPayment(tab) &&
-    successfulPaymentCents >= expectedPaymentCents
+    (tabHasSuccessfulPayment(tab) &&
+      successfulPaymentCents >= expectedPaymentCents) ||
+    closedForExpectedTotal
   );
 }
 
@@ -84,21 +101,74 @@ async function loadReservationsForMatching(): Promise<Reservation[]> {
   if (!isSupabaseConfigured()) {
     return demoListAllReservations().filter(
       (r) =>
-        r.gotabTabUuid ||
-        r.paymentStatus === "pending" ||
-        r.status === "pending_payment",
+        (r.status !== "cancelled" ||
+          checkoutAmountFromSyncStatus(r.gotabSyncStatus) !== null) &&
+        (r.paymentStatus === "pending" ||
+          r.status === "pending_payment" ||
+          parsePendingModification(r.notes) !== null),
     );
   }
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("reservations")
     .select("*")
-    .or("payment_status.eq.pending,status.eq.pending_payment,gotab_tab_uuid.not.is.null")
-    .neq("status", "cancelled")
+    .or(
+      "payment_status.eq.pending,status.eq.pending_payment,notes.like.CUSTOMER_MODIFICATION:%",
+    )
     .order("starts_at", { ascending: false })
     .limit(200);
   if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => rowToReservation(row as ReservationRow));
+  return (data ?? [])
+    .map((row) => rowToReservation(row as ReservationRow))
+    .filter(
+      (reservation) =>
+        reservation.status !== "cancelled" ||
+        checkoutAmountFromSyncStatus(reservation.gotabSyncStatus) !== null,
+    );
+}
+
+async function cancelledCheckoutCanRecover(
+  reservation: Reservation,
+): Promise<boolean> {
+  const day = operatingDayInVenue(reservation.startsAt);
+  const local = await loadReservationsForDay(day);
+  const imported = (await getImportedSchedule(day, day)).reservations;
+  const kioskExtension = parsePendingKioskExtension(reservation.notes);
+  const modification = parsePendingModification(reservation.notes);
+  const relatedReservationId =
+    kioskExtension?.sourceReservationId ?? modification?.replacesReservationId;
+  const existing = mergeImportedReservations(local, imported).filter(
+    (candidate) =>
+      candidate.id !== reservation.id &&
+      candidate.id !== relatedReservationId,
+  );
+  return !overlapsExisting(
+    existing,
+    reservation.resourceCode,
+    reservation.startsAt,
+    reservation.endsAt,
+  );
+}
+
+async function flagPaidConflict(reservation: Reservation): Promise<void> {
+  const checkoutAmount = checkoutAmountFromSyncStatus(
+    reservation.gotabSyncStatus,
+  );
+  const gotabSyncStatus = checkoutAmount
+    ? checkoutSyncStatus("paid_conflict_needs_staff", checkoutAmount)
+    : "paid_conflict_needs_staff";
+  if (!isSupabaseConfigured()) {
+    demoUpdateReservation(reservation.id, { gotabSyncStatus });
+  } else {
+    await createAdminClient()
+      .from("reservations")
+      .update({
+        gotab_sync_status: gotabSyncStatus,
+        gotab_last_sync_at: new Date().toISOString(),
+      })
+      .eq("id", reservation.id);
+  }
+  await requestKaraokeHelp("Paid GoTab booking needs staff review");
 }
 
 async function applyGoTabUpdate(
@@ -108,7 +178,16 @@ async function applyGoTabUpdate(
   requestOrigin?: string,
   allowPaidNotification = true,
 ): Promise<boolean> {
-  if (reservation.status === "cancelled") return false;
+  if (reservation.status === "cancelled") {
+    const recoverableExpiredCheckout =
+      paid &&
+      checkoutAmountFromSyncStatus(reservation.gotabSyncStatus) !== null;
+    if (!recoverableExpiredCheckout) return false;
+    if (!(await cancelledCheckoutCanRecover(reservation))) {
+      await flagPaidConflict(reservation);
+      return false;
+    }
+  }
 
   const pendingModification = parsePendingModification(reservation.notes);
   if (
@@ -126,17 +205,26 @@ async function applyGoTabUpdate(
     gotabTabUuid: tab.tabUuid ?? reservation.gotabTabUuid,
     gotabReference: tab.tabUuid ?? reservation.gotabReference,
     gotabLastSyncAt: new Date().toISOString(),
-    gotabSyncStatus:
-      paid || reservation.paymentStatus === "paid"
-        ? "paid_matched"
-        : "tab_matched_unpaid",
+    gotabSyncStatus: (() => {
+      const state =
+        paid || reservation.paymentStatus === "paid"
+          ? "paid_matched"
+          : "tab_matched_unpaid";
+      const checkoutAmount = checkoutAmountFromSyncStatus(
+        reservation.gotabSyncStatus,
+      );
+      return checkoutAmount
+        ? checkoutSyncStatus(state, checkoutAmount)
+        : state;
+    })(),
   };
 
   if (paid) {
     patch.paymentStatus = "paid";
     if (
       reservation.status === "pending_payment" ||
-      reservation.status === "confirmed"
+      reservation.status === "confirmed" ||
+      reservation.status === "cancelled"
     ) {
       patch.status = "confirmed";
     }
@@ -158,11 +246,15 @@ async function applyGoTabUpdate(
     if (patch.paymentStatus) update.payment_status = patch.paymentStatus;
     if (patch.status) update.status = patch.status;
 
-    const { error } = await supabase
+    let updateQuery = supabase
       .from("reservations")
       .update(update)
       .eq("id", reservation.id);
-    ok = !error;
+    updateQuery = reservation.gotabSyncStatus
+      ? updateQuery.eq("gotab_sync_status", reservation.gotabSyncStatus)
+      : updateQuery.is("gotab_sync_status", null);
+    const { data, error } = await updateQuery.select("id").maybeSingle();
+    ok = !error && Boolean(data);
   }
 
   if (
@@ -265,8 +357,11 @@ export async function syncGoTabPendingPayments(
     return result;
   }
 
-  const fiscalDays = new Set<string>([todayInVenue()]);
-  if (calendarDayIso) fiscalDays.add(calendarDayIso);
+  const today = todayInVenue();
+  const fiscalDays = new Set<string>([today]);
+  // A future reservation is paid on today's GoTab fiscal day. Only add a
+  // caller-supplied day for explicit recovery of earlier payment activity.
+  if (calendarDayIso && calendarDayIso < today) fiscalDays.add(calendarDayIso);
 
   const tabs: GoTabTabNode[] = [];
   try {

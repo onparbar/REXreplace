@@ -6,6 +6,7 @@ import {
 } from "@/lib/entertainment-schedule/client";
 import { getVipCatalog } from "@/lib/event-host/vip-catalog";
 import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
+import { checkoutSyncStatus } from "@/lib/gotab/checkout-state";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
 import { displayBookingTotalCents, paymentChargeCents } from "@/lib/pricing";
@@ -286,7 +287,7 @@ export async function attachGoTabCheckout(
     gotabTabUuid: tab.tabUuid ?? null,
     gotabDepositTabUuid: tab.tabUuid ?? null,
     gotabReference: tab.tabUuid ?? null,
-    gotabSyncStatus: "checkout_created",
+    gotabSyncStatus: checkoutSyncStatus("checkout_created", chargeCents),
   };
 
   if (demo) {

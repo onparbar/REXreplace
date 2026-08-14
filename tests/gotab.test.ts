@@ -1,15 +1,21 @@
 import { createHmac } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   guessResourceCodeFromTab,
   matchTabToReservation,
 } from "@/lib/gotab/match";
 import { verifyGoTabWebhookSignature } from "@/lib/gotab/webhook";
 import { tabSatisfiesReservationPayment } from "@/lib/gotab/sync";
+import {
+  checkoutAmountFromSyncStatus,
+  checkoutStateFromSyncStatus,
+  checkoutSyncStatus,
+} from "@/lib/gotab/checkout-state";
 import { reservation } from "./support/reservation";
 
 const savedEnv = { ...process.env };
 afterEach(() => {
+  vi.unstubAllEnvs();
   process.env = { ...savedEnv };
 });
 
@@ -120,5 +126,42 @@ describe("GoTab payment reconciliation", () => {
         paymentsList: [{ totalAmount: 7_900 }],
       }),
     ).toBe(true);
+  });
+
+  it("records the exact checkout charge independently of runtime config", () => {
+    const status = checkoutSyncStatus("checkout_created", 100);
+    expect(checkoutAmountFromSyncStatus(status)).toBe(100);
+    expect(checkoutStateFromSyncStatus(status)).toBe("checkout_created");
+  });
+
+  it("accepts a closed GoTab Lite tab only when its total covers that checkout", () => {
+    const booking = reservation({
+      gotabTabUuid: "tab-paid",
+      gotabSyncStatus: checkoutSyncStatus("checkout_created", 100),
+    });
+    expect(
+      tabSatisfiesReservationPayment(booking, {
+        tabUuid: "tab-paid",
+        status: "CLOSED",
+        total: 100,
+        paymentsList: [],
+      }),
+    ).toBe(true);
+    expect(
+      tabSatisfiesReservationPayment(booking, {
+        tabUuid: "tab-paid",
+        status: "CLOSED",
+        total: 99,
+        paymentsList: [],
+      }),
+    ).toBe(false);
+    expect(
+      tabSatisfiesReservationPayment(booking, {
+        tabUuid: "different-tab",
+        status: "CLOSED",
+        total: 100,
+        paymentsList: [],
+      }),
+    ).toBe(false);
   });
 });

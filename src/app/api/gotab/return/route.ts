@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncGoTabPendingPayments } from "@/lib/gotab/sync";
-import { normalizePhone } from "@/lib/phone";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -8,9 +7,10 @@ import { demoGetReservation } from "@/lib/reservations/demo-store";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
+import { paymentConfirmationKind } from "@/lib/gotab/payment-confirmation";
 
-const PAYMENT_SYNC_ATTEMPTS = 3;
-const PAYMENT_SYNC_DELAY_MS = 750;
+const PAYMENT_SYNC_ATTEMPTS = 2;
+const PAYMENT_SYNC_DELAY_MS = 250;
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,19 +28,10 @@ async function loadReservation(id: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const checkinUrl = new URL("/checkin", request.url);
+  const finalUrl = new URL("/payment-confirmed", request.url);
   const isVipAddonReturn =
     request.nextUrl.searchParams.get("returnTo") === "vip-addons";
   const returnId = request.nextUrl.searchParams.get("returnId")?.trim() ?? "";
-  const returnToken =
-    request.nextUrl.searchParams.get("returnToken")?.trim() ?? "";
-  const finalUrl =
-    isVipAddonReturn && returnId && returnToken
-      ? new URL(
-          `/modify?id=${encodeURIComponent(returnId)}&token=${encodeURIComponent(returnToken)}`,
-          request.url,
-        )
-      : checkinUrl;
   const rate = consumeRateLimit(request, "gotab-return", 20, 10 * 60_000);
   if (!rate.allowed) {
     finalUrl.searchParams.set("payment", "processing");
@@ -49,6 +40,8 @@ export async function GET(request: NextRequest) {
 
   const id = request.nextUrl.searchParams.get("id")?.trim() ?? "";
   const token = request.nextUrl.searchParams.get("token")?.trim() ?? "";
+  if (id) finalUrl.searchParams.set("id", id);
+  if (token) finalUrl.searchParams.set("token", token);
   if (!id || !token) return NextResponse.redirect(finalUrl, 303);
 
   try {
@@ -58,13 +51,12 @@ export async function GET(request: NextRequest) {
     if (!reservation || token !== expectedToken) {
       return NextResponse.redirect(finalUrl, 303);
     }
-
-    if (reservation.guestPhone) {
-      checkinUrl.searchParams.set(
-        "phone",
-        normalizePhone(reservation.guestPhone).replace(/^\+1/, ""),
-      );
-    }
+    finalUrl.searchParams.set(
+      "kind",
+      isVipAddonReturn
+        ? "vip-addons"
+        : paymentConfirmationKind(reservation),
+    );
 
     let paymentConfirmed = isVipAddonReturn
       ? !parsePendingModification(reservation.notes)

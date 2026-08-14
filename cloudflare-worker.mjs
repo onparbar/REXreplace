@@ -22,6 +22,24 @@ const secureOpenNextWorker = {
 
     return openNextWorker.fetch(request, env, ctx);
   },
+  async scheduled(_controller, env, ctx) {
+    const request = new Request(
+      "https://onparbookings.com/api/internal/reconcile-payments",
+      {
+        method: "POST",
+        headers: {
+          "x-onpar-internal-secret": env.STAFF_AUTH_SECRET,
+        },
+      },
+    );
+    ctx.waitUntil(
+      openNextWorker.fetch(request, env, ctx).then((response) => {
+        if (!response.ok) {
+          throw new Error(`Payment reconciliation failed (${response.status})`);
+        }
+      }),
+    );
+  },
 };
 
 export default secureOpenNextWorker;

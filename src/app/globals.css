@@ -6089,6 +6089,144 @@ body:has(.customer-shell-room-rr) {
 
 /* ——— Karaoke self check-in kiosk (/checkin) ——— */
 
+.payment-confirmed-page {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(2rem, 7vh, 5rem) 1.25rem 3rem;
+  background: #09090d;
+  color: #fff;
+}
+
+.payment-confirmed-logo {
+  display: block;
+  margin-bottom: clamp(2.25rem, 6vh, 4rem);
+}
+
+.payment-confirmed-logo img {
+  display: block;
+  width: min(240px, 52vw);
+  height: auto;
+}
+
+.payment-confirmed-content {
+  width: min(680px, 100%);
+  text-align: center;
+}
+
+.payment-confirmed-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1.4rem;
+  color: #d8d8dd;
+  font-size: 0.86rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.payment-confirmed-status.is-confirmed {
+  color: #c9ee62;
+}
+
+.payment-confirmed-spinner {
+  animation: payment-confirmed-spin 850ms linear infinite;
+}
+
+@keyframes payment-confirmed-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.payment-confirmed-content h1 {
+  margin: 0;
+  font-family: var(--font-outfit), sans-serif;
+  font-size: clamp(2.25rem, 7vw, 4.5rem);
+  line-height: 1.02;
+}
+
+.payment-confirmed-intro {
+  margin: 1.1rem auto 0;
+  color: #c8c8cf;
+  font-size: clamp(1rem, 2.2vw, 1.2rem);
+  line-height: 1.6;
+}
+
+.payment-confirmed-steps {
+  display: grid;
+  gap: 0;
+  margin: 2rem 0 0;
+  padding: 0;
+  border-top: 1px solid #34343d;
+  list-style: none;
+  text-align: left;
+  counter-reset: payment-steps;
+}
+
+.payment-confirmed-steps li {
+  display: grid;
+  grid-template-columns: 2.1rem minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: start;
+  padding: 1rem 0;
+  border-bottom: 1px solid #34343d;
+  color: #f3f3f5;
+  line-height: 1.5;
+  counter-increment: payment-steps;
+}
+
+.payment-confirmed-steps li::before {
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  place-items: center;
+  border: 1px solid #c9ee62;
+  border-radius: 50%;
+  color: #c9ee62;
+  content: counter(payment-steps);
+  font-weight: 850;
+}
+
+.payment-confirmed-note {
+  margin: 1.25rem 0 0;
+  color: #94949e;
+  font-size: 0.88rem;
+}
+
+.payment-confirmed-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.payment-confirmed-actions a {
+  display: inline-flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1rem;
+  border: 1px solid #454550;
+  border-radius: 7px;
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.payment-confirmed-actions a:first-child {
+  border-color: #c9ee62;
+  background: #c9ee62;
+  color: #0a0a0d;
+}
+
+@media (max-width: 520px) {
+  .payment-confirmed-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
 .checkin-page {
   min-height: 100vh;
   background: #0a0a0a;

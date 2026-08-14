@@ -22,7 +22,6 @@ async function releaseExpiredCheckoutHolds(
     .from("reservations")
     .update({
       status: "cancelled",
-      gotab_sync_status: "checkout_hold_expired",
     })
     .eq("status", "pending_payment")
     .eq("payment_status", "pending")

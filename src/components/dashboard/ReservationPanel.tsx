@@ -20,6 +20,7 @@ import { vipAddonLabel } from "@/lib/vip-addons";
 import { parseVipPackage } from "@/lib/vip-package";
 import { cn } from "@/lib/utils";
 import { formatVenueTime, reservationDayInVenue } from "@/lib/venue-time";
+import { checkoutStateFromSyncStatus } from "@/lib/gotab/checkout-state";
 
 type Props = {
   reservation: Reservation | null;
@@ -282,7 +283,7 @@ export function ReservationPanel({
         <p className="section-note">
           GoTab: {reservation.gotabTabUuid ?? "-"}
           {reservation.gotabSyncStatus
-            ? ` - ${reservation.gotabSyncStatus.replace(/_/g, " ")}`
+            ? ` - ${checkoutStateFromSyncStatus(reservation.gotabSyncStatus)?.replace(/_/g, " ")}`
             : ""}
         </p>
       )}

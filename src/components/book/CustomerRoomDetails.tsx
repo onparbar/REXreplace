@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import Image from "next/image";
+import { customerImageLoader } from "@/lib/customer-image-loader";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
 import type { ResourceDef } from "@/lib/constants";
 import { resourcePublicName } from "@/lib/constants";
@@ -456,6 +457,7 @@ export function CustomerRoomDetails({
           {resource.imageUrl ? (
             <Image
               src={resource.imageUrl}
+              loader={customerImageLoader}
               alt={resourcePublicName(resource)}
               fill
               sizes="(max-width: 800px) 100vw, 1100px"

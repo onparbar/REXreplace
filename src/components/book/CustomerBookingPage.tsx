@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import Image from "next/image";
+import { customerImageLoader } from "@/lib/customer-image-loader";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   RESOURCES,
@@ -409,6 +410,7 @@ export function CustomerBookingPage() {
           <section className="customer-hero" aria-labelledby="booking-hero-title">
             <Image
               src="/images/customer-karaoke-hero.jpg"
+              loader={customerImageLoader}
               alt="A lively neon-lit night out with friends"
               fill
               sizes="100vw"
@@ -517,6 +519,7 @@ export function CustomerBookingPage() {
                                 {room.imageUrl ? (
                                   <Image
                                     src={room.imageUrl}
+                                    loader={customerImageLoader}
                                     alt={resourcePublicName(room)}
                                     fill
                                     sizes="(max-width: 800px) calc(100vw - 2rem), (max-width: 1200px) calc(50vw - 3rem), 540px"
