@@ -247,7 +247,7 @@ function createLasers(viewport: Viewport): Laser[] {
     fromLeft: index % 2 === 0,
     target: between(0.12, 0.88),
     sweep: between(-0.24, 0.24),
-    delay: (index / Math.max(1, count - 1)) * 1.95 + between(0, 0.06),
+    delay: (index / Math.max(1, count - 1)) * 1.65 + between(0, 0.06),
     life: between(0.36, 0.54),
     color: LASER_COLORS[index % LASER_COLORS.length],
   }));
@@ -408,7 +408,7 @@ function startRoomAnimation(
         : roomCode === "P"
           ? createLasers(viewport)
           : createCoins(viewport);
-  const duration = 3;
+  const duration = roomCode === "P" ? 2.35 : 3;
   const startedAt = performance.now();
 
   function render(timestamp: number) {

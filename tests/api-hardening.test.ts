@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { readJsonBody } from "@/lib/http-input";
-import { normalizePhone, phonesMatch } from "@/lib/phone";
+import {
+  isPlausibleUsPhoneNumber,
+  normalizePhone,
+  phonesMatch,
+} from "@/lib/phone";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import {
   matchesCheckInCode,
   matchesCheckInPhone,
 } from "@/lib/booking/checkin";
+import { isGoTabPhoneValidationError } from "@/lib/booking/checkout";
 import { reservation } from "./support/reservation";
 
 afterEach(() => vi.useRealTimers());
@@ -64,6 +69,14 @@ describe("kiosk identity matching", () => {
     expect(() => normalizePhone("990-6663")).toThrow("Invalid phone number");
   });
 
+  it("accepts plausible customer numbers and rejects obvious fake numbers", () => {
+    expect(isPlausibleUsPhoneNumber("(330) 990-6663")).toBe(true);
+    expect(isPlausibleUsPhoneNumber("+1 330 990 6663")).toBe(true);
+    expect(isPlausibleUsPhoneNumber("123-456-7890")).toBe(false);
+    expect(isPlausibleUsPhoneNumber("000-000-0000")).toBe(false);
+    expect(isPlausibleUsPhoneNumber("330-555-0100")).toBe(false);
+  });
+
   it("does not accept the last four digits of a confirmation code", () => {
     const booking = reservation({ confirmationCode: "DI-2386235" });
     expect(matchesCheckInCode(booking, "DI-2386235")).toBe(true);
@@ -75,5 +88,18 @@ describe("kiosk identity matching", () => {
     const booking = reservation({ guestPhone: "+13309906663" });
     expect(matchesCheckInPhone(booking, "3309906663")).toBe(true);
     expect(matchesCheckInPhone(booking, "6663")).toBe(false);
+  });
+});
+
+describe("customer checkout validation", () => {
+  it("recognizes GoTab phone rejections without hiding unrelated failures", () => {
+    expect(
+      isGoTabPhoneValidationError(
+        new Error('GoTab REST 400: {"phoneNumber":"not a real number"}'),
+      ),
+    ).toBe(true);
+    expect(
+      isGoTabPhoneValidationError(new Error("GoTab REST 503: unavailable")),
+    ).toBe(false);
   });
 });

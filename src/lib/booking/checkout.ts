@@ -24,7 +24,11 @@ import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations"
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
-import { normalizePhone } from "@/lib/phone";
+import {
+  CUSTOMER_PHONE_ERROR,
+  isPlausibleUsPhoneNumber,
+  normalizePhone,
+} from "@/lib/phone";
 import {
   buildVipPackage,
   encodeVipPackage,
@@ -47,6 +51,18 @@ export type BookCheckoutInput = {
 
 export class BookingCheckoutInputError extends Error {}
 export class BookingCheckoutConflictError extends Error {}
+
+export function isGoTabPhoneValidationError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("gotab") &&
+    (message.includes("phone") || message.includes("real number")) &&
+    (message.includes("invalid") ||
+      message.includes("valid") ||
+      message.includes("real number"))
+  );
+}
 
 export type BookCheckoutResult = {
   reservation: Reservation;
@@ -310,11 +326,15 @@ export async function bookWithCheckout(
   ) {
     throw new BookingCheckoutInputError("Enter a valid email address");
   }
+  if (!isPlausibleUsPhoneNumber(input.guestPhone)) {
+    throw new BookingCheckoutInputError(CUSTOMER_PHONE_ERROR);
+  }
+
   let guestPhone: string;
   try {
     guestPhone = normalizePhone(input.guestPhone);
   } catch {
-    throw new BookingCheckoutInputError("Enter a valid phone number");
+    throw new BookingCheckoutInputError(CUSTOMER_PHONE_ERROR);
   }
 
   const startsAt = new Date(input.startsAt);
@@ -362,13 +382,22 @@ export async function bookWithCheckout(
     resource,
   );
 
-  const { reservation: withTab, payUrl } = await attachGoTabCheckout(
-    created,
-    guestPhone,
-    demo,
-    input.checkoutOrigin,
-    bookingCheckoutChargeCents(created),
-  );
+  let checkout: Awaited<ReturnType<typeof attachGoTabCheckout>>;
+  try {
+    checkout = await attachGoTabCheckout(
+      created,
+      guestPhone,
+      demo,
+      input.checkoutOrigin,
+      bookingCheckoutChargeCents(created),
+    );
+  } catch (error) {
+    if (isGoTabPhoneValidationError(error)) {
+      throw new BookingCheckoutInputError(CUSTOMER_PHONE_ERROR);
+    }
+    throw error;
+  }
+  const { reservation: withTab, payUrl } = checkout;
 
   const smsSent = withTab.guestPhone
     ? await sendSms(

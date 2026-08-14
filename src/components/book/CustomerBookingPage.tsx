@@ -29,6 +29,10 @@ import {
   displayPriceContext,
 } from "@/lib/pricing";
 import { formatMoney } from "@/lib/format";
+import {
+  CUSTOMER_PHONE_ERROR,
+  isPlausibleUsPhoneNumber,
+} from "@/lib/phone";
 import type { VipPackageRequest } from "@/lib/vip-package";
 import { cn } from "@/lib/utils";
 import { todayInVenue } from "@/lib/venue-time";
@@ -236,6 +240,10 @@ export function CustomerBookingPage() {
     }
     if (!guestPhone.trim()) {
       setError("Phone is required for payment");
+      return;
+    }
+    if (!isPlausibleUsPhoneNumber(guestPhone)) {
+      setError(CUSTOMER_PHONE_ERROR);
       return;
     }
 
