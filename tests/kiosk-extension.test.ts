@@ -73,35 +73,33 @@ describe("kiosk paid extensions", () => {
     ).toBeNull();
   });
 
-  it("adds paid hours after the later reservation or live-room end", () => {
+  it("sets added time from the current kiosk request time", () => {
     const interval = kioskExtensionInterval(
       "2026-08-15T23:00:00.000Z",
-      "2026-08-15T23:07:00.000Z",
       120,
     );
     expect(interval).toEqual({
-      startsAt: "2026-08-15T23:07:00.000Z",
-      endsAt: "2026-08-16T01:07:00.000Z",
+      startsAt: "2026-08-15T23:00:00.000Z",
+      endsAt: "2026-08-16T01:00:00.000Z",
     });
   });
 
   it("preserves the 20-minute reset after the actual extended timer", () => {
     const interval = kioskExtensionInterval(
       "2026-08-15T22:00:00.000Z",
-      "2026-08-15T22:07:00.000Z",
       60,
     );
     const atBoundary = reservation({
       id: "next-at-boundary",
       resourceCode: "P",
-      startsAt: "2026-08-15T23:27:00.000Z",
-      endsAt: "2026-08-16T00:27:00.000Z",
+      startsAt: "2026-08-15T23:20:00.000Z",
+      endsAt: "2026-08-16T00:20:00.000Z",
     });
     const oneMinuteTooSoon = reservation({
       ...atBoundary,
       id: "next-too-soon",
-      startsAt: "2026-08-15T23:26:00.000Z",
-      endsAt: "2026-08-16T00:26:00.000Z",
+      startsAt: "2026-08-15T23:19:00.000Z",
+      endsAt: "2026-08-16T00:19:00.000Z",
     });
 
     expect(
@@ -124,7 +122,8 @@ describe("kiosk paid extensions", () => {
 
   it("moves paid time onto the active reservation and is retry-safe", async () => {
     useDemoStore();
-    const startsAt = new Date(Date.now() - 30 * 60_000).toISOString();
+    const now = new Date();
+    const startsAt = new Date(now.getTime() - 30 * 60_000).toISOString();
     const source = demoCreateReservation({
       resourceCode: "P",
       guestName: "Kiosk Extension Guest",
@@ -132,16 +131,20 @@ describe("kiosk paid extensions", () => {
       guestPhone: "3305550142",
       partySize: 10,
       startsAt,
-      durationMinutes: 90,
+      durationMinutes: 60,
       markPaid: true,
       status: "checked_in",
     });
     createdIds.push(source.id);
-    const session = demoActivateSinga(source.id, 61, "STAFF");
+    const session = demoActivateSinga(source.id, 31, "STAFF");
+    const targetSingaExpiresAt = new Date(
+      now.getTime() + 60 * 60_000,
+    ).toISOString();
     const metadata = {
       sourceReservationId: source.id,
       sourceSessionId: session.id,
       durationMinutes: 60,
+      targetSingaExpiresAt,
     };
     const extension = demoCreateReservation({
       resourceCode: "P",
@@ -149,7 +152,7 @@ describe("kiosk paid extensions", () => {
       guestEmail: source.guestEmail ?? undefined,
       guestPhone: source.guestPhone ?? undefined,
       partySize: source.partySize,
-      startsAt: source.endsAt,
+      startsAt: now.toISOString(),
       durationMinutes: 60,
       markPaid: true,
       notes: encodePendingKioskExtension(metadata),
@@ -158,6 +161,7 @@ describe("kiosk paid extensions", () => {
 
     const first = await finalizePaidKioskExtension(extension, metadata);
     const firstSessionExpiry = demoListSinga(source.id)[0].expiresAt;
+    expect(first.source.endsAt).toBe(targetSingaExpiresAt);
     expect(first.source.endsAt).toBe(firstSessionExpiry);
     expect(new Date(first.source.endsAt).getTime()).toBeGreaterThanOrEqual(
       new Date(extension.endsAt).getTime(),

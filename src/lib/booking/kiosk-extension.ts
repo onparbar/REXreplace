@@ -158,20 +158,14 @@ export function assertKioskExtensionDuration(durationMinutes: number): void {
 }
 
 export function kioskExtensionInterval(
-  sourceEndsAt: string,
-  sessionExpiresAt: string,
+  now: Date | string,
   durationMinutes: number,
 ): { startsAt: string; endsAt: string } {
   assertKioskExtensionDuration(durationMinutes);
-  const sourceEnd = new Date(sourceEndsAt);
-  const sessionEnd = new Date(sessionExpiresAt);
-  if (
-    Number.isNaN(sourceEnd.getTime()) ||
-    Number.isNaN(sessionEnd.getTime())
-  ) {
-    throw new Error("The current karaoke room timer is invalid");
+  const starts = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(starts.getTime())) {
+    throw new Error("The current time is invalid");
   }
-  const starts = sourceEnd > sessionEnd ? sourceEnd : sessionEnd;
   return {
     startsAt: starts.toISOString(),
     endsAt: addMinutes(starts, durationMinutes).toISOString(),
@@ -186,15 +180,18 @@ export async function getKioskExtensionOptions(
   assertKioskExtensionDuration(durationMinutes);
   const source = await findExtensionSource(phone, now);
   const sourceSession = await findActiveSourceSession(source, now);
-  const interval = kioskExtensionInterval(
-    source.endsAt,
-    sourceSession.expiresAt,
-    durationMinutes,
-  );
+  const interval = kioskExtensionInterval(now, durationMinutes);
   const starts = new Date(interval.startsAt);
-  if (starts <= now) {
+  const requestedEnd = new Date(interval.endsAt);
+  const currentEnd = new Date(
+    Math.max(
+      new Date(source.endsAt).getTime(),
+      new Date(sourceSession.expiresAt).getTime(),
+    ),
+  );
+  if (requestedEnd <= currentEnd) {
     throw new Error(
-      "This room's booked time has ended. Create a new reservation instead.",
+      "Your room already has at least that much time remaining. Choose more hours or try again closer to the end of your reservation.",
     );
   }
   const startsAt = interval.startsAt;

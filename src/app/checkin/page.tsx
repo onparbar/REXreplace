@@ -80,7 +80,8 @@ export default function KaraokeCheckInPage() {
   const [extensionPhone, setExtensionPhone] = useState("");
   const [extensionHours, setExtensionHours] = useState(1);
   const [extensionRooms, setExtensionRooms] = useState<ExtensionRoomOption[]>([]);
-  const [extensionStartLabel, setExtensionStartLabel] = useState("");
+  const [extensionAvailabilityChecked, setExtensionAvailabilityChecked] =
+    useState(false);
   const [extensionBusy, setExtensionBusy] = useState(false);
   const [extensionCheckoutRoom, setExtensionCheckoutRoom] = useState<string | null>(null);
   const [extensionError, setExtensionError] = useState<string | null>(null);
@@ -113,6 +114,7 @@ export default function KaraokeCheckInPage() {
 
   function beginExtension() {
     setReservationAction("extend");
+    setExtensionAvailabilityChecked(false);
     if (!extensionPhone && phoneDigits(contact).length === 10) {
       setExtensionPhone(formatKioskPhone(contact));
     }
@@ -122,6 +124,7 @@ export default function KaraokeCheckInPage() {
     setExtensionOpen(false);
     setReservationAction("choose");
     setExtensionRooms([]);
+    setExtensionAvailabilityChecked(false);
     setExtensionError(null);
     setExtensionSuccess(null);
   }
@@ -199,7 +202,7 @@ export default function KaraokeCheckInPage() {
     setHelpSent(false);
     closeReservationActions();
     setExtensionPhone("");
-    setExtensionStartLabel("");
+    setExtensionAvailabilityChecked(false);
     clearPaymentNotice();
   }
 
@@ -226,6 +229,7 @@ export default function KaraokeCheckInPage() {
     setExtensionError(null);
     setExtensionSuccess(null);
     setExtensionRooms([]);
+    setExtensionAvailabilityChecked(false);
     const response = await fetch("/api/checkin/extend", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -237,7 +241,6 @@ export default function KaraokeCheckInPage() {
     });
     const body = (await response.json()) as {
       error?: string;
-      startsAtLabel?: string;
       rooms?: ExtensionRoomOption[];
     };
     setExtensionBusy(false);
@@ -245,7 +248,7 @@ export default function KaraokeCheckInPage() {
       setExtensionError(body.error ?? "Could not find extension options");
       return;
     }
-    setExtensionStartLabel(body.startsAtLabel ?? "");
+    setExtensionAvailabilityChecked(true);
     setExtensionRooms(body.rooms ?? []);
   }
 
@@ -576,6 +579,7 @@ export default function KaraokeCheckInPage() {
                         onChange={(nextPhone) => {
                           setExtensionPhone(nextPhone);
                           setExtensionRooms([]);
+                          setExtensionAvailabilityChecked(false);
                           setExtensionError(null);
                         }}
                         label="Booking phone number"
@@ -589,6 +593,7 @@ export default function KaraokeCheckInPage() {
                           onChange={(event) => {
                             setExtensionHours(Number(event.target.value));
                             setExtensionRooms([]);
+                            setExtensionAvailabilityChecked(false);
                           }}
                         >
                           {[1, 2, 3, 4].map((hours) => (
@@ -614,7 +619,11 @@ export default function KaraokeCheckInPage() {
 
                     {extensionRooms.length > 0 ? (
                       <div className="checkin-extension-rooms">
-                        <p>Your current room is available from {extensionStartLabel}</p>
+                        <p>
+                          Your room is available for {extensionHours} hour
+                          {extensionHours === 1 ? "" : "s"}. Select the room
+                          below to receive the payment link.
+                        </p>
                         {extensionRooms.map((room) => (
                           <button
                             type="button"
@@ -640,7 +649,7 @@ export default function KaraokeCheckInPage() {
                           </button>
                         ))}
                       </div>
-                    ) : extensionStartLabel && !extensionBusy ? (
+                    ) : extensionAvailabilityChecked && !extensionBusy ? (
                       <p className="checkin-extension-empty">
                         Your current room cannot fit that full extension before
                         the next booking and 20-minute reset.
