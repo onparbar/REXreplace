@@ -4,7 +4,6 @@ import { formatMoney, formatTimeRange } from "@/lib/format";
 import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
 import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
-import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
 import { formatVenueTime } from "@/lib/venue-time";
 import {
@@ -14,11 +13,6 @@ import {
 
 function venueName(): string {
   return process.env.VENUE_NAME?.trim() || VENUE_NAME;
-}
-
-function checkInUrl(requestOrigin?: string): string {
-  const base = publicAppBaseUrl(requestOrigin);
-  return base ? `${base}/checkin` : "/checkin";
 }
 
 function bookingLine(reservation: Reservation): string {
@@ -39,7 +33,7 @@ export function buildCheckoutBookingSms(
   const kioskExtension = parsePendingKioskExtension(reservation.notes);
   if (kioskExtension) {
     return smsLines([
-      `${venueName()}: finish adding karaoke time`,
+      `${venueName()}: payment link for added karaoke time`,
       `${reservation.resourceName}: ${kioskExtension.durationMinutes / 60} additional hour${kioskExtension.durationMinutes === 60 ? "" : "s"}`,
       `Additional amount: ${formatMoney(reservation.priceCents)}`,
       "Complete payment within 10 minutes to keep this extension available.",
@@ -52,7 +46,7 @@ export function buildCheckoutBookingSms(
 
   if (reservation.bookingType === "karaoke") {
     return smsLines([
-      `${venueName()}: finish your karaoke booking`,
+      `${venueName()}: karaoke payment link`,
       bookingLine(reservation),
       `Total: ${formatMoney(reservation.priceCents)}`,
       `Confirmation: ${reservation.confirmationCode}`,
@@ -66,7 +60,7 @@ export function buildCheckoutBookingSms(
   }
 
   return smsLines([
-    `${venueName()}: finish your VIP reservation`,
+    `${venueName()}: VIP payment link`,
     bookingLine(reservation),
     "Your VIP section is free. Package selections:",
     ...vipPackageSummaryLines(reservation.vipAddon),
@@ -77,6 +71,17 @@ export function buildCheckoutBookingSms(
     payUrl ? "Pay here:" : "Payment link is being prepared.",
     payUrl,
     "We will text your confirmation after payment.",
+    "Reply STOP to opt out.",
+  ]);
+}
+
+export function buildExpiredCheckoutSms(requestOrigin?: string): string {
+  const base = publicAppBaseUrl(requestOrigin);
+  return smsLines([
+    `${venueName()}: your 10-minute checkout expired.`,
+    "No payment or reservation change was completed, and that time is no longer held.",
+    "Choose from current availability to finish booking:",
+    base,
     "Reply STOP to opt out.",
   ]);
 }
@@ -99,7 +104,6 @@ export function buildPaidBookingSms(
   reservation: Reservation,
   requestOrigin?: string,
 ): string {
-  const checkIn = checkInUrl(requestOrigin);
   const modifyUrl = buildReservationModifyUrl(reservation, requestOrigin);
 
   if (reservation.bookingType === "karaoke") {
@@ -107,16 +111,8 @@ export function buildPaidBookingSms(
       `${venueName()}: karaoke confirmed`,
       bookingLine(reservation),
       `Paid: ${formatMoney(reservation.priceCents)}`,
-      "When you arrive:",
-      "1. Walk back to karaoke up to 5 minutes before your reservation.",
-      "2. Enter your booking phone number on the check-in tablet there.",
-      "3. Tap Start my room. You will start only your reserved karaoke room.",
-      "4. Go to your reserved room and start singing.",
-      "Your room ends at the scheduled reservation end time shown above, whether you check in early or arrive late.",
-      "Check in here:",
-      checkIn,
-      "Reservations are non-refundable. Changes must be made at least 24 hours before your scheduled start time.",
-      "Change your reservation here:",
+      "Walk back to karaoke up to 5 minutes early. Enter your booking phone number on the kiosk and tap Start my room. Your room ends at the scheduled time above.",
+      "No refunds. Changes close 24 hours before your start time:",
       modifyUrl,
       "Reply STOP to opt out.",
     ]);
@@ -127,11 +123,9 @@ export function buildPaidBookingSms(
     bookingLine(reservation),
     "Package selections:",
     ...vipPackageSummaryLines(reservation.vipAddon),
-    ...vipPackagePricingLines(reservation.vipAddon),
     `Paid: ${formatMoney(reservation.priceCents)}`,
-    `Confirmation: ${reservation.confirmationCode}`,
-    "Reservations are non-refundable. More than 24 hours before your start time, this link lets you add VIP package items. Existing items cannot be removed, and the VIP section, date, and time cannot be changed.",
-    "Add to your VIP package here:",
+    "Your food will be ready at the VIP start time.",
+    "No refunds. More than 24 hours before your start time, you may add package items only; existing items, section, date, and time cannot be changed:",
     modifyUrl,
     "Reply STOP to opt out.",
   ]);
@@ -142,72 +136,24 @@ export function buildModifiedBookingSms(
   reservation: Reservation,
   requestOrigin?: string,
 ): string {
-  const checkIn = checkInUrl(requestOrigin);
   const modifyUrl = buildReservationModifyUrl(reservation, requestOrigin);
   return smsLines([
     `${venueName()}: reservation updated`,
     bookingLine(reservation),
-    `Booked time: ${reservation.durationMinutes} min`,
     reservation.bookingType === "vip" ? "Package selections:" : null,
     ...(reservation.bookingType === "vip"
       ? vipPackageSummaryLines(reservation.vipAddon)
       : []),
-    ...(reservation.bookingType === "vip"
-      ? vipPackagePricingLines(reservation.vipAddon)
-      : []),
     reservation.bookingType === "vip"
       ? `Package total: ${formatMoney(reservation.priceCents)}`
       : null,
-    reservation.bookingType === "karaoke" ? "When you arrive:" : null,
     reservation.bookingType === "karaoke"
-      ? "1. Walk back to karaoke up to 5 minutes before your reservation and enter your booking phone number on the check-in tablet there."
-      : null,
-    reservation.bookingType === "karaoke"
-      ? "2. Tap Start my room. You will start only your reserved karaoke room."
-      : null,
-    reservation.bookingType === "karaoke"
-      ? "3. Go to your reserved room. It ends at the scheduled reservation end time shown above, whether you check in early or arrive late."
-      : null,
-    reservation.bookingType === "karaoke" ? "Check in here:" : null,
-    reservation.bookingType === "karaoke" ? checkIn : null,
+      ? "Walk back to karaoke up to 5 minutes early. Enter your booking phone number on the kiosk and tap Start my room. Your room ends at the scheduled time above."
+      : "Your added VIP items are confirmed. Your food will be ready at the VIP start time.",
     reservation.bookingType === "vip"
-      ? "Your added VIP items are confirmed. Your section, date, and time are unchanged."
-      : "This replaces the time in your previous confirmation.",
-    reservation.bookingType === "vip"
-      ? "Reservations are non-refundable. More than 24 hours before your start time, you may use this link to add more package items. Existing items cannot be removed."
-      : "Reservations are non-refundable. Any further change must be made at least 24 hours before your scheduled start time.",
-    reservation.bookingType === "vip"
-      ? "Add more VIP items here:"
-      : "Change your reservation again here:",
+      ? "No refunds. More than 24 hours before your start time, you may add more package items only:"
+      : "This replaces your previous time. No refunds. Further changes close 24 hours before your start time:",
     modifyUrl,
-    "Reply STOP to opt out.",
-  ]);
-}
-
-/** Sent when a requested change needs only the positive price difference paid. */
-export function buildModificationPaymentSms(
-  reservation: Reservation,
-  additionalAmountCents: number,
-  payUrl: string,
-): string {
-  const modification = parsePendingModification(reservation.notes);
-  return smsLines([
-    modification?.modificationKind === "vip_addons"
-      ? `${venueName()}: finish adding to your VIP package`
-      : `${venueName()}: finish your reservation change`,
-    bookingLine(reservation),
-    ...(modification?.addedItems?.map(
-      (item) => `Add ${item.quantity}x ${item.label}: ${formatMoney(item.totalCents)}`,
-    ) ?? []),
-    `Additional amount due: ${formatMoney(additionalAmountCents)}`,
-    modification?.modificationKind === "vip_addons"
-      ? "Your current VIP package stays in place until this payment is completed. Your section, date, and time do not change."
-      : "Your current reservation stays in place until this payment is completed.",
-    modification?.modificationKind === "vip_addons"
-      ? "Pay for these additions here:"
-      : "Pay the difference here:",
-    payUrl,
-    "We will text the updated confirmation after payment.",
     "Reply STOP to opt out.",
   ]);
 }

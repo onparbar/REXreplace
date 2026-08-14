@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
+import {
+  buildGoTabLiteCheckoutUrl,
+  buildProtectedCheckoutUrl,
+} from "@/lib/gotab/checkout-url";
 import { encodePendingModification } from "@/lib/reservations/modification-metadata";
 import { reservation } from "./support/reservation";
 
@@ -77,5 +80,21 @@ describe("GoTab checkout return", () => {
 
     expect(redirect.origin).toBe("https://onparbookings.com");
     expect(redirect.pathname).toBe("/api/gotab/return");
+  });
+
+  it("routes guest payment links through the ten-minute booking gate", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://onparbookings.com/");
+    const result = new URL(
+      buildProtectedCheckoutUrl(
+        reservation({
+          id: "protected-reservation",
+          reservationToken: "private-token",
+        }),
+      )!,
+    );
+    expect(result.origin).toBe("https://onparbookings.com");
+    expect(result.pathname).toBe("/api/gotab/checkout");
+    expect(result.searchParams.get("id")).toBe("protected-reservation");
+    expect(result.searchParams.get("token")).toBe("private-token");
   });
 });

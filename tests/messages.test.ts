@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCheckoutBookingSms,
-  buildModificationPaymentSms,
+  buildExpiredCheckoutSms,
   buildModifiedBookingSms,
   buildPaidBookingSms,
   buildRoomStartedSms,
 } from "@/lib/sms/messages";
 import { buildBookingConfirmationEmail } from "@/lib/email/booking-confirmation";
-import { encodePendingModification } from "@/lib/reservations/modification-metadata";
 import {
   buildVipPackage,
   encodeVipPackage,
@@ -19,15 +18,16 @@ describe("customer messages", () => {
   it("keeps the paid confirmation focused on karaoke check-in and modification", () => {
     const message = buildPaidBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
-    expect(message).toContain("check-in tablet there");
-    expect(message).toContain("up to 5 minutes before your reservation");
+    expect(message).toContain("booking phone number on the kiosk");
+    expect(message).toContain("up to 5 minutes early");
     expect(message).toContain("Start my room");
-    expect(message).toContain("You will start only your reserved karaoke room");
-    expect(message).toContain("ends at the scheduled reservation end time");
+    expect(message).toContain("ends at the scheduled time above");
     expect(message).not.toContain("front desk");
-    expect(message).toContain("non-refundable");
-    expect(message).toContain("at least 24 hours before your scheduled start time");
+    expect(message).toContain("No refunds");
+    expect(message).toContain("Changes close 24 hours before your start time");
     expect(message).toContain("/modify?id=");
+    expect(message).not.toContain("/checkin");
+    expect(message).not.toContain("Check in here");
     expect(message).not.toContain("your karaoke code is");
   });
 
@@ -43,14 +43,21 @@ describe("customer messages", () => {
   it("makes an updated confirmation replace the previous time", () => {
     const message = buildModifiedBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
-    expect(message).toContain("up to 5 minutes before your reservation");
-    expect(message).toContain("You will start only your reserved karaoke room");
+    expect(message).toContain("up to 5 minutes early");
     expect(message).toContain("Start my room");
-    expect(message).toContain("ends at the scheduled reservation end time");
+    expect(message).toContain("ends at the scheduled time above");
     expect(message).not.toContain("front desk");
-    expect(message).toContain("This replaces the time in your previous confirmation");
-    expect(message).toContain("at least 24 hours before your scheduled start time");
-    expect(message).toContain("Change your reservation again here:");
+    expect(message).toContain("This replaces your previous time");
+    expect(message).toContain("Further changes close 24 hours before your start time");
+    expect(message).not.toContain("/checkin");
+  });
+
+  it("sends an expired checkout back to current availability", () => {
+    const message = buildExpiredCheckoutSms("https://booking.example");
+    expect(message).toContain("10-minute checkout expired");
+    expect(message).toContain("No payment or reservation change was completed");
+    expect(message).toContain("https://booking.example");
+    expect(message).not.toContain("pay.example");
   });
 
   it("uses the self-start flow in karaoke confirmation emails", () => {
@@ -90,43 +97,9 @@ describe("customer messages", () => {
 
     expect(checkout).toContain("confirmation link lets you add package items");
     expect(checkout).toContain("section, date, and time cannot be changed");
-    expect(paid).toContain("Add to your VIP package here:");
+    expect(paid).toContain("you may add package items only");
     expect(paid).toContain("/modify?id=");
-    expect(paid).toContain("Existing items cannot be removed");
+    expect(paid).toContain("existing items, section, date, and time cannot be changed");
   });
 
-  it("lists VIP additions and the incremental GoTab amount", () => {
-    const pending = reservation({
-      bookingType: "vip",
-      resourceCode: "VIPL",
-      resourceName: "VIP 2",
-      notes: encodePendingModification({
-        replacesReservationId: "original-vip",
-        previousConfirmationCode: "VIPL-7654321",
-        additionalAmountCents: 15_210,
-        modificationKind: "vip_addons",
-        nextVipAddon: "vip-package:{}",
-        nextTotalCents: 78_585,
-        addedItems: [
-          {
-            code: "wings",
-            label: "Wings",
-            quantity: 1,
-            totalCents: 12_000,
-          },
-        ],
-      }),
-    });
-
-    const message = buildModificationPaymentSms(
-      pending,
-      15_210,
-      "https://pay.example",
-    );
-    expect(message).toContain("finish adding to your VIP package");
-    expect(message).toContain("Add 1x Wings: $120.00");
-    expect(message).toContain("Additional amount due: $152.10");
-    expect(message).toContain("Pay for these additions here:");
-    expect(message).toContain("section, date, and time do not change");
-  });
 });

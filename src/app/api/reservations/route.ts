@@ -113,6 +113,7 @@ export async function POST(req: NextRequest) {
     vipAddon?: string;
     vipPackage?: BookCheckoutInput["vipPackage"];
     vipBookingKind?: string;
+    sendPaymentLinkSms?: boolean;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
@@ -211,6 +212,7 @@ export async function POST(req: NextRequest) {
         durationMinutes,
         vipPackage: body.vipPackage as BookCheckoutInput["vipPackage"],
         checkoutOrigin: req.nextUrl.origin,
+        sendPaymentLinkSms: body.sendPaymentLinkSms === true,
       });
       return NextResponse.json({
         reservation: result.reservation,

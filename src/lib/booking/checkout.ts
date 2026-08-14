@@ -5,7 +5,10 @@ import {
   mergeImportedReservations,
 } from "@/lib/entertainment-schedule/client";
 import { getVipCatalog } from "@/lib/event-host/vip-catalog";
-import { buildGoTabLiteCheckoutUrl } from "@/lib/gotab/checkout-url";
+import {
+  buildGoTabLiteCheckoutUrl,
+  buildProtectedCheckoutUrl,
+} from "@/lib/gotab/checkout-url";
 import { checkoutSyncStatus } from "@/lib/gotab/checkout-state";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
@@ -13,6 +16,7 @@ import { displayBookingTotalCents, paymentChargeCents } from "@/lib/pricing";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import {
   bookingSlotsForResource,
+  CHECKOUT_HOLD_MINUTES,
   intervalFitsVenueHours,
   overlapsExisting,
 } from "@/lib/reservations/availability";
@@ -51,6 +55,7 @@ export type BookCheckoutInput = {
   excludeReservationId?: string;
   notes?: string | null;
   allowUnalignedStart?: boolean;
+  sendPaymentLinkSms?: boolean;
 };
 
 export class BookingCheckoutInputError extends Error {}
@@ -276,18 +281,24 @@ export async function attachGoTabCheckout(
   if (!tab.href) {
     throw new Error("GoTab did not return a payment link");
   }
-  const payUrl = buildGoTabLiteCheckoutUrl(
+  const goTabPayUrl = buildGoTabLiteCheckoutUrl(
     tab.href,
     reservation,
     phoneNumber,
     checkoutOrigin,
   );
+  const payUrl =
+    buildProtectedCheckoutUrl(reservation, checkoutOrigin) ?? goTabPayUrl;
 
   const patch = {
     gotabTabUuid: tab.tabUuid ?? null,
     gotabDepositTabUuid: tab.tabUuid ?? null,
-    gotabReference: tab.tabUuid ?? null,
-    gotabSyncStatus: checkoutSyncStatus("checkout_created", chargeCents),
+    gotabReference: goTabPayUrl,
+    gotabSyncStatus: checkoutSyncStatus(
+      "checkout_created",
+      chargeCents,
+      Date.now() + CHECKOUT_HOLD_MINUTES * 60_000,
+    ),
   };
 
   if (demo) {
@@ -409,7 +420,7 @@ export async function bookWithCheckout(
   }
   const { reservation: withTab, payUrl } = checkout;
 
-  const smsSent = withTab.guestPhone
+  const smsSent = input.sendPaymentLinkSms && withTab.guestPhone
     ? await sendSms(
         withTab.guestPhone,
         buildCheckoutBookingSms(withTab, payUrl),

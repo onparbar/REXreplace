@@ -314,6 +314,7 @@ export function CustomerBookingPage() {
         durationMinutes: payload.durationMinutes,
         vipPackage: payload.vipPackage,
         checkout: true,
+        sendPaymentLinkSms: isCheckInKioskBooking,
       }),
     });
 

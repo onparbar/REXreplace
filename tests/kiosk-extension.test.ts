@@ -198,7 +198,7 @@ describe("kiosk paid extensions", () => {
       demoGetReservation(extension.id)!,
       "https://pay.example",
     );
-    expect(checkout).toContain("finish adding karaoke time");
+    expect(checkout).toContain("payment link for added karaoke time");
     expect(checkout).toContain("2 additional hours");
     expect(checkout).toContain("$123.45");
     expect(checkout).toContain("directly to your current room");

@@ -3,7 +3,7 @@ import { syncGoTabPendingPayments } from "@/lib/gotab/sync";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { todayInVenue } from "@/lib/venue-time";
-import { checkoutAmountFromSyncStatus } from "@/lib/gotab/checkout-state";
+import { expireUnpaidCheckouts } from "@/lib/booking/checkout-expiration";
 
 function secretsMatch(actual: string, expected: string): boolean {
   if (!actual || actual.length !== expected.length) return false;
@@ -16,21 +16,34 @@ function secretsMatch(actual: string, expected: string): boolean {
 
 async function hasPendingCheckout(): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
-  const { data, error } = await createAdminClient()
-    .from("reservations")
-    .select("id, status, gotab_sync_status")
-    .or(
-      "payment_status.eq.pending,status.eq.pending_payment,notes.like.CUSTOMER_MODIFICATION:%",
-    )
-    .limit(100);
-  if (error) throw new Error(error.message);
-  return Boolean(
-    data?.some(
-      (reservation) =>
-        reservation.status !== "cancelled" ||
-        checkoutAmountFromSyncStatus(reservation.gotab_sync_status) !== null,
-    ),
-  );
+  const supabase = createAdminClient();
+  const checks = await Promise.all([
+    supabase
+      .from("reservations")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending_payment")
+      .eq("payment_status", "pending"),
+    supabase
+      .from("reservations")
+      .select("id", { count: "exact", head: true })
+      .like("notes", "CUSTOMER_MODIFICATION:%"),
+    supabase
+      .from("reservations")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "cancelled")
+      .eq("payment_status", "pending")
+      .like("gotab_sync_status", "%checkout_amount_cents=%"),
+    supabase
+      .from("reservations")
+      .select("id", { count: "exact", head: true })
+      .in("gotab_sync_status", [
+        "checkout_expiring",
+        "checkout_expired_sms_failed",
+      ]),
+  ]);
+  const failed = checks.find((check) => check.error);
+  if (failed?.error) throw new Error(failed.error.message);
+  return checks.some((check) => (check.count ?? 0) > 0);
 }
 
 export async function POST(request: NextRequest) {
@@ -48,11 +61,19 @@ export async function POST(request: NextRequest) {
     todayInVenue(),
     request.nextUrl.origin,
   );
+  const expiration =
+    result.errors.length === 0
+      ? await expireUnpaidCheckouts(request.nextUrl.origin)
+      : { expired: 0, notified: 0, notificationFailures: 0 };
   return NextResponse.json({
-    ok: result.errors.length === 0,
+    ok:
+      result.errors.length === 0 && expiration.notificationFailures === 0,
     tabsScanned: result.tabsScanned,
     matched: result.matched,
     updated: result.updated,
     errors: result.errors,
+    expired: expiration.expired,
+    expirationTextsSent: expiration.notified,
+    expirationTextFailures: expiration.notificationFailures,
   });
 }

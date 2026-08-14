@@ -82,3 +82,19 @@ export function buildGoTabLiteCheckoutUrl(
 
   return url.toString();
 }
+
+export function buildProtectedCheckoutUrl(
+  reservation: Reservation,
+  requestOrigin?: string,
+): string | null {
+  const base =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || requestOrigin?.trim() || "";
+  if (!base) return null;
+  const url = new URL("/api/gotab/checkout", stripTrailingSlash(base));
+  url.searchParams.set("id", reservation.id);
+  url.searchParams.set(
+    "token",
+    reservation.reservationToken ?? reservation.confirmationCode,
+  );
+  return url.toString();
+}

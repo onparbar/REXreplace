@@ -31,6 +31,7 @@ import {
 } from "@/lib/booking/checkout";
 import {
   checkoutAmountFromSyncStatus,
+  checkoutDeadlineFromSyncStatus,
   checkoutSyncStatus,
 } from "./checkout-state";
 import {
@@ -109,16 +110,37 @@ async function loadReservationsForMatching(): Promise<Reservation[]> {
     );
   }
   const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("reservations")
-    .select("*")
-    .or(
-      "payment_status.eq.pending,status.eq.pending_payment,notes.like.CUSTOMER_MODIFICATION:%",
-    )
-    .order("starts_at", { ascending: false })
-    .limit(200);
-  if (error) throw new Error(error.message);
-  return (data ?? [])
+  const queries = await Promise.all([
+    supabase
+      .from("reservations")
+      .select("*")
+      .eq("status", "pending_payment")
+      .order("starts_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("reservations")
+      .select("*")
+      .like("notes", "CUSTOMER_MODIFICATION:%")
+      .order("updated_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("reservations")
+      .select("*")
+      .eq("status", "cancelled")
+      .eq("payment_status", "pending")
+      .like("gotab_sync_status", "%checkout_amount_cents=%")
+      .order("created_at", { ascending: false })
+      .limit(200),
+  ]);
+  const failed = queries.find((query) => query.error);
+  if (failed?.error) throw new Error(failed.error.message);
+  const unique = new Map<string, ReservationRow>();
+  for (const query of queries) {
+    for (const row of query.data ?? []) {
+      unique.set((row as ReservationRow).id, row as ReservationRow);
+    }
+  }
+  return [...unique.values()]
     .map((row) => rowToReservation(row as ReservationRow))
     .filter(
       (reservation) =>
@@ -154,8 +176,15 @@ async function flagPaidConflict(reservation: Reservation): Promise<void> {
   const checkoutAmount = checkoutAmountFromSyncStatus(
     reservation.gotabSyncStatus,
   );
+  const checkoutDeadline = checkoutDeadlineFromSyncStatus(
+    reservation.gotabSyncStatus,
+  );
   const gotabSyncStatus = checkoutAmount
-    ? checkoutSyncStatus("paid_conflict_needs_staff", checkoutAmount)
+    ? checkoutSyncStatus(
+        "paid_conflict_needs_staff",
+        checkoutAmount,
+        checkoutDeadline,
+      )
     : "paid_conflict_needs_staff";
   if (!isSupabaseConfigured()) {
     demoUpdateReservation(reservation.id, { gotabSyncStatus });
@@ -203,7 +232,7 @@ async function applyGoTabUpdate(
     gotabSyncStatus?: string;
   } = {
     gotabTabUuid: tab.tabUuid ?? reservation.gotabTabUuid,
-    gotabReference: tab.tabUuid ?? reservation.gotabReference,
+    gotabReference: reservation.gotabReference ?? tab.tabUuid,
     gotabLastSyncAt: new Date().toISOString(),
     gotabSyncStatus: (() => {
       const state =
@@ -213,8 +242,11 @@ async function applyGoTabUpdate(
       const checkoutAmount = checkoutAmountFromSyncStatus(
         reservation.gotabSyncStatus,
       );
+      const checkoutDeadline = checkoutDeadlineFromSyncStatus(
+        reservation.gotabSyncStatus,
+      );
       return checkoutAmount
-        ? checkoutSyncStatus(state, checkoutAmount)
+        ? checkoutSyncStatus(state, checkoutAmount, checkoutDeadline)
         : state;
     })(),
   };

@@ -8,6 +8,7 @@ import { verifyGoTabWebhookSignature } from "@/lib/gotab/webhook";
 import { tabSatisfiesReservationPayment } from "@/lib/gotab/sync";
 import {
   checkoutAmountFromSyncStatus,
+  checkoutDeadlineFromSyncStatus,
   checkoutStateFromSyncStatus,
   checkoutSyncStatus,
 } from "@/lib/gotab/checkout-state";
@@ -129,8 +130,9 @@ describe("GoTab payment reconciliation", () => {
   });
 
   it("records the exact checkout charge independently of runtime config", () => {
-    const status = checkoutSyncStatus("checkout_created", 100);
+    const status = checkoutSyncStatus("checkout_created", 100, 123_456_789);
     expect(checkoutAmountFromSyncStatus(status)).toBe(100);
+    expect(checkoutDeadlineFromSyncStatus(status)).toBe(123_456_789);
     expect(checkoutStateFromSyncStatus(status)).toBe("checkout_created");
   });
 

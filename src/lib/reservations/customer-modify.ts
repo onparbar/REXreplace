@@ -29,10 +29,7 @@ import {
   parsePendingModification,
 } from "@/lib/reservations/modification-metadata";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import {
-  buildModificationPaymentSms,
-  buildModifiedBookingSms,
-} from "@/lib/sms/messages";
+import { buildModifiedBookingSms } from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -600,19 +597,6 @@ export async function addVipReservationAddons(
     if (!checkout.payUrl) {
       throw new Error("Online payment is not configured for VIP add-ons");
     }
-    const smsSent = await sendSms(
-      reservation.guestPhone,
-      buildModificationPaymentSms(
-        {
-          ...checkout.reservation,
-          notes,
-          vipAddon: encodedVipPackage,
-          priceCents: vipIncrease.package.totalCents,
-        },
-        vipIncrease.additionalAmountCents,
-        checkout.payUrl,
-      ),
-    );
     return {
       reservation: toCustomerReservation(checkout.reservation),
       date: operatingDayInVenue(reservation.startsAt),
@@ -624,7 +608,7 @@ export async function addVipReservationAddons(
       reason:
         "Your current VIP package stays in place until the add-on payment is complete.",
       payUrl: checkout.payUrl,
-      smsSent,
+      smsSent: false,
       emailSent: false,
       vipCatalog: catalog,
       vipPackage: vipIncrease.package,
@@ -759,14 +743,6 @@ export async function modifyReservation(
     if (!checkout.payUrl) {
       throw new Error("Online payment is not configured for reservation changes");
     }
-    const smsSent = await sendSms(
-      reservation.guestPhone,
-      buildModificationPaymentSms(
-        checkout.reservation,
-        quote.additionalAmountCents,
-        checkout.payUrl,
-      ),
-    );
     return {
       reservation: toCustomerReservation(checkout.reservation),
       date: day,
@@ -777,7 +753,7 @@ export async function modifyReservation(
       modifiable: false,
       reason: "Your current reservation remains active until the additional payment is complete.",
       payUrl: checkout.payUrl,
-      smsSent,
+      smsSent: false,
       emailSent: false,
     };
   } catch (error) {

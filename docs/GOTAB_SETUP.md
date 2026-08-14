@@ -22,12 +22,19 @@ Dashboard and the deployment environment, and never expose it in browser code.
 Checkout links are returned in GoTab lite mode so guests see the focused
 pay-in-full screen. The app also appends the guest phone and a post-payment
 return. By default the return performs an authoritative GoTab payment sync,
-sends the confirmation once, and redirects to `/checkin`. This path works even
-before GoTab enables webhook management for the location. To force a different
-confirmation page, set:
+sends the confirmation once, and redirects to `/payment-confirmed`. Website
+checkout opens GoTab without sending a duplicate payment-link SMS. Kiosk
+checkout still sends the link because the guest must pay on their phone.
+
+All new payment links first pass through `/api/gotab/checkout`, which rejects
+the link after the durable 10-minute hold deadline. The scheduled reconciliation
+checks GoTab before expiring an unpaid hold, then sends one expiration text that
+returns the guest to current availability. This path works even before GoTab
+enables webhook management for the location. To force a different GoTab return,
+set:
 
 ```env
-GOTAB_CHECKOUT_REDIRECT_URL=https://onparbookings.com/checkin
+GOTAB_CHECKOUT_REDIRECT_URL=https://onparbookings.com/api/gotab/return?id={id}&token={token}
 ```
 
 The redirect URL supports `{id}`, `{token}`, and `{confirmationCode}` placeholders.

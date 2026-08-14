@@ -280,6 +280,7 @@ export async function createKioskExtensionCheckout(input: {
     startsAt: selected.startsAt,
     durationMinutes: selected.durationMinutes,
     checkoutOrigin: input.checkoutOrigin,
+    sendPaymentLinkSms: true,
     excludeReservationId:
       selected.resourceCode === source.resourceCode ? source.id : undefined,
     notes: encodePendingKioskExtension({
