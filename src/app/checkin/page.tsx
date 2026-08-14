@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
 import Image from "next/image";
-import { BellRing, CalendarPlus2, ChevronLeft, Clock3 } from "lucide-react";
+import {
+  BellRing,
+  CalendarPlus2,
+  ChevronLeft,
+  Clock3,
+  RefreshCw,
+} from "lucide-react";
 import {
   formatKioskPhone,
   KioskPhoneKeypad,
@@ -280,6 +286,15 @@ export default function KaraokeCheckInPage() {
     <div
       className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}`}
     >
+      <button
+        type="button"
+        className="checkin-refresh"
+        aria-label="Refresh check-in"
+        title="Refresh check-in"
+        onClick={() => window.location.reload()}
+      >
+        <RefreshCw size={22} aria-hidden />
+      </button>
       <header className="checkin-header">
         <a
           href={VENUE_HOME_URL}

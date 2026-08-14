@@ -5,6 +5,7 @@ import {
   matchTabToReservation,
 } from "@/lib/gotab/match";
 import { verifyGoTabWebhookSignature } from "@/lib/gotab/webhook";
+import { tabSatisfiesReservationPayment } from "@/lib/gotab/sync";
 import { reservation } from "./support/reservation";
 
 const savedEnv = { ...process.env };
@@ -90,5 +91,34 @@ describe("GoTab webhook signatures", () => {
       .digest("hex");
     expect(verifyGoTabWebhookSignature(body, signature)).toBe(true);
     expect(verifyGoTabWebhookSignature(`${body} `, signature)).toBe(false);
+  });
+});
+
+describe("GoTab payment reconciliation", () => {
+  beforeEach(() => {
+    delete process.env.BOOKING_TEST_AMOUNT_CENTS;
+  });
+
+  it("does not treat a closed tab as paid without a successful payment", () => {
+    expect(
+      tabSatisfiesReservationPayment(reservation(), {
+        status: "CLOSED",
+        paymentsList: [],
+      }),
+    ).toBe(false);
+  });
+
+  it("requires the full amount for regular and incremental payments", () => {
+    const booking = reservation({ priceCents: 7_900 });
+    expect(
+      tabSatisfiesReservationPayment(booking, {
+        paymentsList: [{ totalAmount: 7_899 }],
+      }),
+    ).toBe(false);
+    expect(
+      tabSatisfiesReservationPayment(booking, {
+        paymentsList: [{ totalAmount: 7_900 }],
+      }),
+    ).toBe(true);
   });
 });

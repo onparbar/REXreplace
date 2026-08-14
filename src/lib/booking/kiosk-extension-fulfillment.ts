@@ -77,21 +77,19 @@ async function savePendingTarget(
 async function extendSourceReservation(
   source: Reservation,
   extension: Reservation,
+  targetEndsAt: string,
 ): Promise<Reservation> {
   if (source.resourceCode !== extension.resourceCode) {
     throw new Error("The paid extension does not match the active room");
   }
-  if (
-    parseISO(extension.startsAt).getTime() !==
-    parseISO(source.endsAt).getTime()
-  ) {
-    if (parseISO(source.endsAt) >= parseISO(extension.endsAt)) return source;
+  if (parseISO(source.endsAt) >= parseISO(targetEndsAt)) return source;
+  if (parseISO(extension.startsAt) < parseISO(source.endsAt)) {
     throw new Error(
       "The active booking changed while the extension was awaiting payment",
     );
   }
 
-  const endsAt = extension.endsAt;
+  const endsAt = targetEndsAt;
   const durationMinutes = differenceInMinutes(
     parseISO(endsAt),
     parseISO(source.startsAt),
@@ -157,14 +155,20 @@ export async function finalizePaidKioskExtension(
   const targetSingaExpiresAt =
     metadata.targetSingaExpiresAt ??
     addMinutes(
-      parseISO(session.expiresAt),
+      parseISO(session.expiresAt) > parseISO(extension.startsAt)
+        ? parseISO(session.expiresAt)
+        : parseISO(extension.startsAt),
       metadata.durationMinutes,
     ).toISOString();
   const persistedMetadata = metadata.targetSingaExpiresAt
     ? metadata
     : await savePendingTarget(extension, metadata, targetSingaExpiresAt);
 
-  const updatedSource = await extendSourceReservation(source, extension);
+  const updatedSource = await extendSourceReservation(
+    source,
+    extension,
+    targetSingaExpiresAt,
+  );
   await setStaffSingaSessionExpiration(
     updatedSource,
     session,

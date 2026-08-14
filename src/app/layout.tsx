@@ -24,6 +24,11 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/",
   },
+  icons: {
+    icon: "/images/on-par-tap-handle-black.png",
+    shortcut: "/images/on-par-tap-handle-black.png",
+    apple: "/images/on-par-tap-handle-black.png",
+  },
 };
 
 export default function RootLayout({

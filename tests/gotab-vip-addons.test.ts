@@ -20,6 +20,7 @@ vi.mock("@/lib/gotab/config", () => ({
 
 describe("GoTab VIP add-on checkout", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     mocks.getGoTabConfig.mockReturnValue({
       locationUuid: "location",
       notesPlatformKey: "onpar_reservations",
@@ -27,6 +28,7 @@ describe("GoTab VIP add-on checkout", () => {
     mocks.resolveGoTabMap.mockResolvedValue({
       productMap: {
         VIPL: { productUuid: "vip-product", depositProductUuid: "vip-deposit" },
+        P: { productUuid: "prime-product", depositProductUuid: "prime-deposit" },
       },
       depositSpotUuid: "deposit-spot",
     });
@@ -114,5 +116,21 @@ describe("GoTab VIP add-on checkout", () => {
         paymentsList: [{ totalAmount: 99_999, last4: "1234" }],
       }),
     ).toBe(false);
+  });
+
+  it("passes an exact custom karaoke charge through to GoTab", async () => {
+    const karaoke = reservation({
+      resourceCode: "P",
+      resourceName: "Prime",
+      priceCents: 7_900,
+    });
+
+    await createDepositTab(karaoke, 4_321, karaoke.guestPhone ?? undefined);
+
+    const [, init] = mocks.gotabRest.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      items: Array<{ unitPrice: number }>;
+    };
+    expect(body.items[0].unitPrice).toBe(4_321);
   });
 });

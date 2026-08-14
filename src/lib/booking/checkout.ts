@@ -12,6 +12,7 @@ import { displayBookingTotalCents, paymentChargeCents } from "@/lib/pricing";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import {
   bookingSlotsForResource,
+  intervalFitsVenueHours,
   overlapsExisting,
 } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
@@ -48,6 +49,7 @@ export type BookCheckoutInput = {
   checkoutOrigin?: string;
   excludeReservationId?: string;
   notes?: string | null;
+  allowUnalignedStart?: boolean;
 };
 
 export class BookingCheckoutInputError extends Error {}
@@ -132,15 +134,19 @@ async function persistReservation(
   const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
 
   const assertBookableSlot = (existing: Reservation[]) => {
-    const bookable = bookingSlotsForResource(
-      venueDay,
-      input.resourceCode,
-      input.durationMinutes,
-      existing,
-      { excludeReservationId: input.excludeReservationId },
-    ).some(
-      (slot) => slot.available && slot.startsAt === new Date(input.startsAt).toISOString(),
-    );
+    const bookable = input.allowUnalignedStart
+      ? intervalFitsVenueHours(venueDay, input.startsAt, endsAt)
+      : bookingSlotsForResource(
+          venueDay,
+          input.resourceCode,
+          input.durationMinutes,
+          existing,
+          { excludeReservationId: input.excludeReservationId },
+        ).some(
+          (slot) =>
+            slot.available &&
+            slot.startsAt === new Date(input.startsAt).toISOString(),
+        );
     if (!bookable) {
       throw new BookingCheckoutInputError(
         "Choose an available time during venue hours",

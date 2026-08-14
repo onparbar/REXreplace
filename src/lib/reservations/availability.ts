@@ -83,6 +83,32 @@ export type DatedAvailableSlot = AvailableSlot & {
   date: string;
 };
 
+export function intervalFitsVenueHours(
+  dayIso: string,
+  startsAt: string,
+  endsAt: string,
+  options?: { openHour?: number; closeHour?: number },
+): boolean {
+  const start = parseISO(startsAt);
+  const end = parseISO(endsAt);
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    end <= start
+  ) {
+    return false;
+  }
+
+  const openHour = options?.openHour ?? 11;
+  const closeHour =
+    options?.closeHour ?? (isWeekendRateDate(dayIso) ? 25 : 23);
+  return (
+    start >= venueDateTimeToUtc(dayIso, openHour) &&
+    end <= venueDateTimeToUtc(dayIso, closeHour) &&
+    operatingDayInVenue(startsAt) === dayIso
+  );
+}
+
 function addIsoDays(dayIso: string, days: number): string {
   const date = new Date(`${dayIso}T12:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);

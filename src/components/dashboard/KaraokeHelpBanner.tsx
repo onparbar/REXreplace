@@ -1,18 +1,54 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BellRing, Check } from "lucide-react";
 import type { KaraokeHelpAlert } from "@/lib/help-alerts";
+
+function playHelpDing() {
+  const AudioContextClass =
+    window.AudioContext ??
+    (window as typeof window & { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioContextClass) return;
+
+  const context = new AudioContextClass();
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(880, context.currentTime);
+  oscillator.frequency.exponentialRampToValueAtTime(
+    660,
+    context.currentTime + 0.32,
+  );
+  gain.gain.setValueAtTime(0.0001, context.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.22, context.currentTime + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.38);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start();
+  oscillator.stop(context.currentTime + 0.4);
+  oscillator.addEventListener("ended", () => void context.close(), {
+    once: true,
+  });
+  void context.resume().catch(() => context.close());
+}
 
 export function KaraokeHelpBanner() {
   const [alerts, setAlerts] = useState<KaraokeHelpAlert[]>([]);
   const [busy, setBusy] = useState(false);
+  const seenAlertIds = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     const response = await fetch("/api/help-alerts", { cache: "no-store" });
     if (!response.ok) return;
     const body = (await response.json()) as { alerts?: KaraokeHelpAlert[] };
-    setAlerts(body.alerts ?? []);
+    const nextAlerts = body.alerts ?? [];
+    const hasNewAlert = nextAlerts.some(
+      (alert) => !seenAlertIds.current.has(alert.id),
+    );
+    for (const alert of nextAlerts) seenAlertIds.current.add(alert.id);
+    if (hasNewAlert) playHelpDing();
+    setAlerts(nextAlerts);
   }, []);
 
   useEffect(() => {

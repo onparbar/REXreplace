@@ -23,6 +23,10 @@ import { matchTabToReservation } from "./match";
 import { resolveGoTabMap } from "./map-resolver";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
+import {
+  bookingCheckoutChargeCents,
+  checkoutChargeCents,
+} from "@/lib/booking/checkout";
 
 export type SyncResult = {
   date: string;
@@ -38,11 +42,10 @@ export function tabSatisfiesReservationPayment(
   tab: GoTabTabNode,
 ): boolean {
   const modification = parsePendingModification(reservation.notes);
-  if (modification?.modificationKind !== "vip_addons") {
-    return tabHasSuccessfulPayment(tab) || tab.status === "CLOSED";
-  }
-
-  if (!tab.tabUuid || tab.tabUuid !== reservation.gotabTabUuid) {
+  if (
+    modification?.modificationKind === "vip_addons" &&
+    (!tab.tabUuid || tab.tabUuid !== reservation.gotabTabUuid)
+  ) {
     return false;
   }
 
@@ -51,9 +54,12 @@ export function tabSatisfiesReservationPayment(
       total + Number(payment.totalAmount ?? payment.subtotal ?? 0),
     0,
   );
+  const expectedPaymentCents = modification
+    ? checkoutChargeCents(modification.additionalAmountCents)
+    : bookingCheckoutChargeCents(reservation);
   return (
     tabHasSuccessfulPayment(tab) &&
-    successfulPaymentCents >= modification.additionalAmountCents
+    successfulPaymentCents >= expectedPaymentCents
   );
 }
 

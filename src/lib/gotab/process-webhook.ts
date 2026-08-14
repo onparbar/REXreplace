@@ -2,10 +2,6 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { demoListReservations } from "@/lib/reservations/demo-store";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
-import {
-  markReservationPaid,
-  notifyBookingPaid,
-} from "@/lib/booking/fulfill-paid";
 import type { GoTabWebhookPayload } from "./webhook";
 import { syncGoTabForDay, syncGoTabPendingPayments } from "./sync";
 import { operatingDayInVenue, todayInVenue } from "@/lib/venue-time";
@@ -30,37 +26,20 @@ async function markPaidByTabUuid(tabUuid: string, requestOrigin?: string) {
   const reservation = await findReservationByTabUuid(tabUuid);
   if (!reservation) return { ok: false, reason: "no_linked_reservation" };
 
-  const pendingVipAddons =
-    parsePendingModification(reservation.notes)?.modificationKind ===
-    "vip_addons";
-  if (pendingVipAddons) {
-    await syncGoTabPendingPayments(
-      operatingDayInVenue(reservation.startsAt),
-      requestOrigin,
-    );
-    const refreshed = await findReservationByTabUuid(tabUuid);
-    const fulfilled =
-      parsePendingModification(refreshed?.notes)?.modificationKind !==
-      "vip_addons";
-    return fulfilled
-      ? { ok: true, reservationId: reservation.id }
-      : { ok: false, reason: "vip_addon_payment_not_fully_reconciled" };
-  }
-
-  const wasPaid = reservation.paymentStatus === "paid";
-  const pendingKioskExtension = Boolean(
-    parsePendingKioskExtension(reservation.notes),
+  await syncGoTabPendingPayments(
+    operatingDayInVenue(reservation.startsAt),
+    requestOrigin,
   );
-  const updated = await markReservationPaid(reservation.id, {
-    gotabTabUuid: tabUuid,
-    gotabSyncStatus: "webhook_paid",
-  });
+  const refreshed = await findReservationByTabUuid(tabUuid);
+  const fulfilled = Boolean(
+    refreshed?.paymentStatus === "paid" &&
+      !parsePendingModification(refreshed.notes) &&
+      !parsePendingKioskExtension(refreshed.notes),
+  );
 
-  if ((!wasPaid || pendingKioskExtension) && updated) {
-    await notifyBookingPaid(updated.id, requestOrigin);
-  }
-
-  return { ok: true, reservationId: reservation.id };
+  return fulfilled
+    ? { ok: true, reservationId: reservation.id }
+    : { ok: false, reason: "payment_not_fully_reconciled" };
 }
 
 export async function processGoTabWebhook(

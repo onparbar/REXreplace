@@ -1,5 +1,6 @@
 import "server-only";
 
+import { addMinutes } from "date-fns";
 import { resourceByCode } from "@/lib/constants";
 import { bookWithCheckout } from "@/lib/booking/checkout";
 import {
@@ -8,7 +9,10 @@ import {
 } from "@/lib/entertainment-schedule/client";
 import { normalizePhone, phonesMatch } from "@/lib/phone";
 import { displayBookingTotalCents, isWeekendRateDate } from "@/lib/pricing";
-import { availableSlotsForResource } from "@/lib/reservations/availability";
+import {
+  intervalFitsVenueHours,
+  overlapsExisting,
+} from "@/lib/reservations/availability";
 import {
   demoListAllReservations,
   demoListReservationsInRange,
@@ -39,6 +43,7 @@ export type KioskExtensionRoom = {
   resourceCode: string;
   resourceName: string;
   startsAt: string;
+  endsAt: string;
   startsAtLabel: string;
   durationMinutes: number;
   priceCents: number;
@@ -152,6 +157,27 @@ export function assertKioskExtensionDuration(durationMinutes: number): void {
   }
 }
 
+export function kioskExtensionInterval(
+  sourceEndsAt: string,
+  sessionExpiresAt: string,
+  durationMinutes: number,
+): { startsAt: string; endsAt: string } {
+  assertKioskExtensionDuration(durationMinutes);
+  const sourceEnd = new Date(sourceEndsAt);
+  const sessionEnd = new Date(sessionExpiresAt);
+  if (
+    Number.isNaN(sourceEnd.getTime()) ||
+    Number.isNaN(sessionEnd.getTime())
+  ) {
+    throw new Error("The current karaoke room timer is invalid");
+  }
+  const starts = sourceEnd > sessionEnd ? sourceEnd : sessionEnd;
+  return {
+    startsAt: starts.toISOString(),
+    endsAt: addMinutes(starts, durationMinutes).toISOString(),
+  };
+}
+
 export async function getKioskExtensionOptions(
   phone: string,
   durationMinutes: number,
@@ -160,13 +186,19 @@ export async function getKioskExtensionOptions(
   assertKioskExtensionDuration(durationMinutes);
   const source = await findExtensionSource(phone, now);
   const sourceSession = await findActiveSourceSession(source, now);
-  const starts = new Date(source.endsAt);
+  const interval = kioskExtensionInterval(
+    source.endsAt,
+    sourceSession.expiresAt,
+    durationMinutes,
+  );
+  const starts = new Date(interval.startsAt);
   if (starts <= now) {
     throw new Error(
       "This room's booked time has ended. Create a new reservation instead.",
     );
   }
-  const startsAt = starts.toISOString();
+  const startsAt = interval.startsAt;
+  const endsAt = interval.endsAt;
   const day = operatingDayInVenue(startsAt);
   const existing = await listExistingForDay(day);
   const closeHour = isWeekendRateDate(day) ? 25 : 23;
@@ -176,23 +208,24 @@ export async function getKioskExtensionOptions(
     !resource || resource.bookingType !== "karaoke"
       ? []
       : [resource].flatMap<KioskExtensionRoom>((room) => {
-          const available = availableSlotsForResource(
-            day,
-            room.code,
-            durationMinutes,
-            existing,
-            {
-              closeHour,
-              excludeReservationId:
-                room.code === source.resourceCode ? source.id : undefined,
-            },
-          ).some((slot) => slot.startsAt === startsAt);
+          const excludeReservationId =
+            room.code === source.resourceCode ? source.id : undefined;
+          const available =
+            intervalFitsVenueHours(day, startsAt, endsAt, { closeHour }) &&
+            !overlapsExisting(
+              existing,
+              room.code,
+              startsAt,
+              endsAt,
+              excludeReservationId,
+            );
           if (!available) return [];
           return [
             {
               resourceCode: room.code,
               resourceName: room.name,
               startsAt,
+              endsAt,
               startsAtLabel: formatVenueTime(starts),
               durationMinutes,
               priceCents: displayBookingTotalCents(
@@ -253,6 +286,8 @@ export async function createKioskExtensionCheckout(input: {
       sourceReservationId: options.sourceReservationId,
       sourceSessionId: options.sourceSessionId,
       durationMinutes: selected.durationMinutes,
+      targetSingaExpiresAt: selected.endsAt,
     }),
+    allowUnalignedStart: true,
   });
 }

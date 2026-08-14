@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { finalizePaidKioskExtension } from "@/lib/booking/kiosk-extension-fulfillment";
-import { assertKioskExtensionDuration } from "@/lib/booking/kiosk-extension";
+import {
+  assertKioskExtensionDuration,
+  kioskExtensionInterval,
+} from "@/lib/booking/kiosk-extension";
 import {
   demoActivateSinga,
   demoCreateReservation,
@@ -18,6 +21,8 @@ import {
   buildCheckoutBookingSms,
   buildKioskExtensionPaidSms,
 } from "@/lib/sms/messages";
+import { overlapsExisting } from "@/lib/reservations/availability";
+import { reservation } from "./support/reservation";
 
 const createdIds: string[] = [];
 
@@ -68,6 +73,55 @@ describe("kiosk paid extensions", () => {
     ).toBeNull();
   });
 
+  it("adds paid hours after the later reservation or live-room end", () => {
+    const interval = kioskExtensionInterval(
+      "2026-08-15T23:00:00.000Z",
+      "2026-08-15T23:07:00.000Z",
+      120,
+    );
+    expect(interval).toEqual({
+      startsAt: "2026-08-15T23:07:00.000Z",
+      endsAt: "2026-08-16T01:07:00.000Z",
+    });
+  });
+
+  it("preserves the 20-minute reset after the actual extended timer", () => {
+    const interval = kioskExtensionInterval(
+      "2026-08-15T22:00:00.000Z",
+      "2026-08-15T22:07:00.000Z",
+      60,
+    );
+    const atBoundary = reservation({
+      id: "next-at-boundary",
+      resourceCode: "P",
+      startsAt: "2026-08-15T23:27:00.000Z",
+      endsAt: "2026-08-16T00:27:00.000Z",
+    });
+    const oneMinuteTooSoon = reservation({
+      ...atBoundary,
+      id: "next-too-soon",
+      startsAt: "2026-08-15T23:26:00.000Z",
+      endsAt: "2026-08-16T00:26:00.000Z",
+    });
+
+    expect(
+      overlapsExisting(
+        [atBoundary],
+        "P",
+        interval.startsAt,
+        interval.endsAt,
+      ),
+    ).toBe(false);
+    expect(
+      overlapsExisting(
+        [oneMinuteTooSoon],
+        "P",
+        interval.startsAt,
+        interval.endsAt,
+      ),
+    ).toBe(true);
+  });
+
   it("moves paid time onto the active reservation and is retry-safe", async () => {
     useDemoStore();
     const startsAt = new Date(Date.now() - 30 * 60_000).toISOString();
@@ -104,8 +158,10 @@ describe("kiosk paid extensions", () => {
 
     const first = await finalizePaidKioskExtension(extension, metadata);
     const firstSessionExpiry = demoListSinga(source.id)[0].expiresAt;
-    expect(first.source.endsAt).toBe(extension.endsAt);
-    expect(first.source.durationMinutes).toBe(150);
+    expect(first.source.endsAt).toBe(firstSessionExpiry);
+    expect(new Date(first.source.endsAt).getTime()).toBeGreaterThanOrEqual(
+      new Date(extension.endsAt).getTime(),
+    );
     expect(isCompletedKioskExtension(demoGetReservation(extension.id)?.notes)).toBe(
       true,
     );
@@ -115,7 +171,7 @@ describe("kiosk paid extensions", () => {
       targetSingaExpiresAt: firstSessionExpiry,
     });
     expect(demoListSinga(source.id)[0].expiresAt).toBe(firstSessionExpiry);
-    expect(demoGetReservation(source.id)?.durationMinutes).toBe(150);
+    expect(demoGetReservation(source.id)?.endsAt).toBe(firstSessionExpiry);
   });
 
   it("uses extension-specific payment and completion instructions", () => {
