@@ -83,6 +83,11 @@ async function extendSourceReservation(
     throw new Error("The paid extension does not match the active room");
   }
   if (parseISO(source.endsAt) >= parseISO(targetEndsAt)) return source;
+  if (parseISO(extension.startsAt) < parseISO(source.endsAt)) {
+    throw new Error(
+      "The active booking changed while the extension was awaiting payment",
+    );
+  }
 
   const endsAt = targetEndsAt;
   const durationMinutes = differenceInMinutes(
@@ -147,32 +152,63 @@ export async function finalizePaidKioskExtension(
   const session = await loadSourceSession(source.id, metadata.sourceSessionId);
   if (!session) throw new Error("The active Singa room timer was not found");
 
-  const targetSingaExpiresAt =
-    metadata.targetSingaExpiresAt ??
-    addMinutes(new Date(), metadata.durationMinutes).toISOString();
-  if (!metadata.targetSingaExpiresAt) {
-    await savePendingTarget(extension, metadata, targetSingaExpiresAt);
+  const extensionStartsAt = parseISO(extension.startsAt);
+  const sourceEndsAt = parseISO(source.endsAt);
+  const sessionExpiresAt = parseISO(session.expiresAt);
+  if (
+    Number.isNaN(extensionStartsAt.getTime()) ||
+    Number.isNaN(sourceEndsAt.getTime()) ||
+    Number.isNaN(sessionExpiresAt.getTime())
+  ) {
+    throw new Error("The paid extension timing is invalid");
   }
 
-  const effectiveEndsAt = new Date(
-    Math.max(
-      parseISO(targetSingaExpiresAt).getTime(),
-      parseISO(source.endsAt).getTime(),
-      parseISO(session.expiresAt).getTime(),
-    ),
-  ).toISOString();
+  const targetSingaExpiresAt =
+    metadata.targetSingaExpiresAt ??
+    addMinutes(extensionStartsAt, metadata.durationMinutes).toISOString();
+  const target = parseISO(targetSingaExpiresAt);
+  const purchasedDurationMs = metadata.durationMinutes * 60_000;
+  if (
+    Number.isNaN(target.getTime()) ||
+    target.getTime() - extensionStartsAt.getTime() !== purchasedDurationMs
+  ) {
+    throw new Error(
+      "The paid extension does not contain the full purchased time",
+    );
+  }
+  const sourceAlreadyApplied = sourceEndsAt.getTime() === target.getTime();
+  const sessionAlreadyApplied =
+    sessionExpiresAt.getTime() === target.getTime();
+  const sourceChanged =
+    sourceEndsAt > extensionStartsAt && !sourceAlreadyApplied;
+  const sessionChanged =
+    sessionExpiresAt > extensionStartsAt && !sessionAlreadyApplied;
+  if (sourceChanged || sessionChanged) {
+    throw new Error(
+      "The active booking changed while the extension was awaiting payment",
+    );
+  }
+
+  const persistedMetadata = metadata.targetSingaExpiresAt
+    ? metadata
+    : await savePendingTarget(extension, metadata, targetSingaExpiresAt);
 
   const updatedSource = await extendSourceReservation(
     source,
     extension,
-    effectiveEndsAt,
+    targetSingaExpiresAt,
   );
-  await setStaffSingaSessionExpiration(
-    updatedSource,
-    session,
-    effectiveEndsAt,
-    !isSupabaseConfigured(),
-  );
+  if (!sessionAlreadyApplied) {
+    await setStaffSingaSessionExpiration(
+      updatedSource,
+      session,
+      persistedMetadata.targetSingaExpiresAt!,
+      !isSupabaseConfigured(),
+    );
+  }
   await completeExtensionReservation(extension, source.id);
-  return { source: updatedSource, applied: true };
+  return {
+    source: updatedSource,
+    applied: !(sourceAlreadyApplied && sessionAlreadyApplied),
+  };
 }
