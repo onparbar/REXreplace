@@ -386,13 +386,24 @@ export function CustomerBookingPage() {
           >
             <ChevronLeft size={22} />
           </button>
+        ) : isCheckInKioskBooking ? (
+          <a
+            href="/checkin"
+            className="customer-icon-btn"
+            aria-label="Back to check-in"
+            title="Back to check-in"
+          >
+            <ChevronLeft size={22} />
+          </a>
         ) : (
           <span className="customer-topbar-spacer" />
         )}
         <a
-          href={VENUE_HOME_URL}
+          href={isCheckInKioskBooking ? "/checkin" : VENUE_HOME_URL}
           className="customer-logo"
-          aria-label="On Par home"
+          aria-label={
+            isCheckInKioskBooking ? "Back to karaoke check-in" : "On Par home"
+          }
         >
           <Image
             src={VENUE_LOGO_URL}
