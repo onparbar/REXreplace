@@ -25,9 +25,9 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   icons: {
-    icon: "/images/on-par-tap-handle-black.png",
-    shortcut: "/images/on-par-tap-handle-black.png",
-    apple: "/images/on-par-tap-handle-black.png",
+    icon: "/images/on-par-tap-handle-black.png?v=2",
+    shortcut: "/images/on-par-tap-handle-black.png?v=2",
+    apple: "/images/on-par-tap-handle-black.png?v=2",
   },
 };
 
