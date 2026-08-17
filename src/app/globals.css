@@ -6910,6 +6910,10 @@ body:has(.customer-shell-room-rr) {
     padding: 1.35rem clamp(2rem, 6vw, 6rem) 1rem;
   }
 
+  .checkin-page-initial {
+    padding-top: clamp(4rem, 10vh, 7rem);
+  }
+
   .checkin-page > *,
   .checkin-page > .checkin-form {
     max-width: min(72vw, 760px);
@@ -7012,11 +7016,28 @@ body:has(.customer-shell-room-rr) {
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
-    padding-top: clamp(8rem, 25vh, 17rem);
+    padding-top: clamp(11rem, 31vh, 21rem);
   }
 
   .checkin-page-initial .checkin-logo {
-    margin-bottom: clamp(2.75rem, 5.5vh, 4rem);
+    margin-bottom: clamp(3.5rem, 7vh, 5rem);
+  }
+
+  .checkin-page-initial .checkin-help {
+    margin-top: auto;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 1200px) and (min-height: 700px) and (max-height: 999px) {
+  .checkin-page-initial {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-top: clamp(4.25rem, 9.5vh, 7.5rem);
+  }
+
+  .checkin-page-initial .checkin-logo {
+    margin-bottom: clamp(2rem, 4vh, 3rem);
   }
 
   .checkin-page-initial .checkin-help {
@@ -7220,15 +7241,61 @@ body:has(.customer-shell-room-rr) {
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
-    padding-top: clamp(12rem, 28vh, 32rem);
+    padding-top: clamp(14rem, 30.5vh, 36rem);
   }
 
   .checkin-page-initial .checkin-logo {
-    margin-bottom: clamp(3rem, 4.5vh, 5.5rem);
+    margin-bottom: clamp(4rem, 6vh, 7rem);
   }
 
   .checkin-page-initial .checkin-help {
     margin-top: auto;
+  }
+}
+
+/* Some kiosk lock apps expose the 31.5-inch portrait display as a 9:16
+   logical viewport below 600px wide, so mirror the tall-kiosk spacing there. */
+@media (orientation: portrait) and (max-width: 599px) and (min-aspect-ratio: 9/17) and (min-height: 650px) {
+  .checkin-page-initial {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-top: clamp(6.5rem, 19vh, 10rem);
+    padding-bottom: clamp(1.5rem, 4vh, 3rem);
+  }
+
+  .checkin-page-initial .checkin-header {
+    margin-bottom: clamp(1.8rem, 4vh, 3.5rem);
+  }
+
+  .checkin-page-initial .checkin-logo {
+    margin-bottom: clamp(2.25rem, 5.5vh, 4rem);
+  }
+
+  .checkin-page-initial .checkin-keypad-field input {
+    min-height: clamp(54px, 7.5vh, 64px);
+  }
+
+  .checkin-page-initial .checkin-keypad-grid {
+    gap: clamp(0.42rem, 1.1vh, 0.65rem);
+    margin: clamp(0.7rem, 1.4vh, 0.9rem) 0 clamp(0.8rem, 1.6vh, 1rem);
+  }
+
+  .checkin-page-initial .checkin-keypad-key {
+    min-height: clamp(54px, 7.2vh, 66px);
+  }
+
+  .checkin-page-initial .checkin-note {
+    margin-top: clamp(0.9rem, 2vh, 1.35rem);
+  }
+
+  .checkin-page-initial .checkin-help {
+    margin-top: auto;
+    padding-top: clamp(1.1rem, 2.6vh, 1.8rem);
+  }
+
+  .checkin-page-initial .checkin-extension {
+    margin-top: clamp(0.85rem, 2vh, 1.5rem);
   }
 }
 
