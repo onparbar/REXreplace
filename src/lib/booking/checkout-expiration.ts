@@ -10,6 +10,7 @@ import {
   checkoutDeadlineFromSyncStatus,
   checkoutStateFromSyncStatus,
 } from "@/lib/gotab/checkout-state";
+import { cancelUnpaidGoTabCheckout } from "@/lib/gotab/rest";
 import { buildExpiredCheckoutSms } from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import type { Reservation } from "@/lib/types/reservation";
@@ -18,6 +19,9 @@ export type CheckoutExpirationResult = {
   expired: number;
   notified: number;
   notificationFailures: number;
+  gotabVoided: number;
+  gotabVoidFailures: number;
+  paymentDetected: number;
 };
 
 export function checkoutDeadlineMs(reservation: Reservation): number {
@@ -122,7 +126,7 @@ async function claimExpiredCheckout(
 }
 
 async function finishExpirationNotification(
-  reservationId: string,
+  reservation: Reservation,
   claimedState: string,
   sent: boolean,
 ): Promise<void> {
@@ -134,9 +138,30 @@ async function finishExpirationNotification(
         : "checkout_expired_sms_failed",
       gotab_last_sync_at: new Date().toISOString(),
     })
-    .eq("id", reservationId)
+    .eq("id", reservation.id)
     .eq("gotab_sync_status", claimedState);
   if (error) throw new Error(error.message);
+}
+
+async function cancelLinkedGoTabCheckout(
+  reservation: Reservation,
+): Promise<"ready" | "payment_detected" | "failed" | "voided"> {
+  if (!reservation.gotabTabUuid) return "ready";
+  const expectedAmount =
+    checkoutAmountFromSyncStatus(reservation.gotabSyncStatus) ??
+    reservation.priceCents;
+  try {
+    const result = await cancelUnpaidGoTabCheckout(
+      reservation.gotabTabUuid,
+      expectedAmount,
+    );
+    if (result.outcome === "voided") return "voided";
+    if (result.outcome === "already_voided") return "ready";
+    if (result.outcome === "payment_detected") return "payment_detected";
+    return "failed";
+  } catch {
+    return "failed";
+  }
 }
 
 export async function expireUnpaidCheckouts(
@@ -147,6 +172,9 @@ export async function expireUnpaidCheckouts(
     expired: 0,
     notified: 0,
     notificationFailures: 0,
+    gotabVoided: 0,
+    gotabVoidFailures: 0,
+    paymentDetected: 0,
   };
   if (!isSupabaseConfigured()) return result;
 
@@ -167,6 +195,17 @@ export async function expireUnpaidCheckouts(
         continue;
       }
     }
+    const cancellation = await cancelLinkedGoTabCheckout(reservation);
+    if (cancellation === "payment_detected") {
+      result.paymentDetected += 1;
+      continue;
+    }
+    if (cancellation === "failed") {
+      result.gotabVoidFailures += 1;
+      continue;
+    }
+    if (cancellation === "voided") result.gotabVoided += 1;
+
     const claimed = retryNotification
       ? reservation
       : await claimExpiredCheckout(reservation);
@@ -180,8 +219,10 @@ export async function expireUnpaidCheckouts(
         )
       : true;
     await finishExpirationNotification(
-      claimed.id,
-      retryNotification ? (state ?? "checkout_expiring") : "checkout_expiring",
+      claimed,
+      retryNotification
+        ? claimed.gotabSyncStatus ?? state ?? "checkout_expiring"
+        : claimed.gotabSyncStatus ?? "checkout_expiring",
       sent,
     );
     if (sent) result.notified += 1;

@@ -64,16 +64,32 @@ export async function POST(request: NextRequest) {
   const expiration =
     result.errors.length === 0
       ? await expireUnpaidCheckouts(request.nextUrl.origin)
-      : { expired: 0, notified: 0, notificationFailures: 0 };
-  return NextResponse.json({
-    ok:
-      result.errors.length === 0 && expiration.notificationFailures === 0,
-    tabsScanned: result.tabsScanned,
-    matched: result.matched,
-    updated: result.updated,
-    errors: result.errors,
-    expired: expiration.expired,
-    expirationTextsSent: expiration.notified,
-    expirationTextFailures: expiration.notificationFailures,
-  });
+      : {
+          expired: 0,
+          notified: 0,
+          notificationFailures: 0,
+          gotabVoided: 0,
+          gotabVoidFailures: 0,
+          paymentDetected: 0,
+        };
+  const ok =
+    result.errors.length === 0 &&
+    expiration.notificationFailures === 0 &&
+    expiration.gotabVoidFailures === 0;
+  return NextResponse.json(
+    {
+      ok,
+      tabsScanned: result.tabsScanned,
+      matched: result.matched,
+      updated: result.updated,
+      errors: result.errors,
+      expired: expiration.expired,
+      expirationTextsSent: expiration.notified,
+      expirationTextFailures: expiration.notificationFailures,
+      gotabVoided: expiration.gotabVoided,
+      gotabVoidFailures: expiration.gotabVoidFailures,
+      paymentDetectedDuringExpiration: expiration.paymentDetected,
+    },
+    { status: ok ? 200 : 502 },
+  );
 }
