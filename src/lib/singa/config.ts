@@ -8,13 +8,17 @@ export function isSingaConfigured(): boolean {
 }
 
 export function getSingaConfig() {
+  const authUrl =
+    process.env.SINGA_AUTH_URL?.trim() ||
+    "https://admin.singa.com/api/auth/login";
+
   return {
     username: process.env.SINGA_USERNAME!.trim(),
     password: process.env.SINGA_PASSWORD!.trim(),
     apiHost: process.env.SINGA_API_HOST?.trim() || "api.singa.com",
-    authUrl:
-      process.env.SINGA_AUTH_URL?.trim() ||
-      "https://admin.singa.com/api/auth/token/",
+    authUrl,
+    authOrigin:
+      process.env.SINGA_AUTH_ORIGIN?.trim() || new URL(authUrl).origin,
     oauthScope: process.env.SINGA_OAUTH_SCOPE?.trim() || OAUTH_SCOPE,
   };
 }

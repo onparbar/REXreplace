@@ -2,24 +2,91 @@ import { getSingaConfig } from "./config";
 
 type SingaTokens = {
   access_token: string;
-  refresh_token: string;
+  refresh_token?: string;
   token_type: string;
   expiresAt: number;
 };
 
 let cachedTokens: SingaTokens | null = null;
+let loginPromise: Promise<SingaTokens> | null = null;
 
-async function login(): Promise<SingaTokens> {
+type SingaTokenPayload = {
+  access_token?: unknown;
+  refresh_token?: unknown;
+  token_type?: unknown;
+  expires_in?: unknown;
+};
+
+function isCurrentAdminLogin(authUrl: string): boolean {
+  try {
+    return new URL(authUrl).pathname.replace(/\/+$/, "") === "/api/auth/login";
+  } catch {
+    return false;
+  }
+}
+
+function parseTokens(
+  response: unknown,
+  fallbackTokenType = "Bearer",
+): SingaTokens {
+  const envelope = response as
+    | (SingaTokenPayload & { data?: SingaTokenPayload })
+    | null;
+  const payload = envelope?.data ?? envelope;
+  if (!payload || typeof payload.access_token !== "string") {
+    throw new Error("Singa login returned no access token");
+  }
+
+  const expiresIn =
+    typeof payload.expires_in === "number" && payload.expires_in > 0
+      ? payload.expires_in
+      : 3600;
+  const lifetimeMs = expiresIn * 1000;
+  const safetyWindowMs = Math.min(60_000, Math.floor(lifetimeMs / 10));
+
+  return {
+    access_token: payload.access_token,
+    refresh_token:
+      typeof payload.refresh_token === "string"
+        ? payload.refresh_token
+        : undefined,
+    token_type:
+      typeof payload.token_type === "string"
+        ? payload.token_type
+        : fallbackTokenType,
+    expiresAt: Date.now() + lifetimeMs - safetyWindowMs,
+  };
+}
+
+async function performLogin(): Promise<SingaTokens> {
   const cfg = getSingaConfig();
+  const currentAdminLogin = isCurrentAdminLogin(cfg.authUrl);
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    "User-Agent": "OnParKaraoke/1.0",
+  };
+  if (currentAdminLogin) {
+    headers.Origin = cfg.authOrigin;
+    headers.Referer = `${cfg.authOrigin}/auth/login`;
+  }
+
   const res = await fetch(cfg.authUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      grant_type: "password",
-      username: cfg.username,
-      password: cfg.password,
-      scope: cfg.oauthScope,
-    }),
+    headers,
+    body: JSON.stringify(
+      currentAdminLogin
+        ? {
+            username: cfg.username,
+            password: cfg.password,
+          }
+        : {
+            grant_type: "password",
+            username: cfg.username,
+            password: cfg.password,
+            scope: cfg.oauthScope,
+          },
+    ),
   });
 
   if (!res.ok) {
@@ -27,20 +94,20 @@ async function login(): Promise<SingaTokens> {
     throw new Error(`Singa login failed (${res.status}): ${text.slice(0, 200)}`);
   }
 
-  const data = (await res.json()) as {
-    access_token: string;
-    refresh_token: string;
-    token_type: string;
-    expires_in?: number;
-  };
-
-  cachedTokens = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token,
-    token_type: data.token_type || "Bearer",
-    expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 - 60_000,
-  };
+  cachedTokens = parseTokens(await res.json());
   return cachedTokens;
+}
+
+async function login(): Promise<SingaTokens> {
+  if (loginPromise) return loginPromise;
+
+  const pending = performLogin();
+  loginPromise = pending;
+  try {
+    return await pending;
+  } finally {
+    if (loginPromise === pending) loginPromise = null;
+  }
 }
 
 async function refreshTokens(tokens: SingaTokens): Promise<SingaTokens> {
@@ -59,19 +126,7 @@ async function refreshTokens(tokens: SingaTokens): Promise<SingaTokens> {
     return login();
   }
 
-  const data = (await res.json()) as {
-    access_token: string;
-    refresh_token: string;
-    token_type: string;
-    expires_in?: number;
-  };
-
-  cachedTokens = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token,
-    token_type: data.token_type || tokens.token_type,
-    expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 - 60_000,
-  };
+  cachedTokens = parseTokens(await res.json(), tokens.token_type);
   return cachedTokens;
 }
 
