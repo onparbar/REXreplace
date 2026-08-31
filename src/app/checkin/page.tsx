@@ -313,7 +313,7 @@ export default function KaraokeCheckInPage() {
             priority
           />
         </a>
-        <h1>Karaoke check-in</h1>
+        <h1>Private karaoke check-in</h1>
         <p>Enter the phone number used for your booking.</p>
       </header>
 
