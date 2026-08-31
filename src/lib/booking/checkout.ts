@@ -12,7 +12,7 @@ import {
 import { checkoutSyncStatus } from "@/lib/gotab/checkout-state";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
-import { displayBookingTotalCents, paymentChargeCents } from "@/lib/pricing";
+import { displayBookingTotalCents } from "@/lib/pricing";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import {
   bookingSlotsForResource,
@@ -95,19 +95,13 @@ export function reservationTotalCents(
 }
 
 export function checkoutChargeCents(totalOrDifferenceCents: number): number {
-  const testCents = Number(process.env.BOOKING_TEST_AMOUNT_CENTS);
-  if (testCents > 0) return testCents;
   return totalOrDifferenceCents;
 }
 
 export function bookingCheckoutChargeCents(
-  reservation: Pick<Reservation, "bookingType" | "priceCents">,
+  reservation: Pick<Reservation, "priceCents">,
 ): number {
-  return paymentChargeCents(
-    reservation.bookingType,
-    reservation.priceCents,
-    Number(process.env.BOOKING_TEST_AMOUNT_CENTS),
-  );
+  return reservation.priceCents;
 }
 
 async function persistReservation(

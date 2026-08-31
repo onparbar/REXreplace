@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCheckoutBookingSms,
   buildExpiredCheckoutSms,
+  buildExpiredVipAddonCheckoutSms,
   buildModifiedBookingSms,
   buildPaidBookingSms,
   buildRoomStartedSms,
@@ -60,6 +61,17 @@ describe("customer messages", () => {
     expect(message).not.toContain("pay.example");
   });
 
+  it("keeps the original VIP booking when an add-on checkout expires", () => {
+    const message = buildExpiredVipAddonCheckoutSms(
+      "https://booking.example",
+    );
+    expect(message).toContain("VIP add-on checkout expired");
+    expect(message).toContain(
+      "original paid VIP reservation and package are unchanged",
+    );
+    expect(message).not.toContain("time is no longer held");
+  });
+
   it("uses the self-start flow in karaoke confirmation emails", () => {
     const email = buildBookingConfirmationEmail({
       reservation: reservation(),
@@ -101,5 +113,4 @@ describe("customer messages", () => {
     expect(paid).toContain("/modify?id=");
     expect(paid).toContain("existing items, section, date, and time cannot be changed");
   });
-
 });

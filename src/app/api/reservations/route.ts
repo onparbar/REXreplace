@@ -41,6 +41,7 @@ import {
   filterPastStaffReservations,
   MIN_STAFF_SEARCH_LENGTH,
 } from "@/lib/reservations/staff-search";
+import { displayBookingTotalCents } from "@/lib/pricing";
 
 export async function GET(req: NextRequest) {
   const unauthorized = await requireStaffApi(req);
@@ -344,10 +345,12 @@ export async function POST(req: NextRequest) {
   }
 
   const endsAt = addMinutes(new Date(startsAt), durationMinutes).toISOString();
-  const priceCents = Math.round(
-    (resource.hourlyRateCents * durationMinutes) / 60,
-  );
   const venueDay = operatingDayInVenue(startsAt);
+  const priceCents = displayBookingTotalCents(
+    resource,
+    venueDay,
+    durationMinutes / 60,
+  );
   let imported;
   try {
     imported = (await getImportedSchedule(venueDay, venueDay)).reservations;

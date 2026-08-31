@@ -3,6 +3,11 @@ import { encodePendingModification } from "@/lib/reservations/modification-metad
 import { createDepositTab } from "@/lib/gotab/rest";
 import { reservation } from "./support/reservation";
 import { tabSatisfiesReservationPayment } from "@/lib/gotab/sync";
+import {
+  buildVipPackage,
+  encodeVipPackage,
+  EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+} from "@/lib/vip-package";
 
 const mocks = vi.hoisted(() => ({
   gotabRest: vi.fn(),
@@ -79,6 +84,47 @@ describe("GoTab VIP add-on checkout", () => {
       vip_additions: "1x Wings",
       additional_amount_cents: 15_210,
     });
+  });
+
+  it("sends the full VIP package, sales tax, and gratuity total to GoTab", async () => {
+    const vipPackage = buildVipPackage(
+      {
+        foodItems: [],
+        dessertQuantity: 0,
+        miniGolfQuantity: 0,
+        drinkCardCents: 50_000,
+      },
+      EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+    );
+    const vip = reservation({
+      bookingType: "vip",
+      resourceCode: "VIPL",
+      resourceName: "VIP 2",
+      priceCents: vipPackage.totalCents,
+      vipAddon: encodeVipPackage(vipPackage),
+    });
+
+    await createDepositTab(
+      vip,
+      vipPackage.totalCents,
+      vip.guestPhone ?? undefined,
+    );
+
+    const [, init] = mocks.gotabRest.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      items: Array<{
+        name: string;
+        unitPrice: number;
+        notes: Record<string, Record<string, unknown>>;
+      }>;
+    };
+    expect(body.items[0].unitPrice).toBe(63_375);
+    expect(body.items[0].name).toContain("$500.00 package");
+    expect(body.items[0].name).toContain("$33.75 tax");
+    expect(body.items[0].name).toContain("$100.00 gratuity");
+    expect(body.items[0].notes.onpar_reservations.vip_pricing).toContain(
+      "Total: $633.75",
+    );
   });
 
   it("does not fulfill a closed VIP add-on tab with an insufficient payment", () => {

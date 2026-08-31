@@ -10,8 +10,10 @@ import {
   resourcePublicName,
 } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
+import { displayBookingTotalCents } from "@/lib/pricing";
 import type { Reservation, VipAddonCode } from "@/lib/types/reservation";
 import { VIP_ADDONS } from "@/lib/vip-addons";
+import { operatingDayInVenue } from "@/lib/venue-time";
 
 type Props = {
   open: boolean;
@@ -147,7 +149,11 @@ export function StaffBookingModal({
 
   const estimatedTotal = resource
     ? formatMoney(
-        Math.round((resource.hourlyRateCents * durationHours * 60) / 60),
+        displayBookingTotalCents(
+          resource,
+          operatingDayInVenue(startIso),
+          durationHours,
+        ),
       )
     : null;
 

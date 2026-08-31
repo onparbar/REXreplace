@@ -529,6 +529,10 @@ export function ModifyReservationClient({
                     {formatMoney(payload.quote.additionalAmountCents)}
                   </strong>
                 </div>
+                <p className="section-note">
+                  Moving to a lower-priced room or time does not include a
+                  refund or credit.
+                </p>
 
                 {error && <p className="form-error">{error}</p>}
                 <button

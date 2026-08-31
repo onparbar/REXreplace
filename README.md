@@ -33,10 +33,9 @@ OpenNext builds the Next.js app for Cloudflare Workers. Use
 Cloudflare secrets; `.dev.vars`, `.env`, and `.env.local` are local-only and
 must not be committed.
 
-`BOOKING_TEST_AMOUNT_CENTS` must remain unset in production. The public
-Supabase check is `/api/health/supabase`; the GoTab, Singa, reservations, and
-room-status checks require a valid staff session. A healthy Singa check reports
-five mapped devices without exposing their identifiers.
+The public Supabase check is `/api/health/supabase`; the GoTab, Singa,
+reservations, and room-status checks require a valid staff session. A healthy
+Singa check reports five mapped devices without exposing their identifiers.
 
 ## Database
 
@@ -76,8 +75,9 @@ in `supabase/migrations` in filename order. New installs may start from
    [docs/GOTAB_SETUP.md](docs/GOTAB_SETUP.md).
 5. Confirm `/api/health/supabase`, staff login, EventHost schedule health,
    GoTab catalog, and Singa room-status reads.
-6. Keep `BOOKING_TEST_AMOUNT_CENTS` only while test-dollar karaoke checkout is
-   intentionally enabled. VIP checkout always charges its calculated total.
+6. Confirm a weekday karaoke quote, a Friday/Saturday karaoke quote, and a VIP
+   quote before publishing. Production checkout always charges the calculated
+   amount.
 
 ## Integration docs
 

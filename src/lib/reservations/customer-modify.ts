@@ -43,6 +43,7 @@ import {
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
+import { modificationPriceQuote } from "@/lib/pricing";
 import {
   buildVipPackageIncrease,
   encodeVipPackage,
@@ -201,7 +202,7 @@ function validateSelection(
   return resource;
 }
 
-function quoteChange(
+export function quoteCustomerReservationChange(
   reservation: Reservation,
   resourceCode: string,
   startsAt: string,
@@ -216,26 +217,20 @@ function quoteChange(
   if (!currentResource) throw new Error("The current room is no longer available");
 
   const vipPackage = parseVipPackage(reservation.vipAddon);
-  const previousTotalCents =
-    vipPackage?.totalCents ??
-    reservationTotalCents(
-      currentResource,
-      reservation.startsAt,
-      reservation.durationMinutes,
-    );
+  const previousTotalCents = vipPackage?.totalCents ?? reservation.priceCents;
   const nextTotalCents =
     vipPackage && nextResource.bookingType === "vip"
       ? vipPackage.totalCents
       : reservationTotalCents(nextResource, startsAt, durationMinutes);
-  const additionalAmountCents = Math.max(
-    0,
-    nextTotalCents - previousTotalCents,
-  );
-  return {
+  const pricing = modificationPriceQuote(
     previousTotalCents,
     nextTotalCents,
-    additionalAmountCents,
-    paymentRequired: additionalAmountCents > 0,
+  );
+  return {
+    previousTotalCents: pricing.previousPaidCents,
+    nextTotalCents: pricing.nextRetailCents,
+    additionalAmountCents: pricing.additionalAmountCents,
+    paymentRequired: pricing.additionalAmountCents > 0,
   };
 }
 
@@ -388,7 +383,10 @@ async function createPendingReplacement(
       vipBookingKind: reservation.vipBookingKind,
     });
     return (
-      demoUpdateReservation(created.id, { priceCents: quote.nextTotalCents }) ??
+      demoUpdateReservation(created.id, {
+        priceCents:
+          quote.previousTotalCents + quote.additionalAmountCents,
+      }) ??
       created
     );
   }
@@ -407,7 +405,7 @@ async function createPendingReplacement(
       starts_at: change.startsAt,
       ends_at: nextEndsAt,
       duration_minutes: change.durationMinutes,
-      price_cents: quote.nextTotalCents,
+      price_cents: quote.previousTotalCents + quote.additionalAmountCents,
       payment_status: "pending",
       status: "pending_payment",
       notes,
@@ -495,7 +493,7 @@ export async function loadCustomerModifyReservation(
     resourceCode,
     durationMinutes,
     slots,
-    quote: quoteChange(
+    quote: quoteCustomerReservationChange(
       reservation,
       resourceCode,
       quoteStartsAt,
@@ -695,7 +693,7 @@ export async function modifyReservation(
     resourceCode: nextResource.code,
     durationMinutes: change.durationMinutes,
   };
-  const quote = quoteChange(
+  const quote = quoteCustomerReservationChange(
     reservation,
     nextResource.code,
     startsAt,
@@ -708,7 +706,7 @@ export async function modifyReservation(
       demo,
       normalizedChange,
       nextEndsAt,
-      quote.nextTotalCents,
+      quote.previousTotalCents,
     );
     const sent = await sendUpdatedConfirmation(updated, requestOrigin);
     const payload = await loadCustomerModifyReservation(
