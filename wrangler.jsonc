@@ -19,7 +19,6 @@
   },
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://onparbookings.com",
-    "BOOKING_TEST_AMOUNT_CENTS": "100",
     "VENUE_NAME": "On Par Entertainment",
     "VENUE_TIME_ZONE": "America/New_York"
   },

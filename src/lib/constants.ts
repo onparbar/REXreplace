@@ -49,7 +49,6 @@ export function staffBookingDurationRangeForResources(
     maxHours: Math.min(...ranges.map((range) => range.maxHours)),
   };
 }
-
 /** In-app catalog when Supabase is not configured (demo mode). */
 export const RESOURCES: ResourceDef[] = [
   {

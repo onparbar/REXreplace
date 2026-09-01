@@ -1,8 +1,9 @@
 import { addMinutes, parseISO } from "date-fns";
 import { RESOURCES } from "@/lib/constants";
+import { displayBookingTotalCents } from "@/lib/pricing";
 import { generateConfirmationCode, normalizeSingaCode } from "@/lib/reservations/codes";
 import { loadDemoSnapshot, saveDemoSnapshot } from "@/lib/reservations/demo-persist";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue, reservationDayInVenue } from "@/lib/venue-time";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 
 /** In-memory store when Supabase is not configured. Persisted to .data/ between restarts. */
@@ -128,8 +129,10 @@ export function demoCreateReservation(input: {
 
   const starts = new Date(input.startsAt);
   const ends = addMinutes(starts, input.durationMinutes);
-  const priceCents = Math.round(
-    (resource.hourlyRateCents * input.durationMinutes) / 60,
+  const priceCents = displayBookingTotalCents(
+    resource,
+    operatingDayInVenue(starts.toISOString()),
+    input.durationMinutes / 60,
   );
 
   const id = crypto.randomUUID();

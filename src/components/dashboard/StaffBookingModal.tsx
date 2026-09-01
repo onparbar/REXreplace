@@ -11,7 +11,9 @@ import {
   staffBookingDurationRangeForResources,
 } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
+import { displayBookingTotalCents } from "@/lib/pricing";
 import type { Reservation } from "@/lib/types/reservation";
+import { operatingDayInVenue } from "@/lib/venue-time";
 
 type Props = {
   open: boolean;
@@ -185,7 +187,12 @@ export function StaffBookingModal({
     ? formatMoney(
         selectedResources.reduce(
           (total, resource) =>
-            total + Math.round(resource.hourlyRateCents * durationHours),
+            total +
+            displayBookingTotalCents(
+              resource,
+              operatingDayInVenue(startIso),
+              durationHours,
+            ),
           0,
         ),
       )

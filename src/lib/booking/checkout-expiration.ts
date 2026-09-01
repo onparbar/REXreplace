@@ -11,7 +11,10 @@ import {
   checkoutStateFromSyncStatus,
 } from "@/lib/gotab/checkout-state";
 import { cancelUnpaidGoTabCheckout } from "@/lib/gotab/rest";
-import { buildExpiredCheckoutSms } from "@/lib/sms/messages";
+import {
+  buildExpiredCheckoutSms,
+  buildExpiredVipAddonCheckoutSms,
+} from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
 import type { Reservation } from "@/lib/types/reservation";
 
@@ -49,6 +52,23 @@ export function checkoutIsExpired(
     checkoutIsAwaitingPayment(reservation) &&
     now.getTime() >= checkoutDeadlineMs(reservation)
   );
+}
+
+export function expirationClaimUpdate(
+  reservation: Reservation,
+  now = new Date(),
+): Record<string, unknown> {
+  const modification = parsePendingModification(reservation.notes);
+  const update: Record<string, unknown> = {
+    gotab_sync_status: "checkout_expiring",
+    gotab_last_sync_at: now.toISOString(),
+  };
+  if (modification?.modificationKind === "vip_addons") {
+    update.notes = modification.previousNotes ?? null;
+  } else {
+    update.status = "cancelled";
+  }
+  return update;
 }
 
 async function loadExpirationCandidates(): Promise<Reservation[]> {
@@ -99,17 +119,7 @@ async function loadExpirationCandidates(): Promise<Reservation[]> {
 async function claimExpiredCheckout(
   reservation: Reservation,
 ): Promise<Reservation | null> {
-  const modification = parsePendingModification(reservation.notes);
-  const isVipAddOn = modification?.modificationKind === "vip_addons";
-  const update: Record<string, unknown> = {
-    gotab_sync_status: "checkout_expiring",
-    gotab_last_sync_at: new Date().toISOString(),
-  };
-  if (isVipAddOn) {
-    update.notes = modification.previousNotes ?? null;
-  } else {
-    update.status = "cancelled";
-  }
+  const update = expirationClaimUpdate(reservation);
 
   let query = createAdminClient()
     .from("reservations")
@@ -180,6 +190,9 @@ export async function expireUnpaidCheckouts(
 
   const candidates = await loadExpirationCandidates();
   for (const reservation of candidates) {
+    const isVipAddOn =
+      parsePendingModification(reservation.notes)?.modificationKind ===
+      "vip_addons";
     const state = checkoutStateFromSyncStatus(reservation.gotabSyncStatus);
     const durableDeadline = checkoutDeadlineFromSyncStatus(
       reservation.gotabSyncStatus,
@@ -215,7 +228,9 @@ export async function expireUnpaidCheckouts(
     const sent = claimed.guestPhone
       ? await sendSms(
           claimed.guestPhone,
-          buildExpiredCheckoutSms(requestOrigin),
+          isVipAddOn
+            ? buildExpiredVipAddonCheckoutSms(requestOrigin)
+            : buildExpiredCheckoutSms(requestOrigin),
         )
       : true;
     await finishExpirationNotification(

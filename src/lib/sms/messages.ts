@@ -86,6 +86,19 @@ export function buildExpiredCheckoutSms(requestOrigin?: string): string {
   ]);
 }
 
+export function buildExpiredVipAddonCheckoutSms(
+  requestOrigin?: string,
+): string {
+  const base = publicAppBaseUrl(requestOrigin);
+  return smsLines([
+    `${venueName()}: your 10-minute VIP add-on checkout expired.`,
+    "No additional items were charged or added. Your original paid VIP reservation and package are unchanged.",
+    "Use your reservation modification link to try again more than 24 hours before your start time:",
+    base,
+    "Reply STOP to opt out.",
+  ]);
+}
+
 export function buildKioskExtensionPaidSms(
   reservation: Reservation,
   addedMinutes: number,

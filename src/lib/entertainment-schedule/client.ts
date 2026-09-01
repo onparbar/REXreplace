@@ -56,6 +56,7 @@ export type ImportedScheduleResult = {
 };
 
 const scheduleCache = new Map<string, CachedSchedule>();
+const scheduleRequests = new Map<string, Promise<ImportedScheduleResult>>();
 
 function isIsoDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -203,7 +204,7 @@ async function getImportedScheduleChunk(
     return { reservations: [], health: "unconfigured", fetchedAt: null };
   }
 
-  const key = `${from}:${to}`;
+  const key = `${endpoint}|${from}:${to}`;
   const cached = scheduleCache.get(key);
   if (cached && Date.now() - cached.fetchedAt < FRESH_FOR_MS) {
     return {
@@ -213,43 +214,53 @@ async function getImportedScheduleChunk(
     };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  const pending = scheduleRequests.get(key);
+  if (pending) return pending;
 
-  try {
-    const url = new URL(endpoint);
-    url.searchParams.set("from", from);
-    url.searchParams.set("to", to);
-    const response = await fetch(url, {
-      cache: "no-store",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    });
+  const request = (async (): Promise<ImportedScheduleResult> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+    try {
+      const url = new URL(endpoint);
+      url.searchParams.set("from", from);
+      url.searchParams.set("to", to);
+      const response = await fetch(url, {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
 
-    if (!response.ok) {
-      throw new Error(`Entertainment schedule request failed (${response.status})`);
-    }
+      if (!response.ok) {
+        throw new Error(`Entertainment schedule request failed (${response.status})`);
+      }
 
-    const reservations = parsePayload(await response.json());
-    const fetchedAt = Date.now();
-    scheduleCache.set(key, { fetchedAt, reservations });
-    return {
-      reservations,
-      health: "fresh",
-      fetchedAt: new Date(fetchedAt).toISOString(),
-    };
-  } catch (error) {
-    if (cached) {
+      const reservations = parsePayload(await response.json());
+      const fetchedAt = Date.now();
+      scheduleCache.set(key, { fetchedAt, reservations });
       return {
-        reservations: cached.reservations,
-        health: "stale",
-        fetchedAt: new Date(cached.fetchedAt).toISOString(),
+        reservations,
+        health: "fresh",
+        fetchedAt: new Date(fetchedAt).toISOString(),
       };
+    } catch (error) {
+      if (cached) {
+        return {
+          reservations: cached.reservations,
+          health: "stale",
+          fetchedAt: new Date(cached.fetchedAt).toISOString(),
+        };
+      }
+      const message = error instanceof Error ? error.message : "Unknown error";
+      throw new Error(`Entertainment schedule is unavailable: ${message}`);
+    } finally {
+      clearTimeout(timeout);
     }
-    const message = error instanceof Error ? error.message : "Unknown error";
-    throw new Error(`Entertainment schedule is unavailable: ${message}`);
+  })();
+  scheduleRequests.set(key, request);
+  try {
+    return await request;
   } finally {
-    clearTimeout(timeout);
+    if (scheduleRequests.get(key) === request) scheduleRequests.delete(key);
   }
 }
 

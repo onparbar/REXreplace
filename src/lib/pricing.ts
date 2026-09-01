@@ -1,5 +1,4 @@
 import type { ResourceDef } from "@/lib/constants";
-import type { BookingType } from "@/lib/types/reservation";
 
 const WEEKEND_KARAOKE_RATES_CENTS: Partial<Record<string, number>> = {
   DI: 7900,
@@ -42,11 +41,36 @@ export function displayBookingTotalCents(
   return Math.round(displayHourlyRateCents(resource, dateIso) * durationHours);
 }
 
-export function paymentChargeCents(
-  bookingType: BookingType,
-  totalCents: number,
-  testAmountCents: number,
-): number {
-  if (bookingType === "vip") return totalCents;
-  return testAmountCents > 0 ? testAmountCents : totalCents;
+export type ModificationPriceQuote = {
+  previousPaidCents: number;
+  nextRetailCents: number;
+  additionalAmountCents: number;
+  retainedPaidCents: number;
+};
+
+function validPriceCents(value: number, label: string): number {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`${label} must be a non-negative amount`);
+  }
+  return Math.round(value);
+}
+
+/**
+ * A lower-priced change never creates a refund or credit. The amount already
+ * paid remains attached to the reservation and only a positive difference is
+ * charged.
+ */
+export function modificationPriceQuote(
+  previousPaidCents: number,
+  nextRetailCents: number,
+): ModificationPriceQuote {
+  const previous = validPriceCents(previousPaidCents, "Previous payment");
+  const next = validPriceCents(nextRetailCents, "Updated reservation price");
+  const additionalAmountCents = Math.max(0, next - previous);
+  return {
+    previousPaidCents: previous,
+    nextRetailCents: next,
+    additionalAmountCents,
+    retainedPaidCents: previous + additionalAmountCents,
+  };
 }

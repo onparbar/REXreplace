@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { entertainmentScheduleChunks } from "@/lib/entertainment-schedule/client";
 import { requireStaffApi } from "@/lib/staff-request";
@@ -10,6 +10,7 @@ import {
 const savedEnv = { ...process.env };
 afterEach(() => {
   process.env = { ...savedEnv };
+  vi.unstubAllGlobals();
 });
 
 describe("external integration boundaries", () => {
@@ -27,6 +28,32 @@ describe("external integration boundaries", () => {
     expect(() => entertainmentScheduleChunks("2026-08-02", "2026-08-01")).toThrow(
       "Invalid entertainment schedule date range",
     );
+  });
+
+  it("coalesces a cold burst into one EventHost request", async () => {
+    vi.resetModules();
+    process.env.ENTERTAINMENT_SCHEDULE_API_URL =
+      "https://eventhost.example/api/schedule";
+    process.env.ENTERTAINMENT_SCHEDULE_API_TOKEN = "test-token";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ reservations: [] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { getImportedSchedule } = await import(
+      "@/lib/entertainment-schedule/client"
+    );
+
+    const results = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        getImportedSchedule("2026-12-01", "2026-12-01"),
+      ),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(results).toHaveLength(25);
+    expect(results.every((result) => result.health === "fresh")).toBe(true);
   });
 
   it("requires the signed staff cookie for protected APIs", async () => {

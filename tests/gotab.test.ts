@@ -13,6 +13,10 @@ import {
   checkoutSyncStatus,
 } from "@/lib/gotab/checkout-state";
 import { reservation } from "./support/reservation";
+import {
+  bookingCheckoutChargeCents,
+  checkoutChargeCents,
+} from "@/lib/booking/checkout";
 
 const savedEnv = { ...process.env };
 afterEach(() => {
@@ -127,6 +131,14 @@ describe("GoTab payment reconciliation", () => {
         paymentsList: [{ totalAmount: 7_900 }],
       }),
     ).toBe(true);
+  });
+
+  it("always charges production totals even if an obsolete test variable exists", () => {
+    process.env.BOOKING_TEST_AMOUNT_CENTS = "100";
+    expect(checkoutChargeCents(7_900)).toBe(7_900);
+    expect(
+      bookingCheckoutChargeCents(reservation({ priceCents: 15_800 })),
+    ).toBe(15_800);
   });
 
   it("records the exact checkout charge independently of runtime config", () => {

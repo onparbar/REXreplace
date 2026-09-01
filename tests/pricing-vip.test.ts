@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { resourceByCode } from "@/lib/constants";
 import {
   displayBookingTotalCents,
+  displayHourlyRateCents,
   isWeekendRateDate,
-  paymentChargeCents,
+  modificationPriceQuote,
 } from "@/lib/pricing";
 import {
   buildVipPackage,
@@ -22,9 +23,45 @@ describe("karaoke and VIP pricing", () => {
     expect(displayBookingTotalCents(disco, "2026-08-16", 2)).toBe(7_800);
   });
 
-  it("never applies the karaoke test amount to VIP checkout", () => {
-    expect(paymentChargeCents("karaoke", 15_800, 100)).toBe(100);
-    expect(paymentChargeCents("vip", 62_000, 100)).toBe(62_000);
+  it("uses the full production rate matrix for every karaoke room", () => {
+    const rates = {
+      DI: { weekday: 3_900, weekend: 7_900 },
+      GR: { weekday: 3_900, weekend: 7_900 },
+      OR: { weekday: 3_500, weekend: 6_900 },
+      P: { weekday: 3_500, weekend: 6_900 },
+      RR: { weekday: 3_500, weekend: 6_900 },
+    } as const;
+
+    for (const [code, expected] of Object.entries(rates)) {
+      const resource = resourceByCode(code)!;
+      expect(displayHourlyRateCents(resource, "2026-08-13")).toBe(
+        expected.weekday,
+      );
+      expect(displayHourlyRateCents(resource, "2026-08-14")).toBe(
+        expected.weekend,
+      );
+      expect(displayHourlyRateCents(resource, "2026-08-15")).toBe(
+        expected.weekend,
+      );
+      expect(displayHourlyRateCents(resource, "2026-08-16")).toBe(
+        expected.weekday,
+      );
+    }
+  });
+
+  it("charges only upgrades and retains the paid amount after a downgrade", () => {
+    expect(modificationPriceQuote(7_900, 6_900)).toEqual({
+      previousPaidCents: 7_900,
+      nextRetailCents: 6_900,
+      additionalAmountCents: 0,
+      retainedPaidCents: 7_900,
+    });
+    expect(modificationPriceQuote(6_900, 7_900)).toEqual({
+      previousPaidCents: 6_900,
+      nextRetailCents: 7_900,
+      additionalAmountCents: 1_000,
+      retainedPaidCents: 7_900,
+    });
   });
 
   it("allows two identical platter choices and computes fees above the minimum", () => {
@@ -72,7 +109,6 @@ describe("karaoke and VIP pricing", () => {
     expect(vip.salesTaxCents).toBe(3_308);
     expect(vip.gratuityCents).toBe(12_680);
     expect(vip.totalCents).toBe(79_388);
-    expect(paymentChargeCents("vip", vip.totalCents, 100)).toBe(79_388);
 
     const changedQuantities = buildVipPackage(
       {
@@ -89,9 +125,6 @@ describe("karaoke and VIP pricing", () => {
     );
 
     expect(changedQuantities.totalCents).toBe(116_145);
-    expect(
-      paymentChargeCents("vip", changedQuantities.totalCents, 100),
-    ).toBe(116_145);
     expect(changedQuantities.totalCents).not.toBe(vip.totalCents);
   });
 
