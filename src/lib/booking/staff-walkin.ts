@@ -27,7 +27,7 @@ import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations"
 import { startStaffSingaSession } from "@/lib/singa/session";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
-import { displayBookingTotalCents } from "@/lib/pricing";
+import { staffBookingTotalCents } from "@/lib/pricing";
 
 export type StaffWalkInInput = {
   resourceCode: string;
@@ -175,7 +175,7 @@ async function persistWalkInReservation(
   const venueDay = operatingDayInVenue(startsAt);
   const priceCents = eventBooking
     ? 0
-    : displayBookingTotalCents(
+    : staffBookingTotalCents(
         resource,
         venueDay,
         input.durationMinutes / 60,

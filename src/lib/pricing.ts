@@ -1,4 +1,5 @@
 import type { ResourceDef } from "@/lib/constants";
+import { VIP_MINIMUM_SPEND_CENTS } from "@/lib/vip-package";
 
 const WEEKEND_KARAOKE_RATES_CENTS: Partial<Record<string, number>> = {
   DI: 7900,
@@ -39,6 +40,16 @@ export function displayBookingTotalCents(
   durationHours: number,
 ): number {
   return Math.round(displayHourlyRateCents(resource, dateIso) * durationHours);
+}
+
+export function staffBookingTotalCents(
+  resource: ResourceDef,
+  dateIso: string,
+  durationHours: number,
+): number {
+  return resource.bookingType === "vip"
+    ? VIP_MINIMUM_SPEND_CENTS
+    : displayBookingTotalCents(resource, dateIso, durationHours);
 }
 
 export type ModificationPriceQuote = {

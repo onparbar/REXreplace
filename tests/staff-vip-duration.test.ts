@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   RESOURCES,
+  resourceByCode,
   staffBookingDurationRange,
 } from "@/lib/constants";
+import { staffBookingTotalCents } from "@/lib/pricing";
 
 describe("staff VIP duration policy", () => {
   it("allows staff to reserve VIP seating for two through six hours", () => {
@@ -32,5 +34,12 @@ describe("staff VIP duration policy", () => {
         maxHours: 6,
       });
     }
+  });
+
+  it("records the $500 minimum for a paid VIP block at every staff duration", () => {
+    const vip = resourceByCode("VIPL")!;
+
+    expect(staffBookingTotalCents(vip, "2026-09-01", 2)).toBe(50_000);
+    expect(staffBookingTotalCents(vip, "2026-09-01", 6)).toBe(50_000);
   });
 });
