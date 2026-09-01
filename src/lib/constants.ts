@@ -4,6 +4,7 @@ export const VENUE_PHONE = "(937) 705-6024";
 export const VENUE_HOME_URL = "https://onparbar.com";
 export const VENUE_LOGO_URL = "/images/on-par-logo.png";
 export const VENUE_HERO_URL = "/images/customer-karaoke-hero.jpg";
+export const STAFF_VIP_MAX_BOOKING_HOURS = 6;
 
 export type ResourceDef = {
   code: string;
@@ -22,6 +23,19 @@ export type ResourceDef = {
   /** CSS gradient fallback when imageUrl is absent */
   imageGradient?: string;
 };
+
+export function staffBookingDurationRange(resource: ResourceDef): {
+  minHours: number;
+  maxHours: number;
+} {
+  return {
+    minHours: resource.minHours,
+    maxHours:
+      resource.bookingType === "vip"
+        ? STAFF_VIP_MAX_BOOKING_HOURS
+        : resource.maxHours,
+  };
+}
 
 /** In-app catalog when Supabase is not configured (demo mode). */
 export const RESOURCES: ResourceDef[] = [

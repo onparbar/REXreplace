@@ -8,6 +8,7 @@ import {
   RESOURCES,
   resourceByCode,
   resourcePublicName,
+  staffBookingDurationRange,
 } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
 import { displayBookingTotalCents } from "@/lib/pricing";
@@ -90,12 +91,13 @@ export function StaffBookingModal({
       const nextResourceCode =
         defaults?.resourceCode ?? RESOURCES[0]?.code ?? "DI";
       const nextResource = resourceByCode(nextResourceCode);
-      const minHours = nextResource?.minHours ?? 1;
-      const maxHours = nextResource?.maxHours ?? minHours;
+      const durationRange = nextResource
+        ? staffBookingDurationRange(nextResource)
+        : { minHours: 1, maxHours: 1 };
       const nextDuration = clampFullHourDuration(
-        defaults?.durationHours ?? minHours,
-        minHours,
-        maxHours,
+        defaults?.durationHours ?? durationRange.minHours,
+        durationRange.minHours,
+        durationRange.maxHours,
       );
 
       setResourceCode(nextResourceCode);
@@ -122,8 +124,13 @@ export function StaffBookingModal({
   useEffect(() => {
     if (!resource) return;
     const timer = window.setTimeout(() => {
+      const durationRange = staffBookingDurationRange(resource);
       setDurationHours((current) =>
-        clampFullHourDuration(current, resource.minHours, resource.maxHours),
+        clampFullHourDuration(
+          current,
+          durationRange.minHours,
+          durationRange.maxHours,
+        ),
       );
       setPartySize((current) =>
         Math.min(Math.max(current, resource.capacityMin), resource.capacityMax),
@@ -140,8 +147,13 @@ export function StaffBookingModal({
 
   const durationOptions = useMemo(() => {
     if (!resource) return [];
+    const durationRange = staffBookingDurationRange(resource);
     const options: number[] = [];
-    for (let h = Math.ceil(resource.minHours); h <= resource.maxHours; h += 1) {
+    for (
+      let h = Math.ceil(durationRange.minHours);
+      h <= durationRange.maxHours;
+      h += 1
+    ) {
       options.push(h);
     }
     return options;

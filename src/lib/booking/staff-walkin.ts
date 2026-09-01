@@ -1,5 +1,8 @@
 import { addMinutes } from "date-fns";
-import { resourceByCode } from "@/lib/constants";
+import {
+  resourceByCode,
+  staffBookingDurationRange,
+} from "@/lib/constants";
 import {
   getImportedSchedule,
   mergeImportedReservations,
@@ -189,8 +192,11 @@ export async function createStaffWalkIn(
     input.allowShortDuration === true &&
     resource.bookingType === "karaoke" &&
     input.singaMode === "staff_timer";
-  const minDurationMinutes = allowShortDuration ? 5 : resource.minHours * 60;
-  const maxDurationMinutes = resource.maxHours * 60;
+  const durationRange = staffBookingDurationRange(resource);
+  const minDurationMinutes = allowShortDuration
+    ? 5
+    : durationRange.minHours * 60;
+  const maxDurationMinutes = durationRange.maxHours * 60;
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes < minDurationMinutes ||
@@ -199,9 +205,9 @@ export async function createStaffWalkIn(
   ) {
     const minLabel = allowShortDuration
       ? "5 minutes"
-      : `${resource.minHours} hours`;
+      : `${durationRange.minHours} hours`;
     throw new Error(
-      `Duration must be in full hours between ${minLabel} and ${resource.maxHours} hours`,
+      `Duration must be in full hours between ${minLabel} and ${durationRange.maxHours} hours`,
     );
   }
 
