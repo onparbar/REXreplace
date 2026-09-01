@@ -1,7 +1,10 @@
 import "server-only";
 
 import { addMinutes } from "date-fns";
-import { resourceByCode } from "@/lib/constants";
+import {
+  KARAOKE_MAX_BOOKING_HOURS,
+  resourceByCode,
+} from "@/lib/constants";
 import { bookWithCheckout } from "@/lib/booking/checkout";
 import {
   getImportedSchedule,
@@ -150,7 +153,7 @@ export function assertKioskExtensionDuration(durationMinutes: number): void {
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes < 60 ||
-    durationMinutes > 240 ||
+    durationMinutes > KARAOKE_MAX_BOOKING_HOURS * 60 ||
     durationMinutes % 60 !== 0
   ) {
     throw new Error("Extra time must be selected in full-hour increments");

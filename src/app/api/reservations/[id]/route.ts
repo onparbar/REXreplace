@@ -17,6 +17,10 @@ import { endSingaSession } from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
+import {
+  rescheduleStaffReservation,
+  StaffRescheduleRequestError,
+} from "@/lib/reservations/staff-reschedule-server";
 
 const VALID_STATUSES = new Set([
   "pending_payment",
@@ -38,8 +42,56 @@ export async function PATCH(
   const body = await readJsonBody<{
     status?: string;
     paymentStatus?: string;
+    startsAt?: string;
+    resourceCode?: string;
+    expectedUpdatedAt?: string;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+
+  const isReschedule =
+    body.startsAt !== undefined ||
+    body.resourceCode !== undefined ||
+    body.expectedUpdatedAt !== undefined;
+  if (isReschedule) {
+    if (
+      body.status ||
+      body.paymentStatus ||
+      !body.startsAt ||
+      !body.resourceCode ||
+      !body.expectedUpdatedAt
+    ) {
+      return NextResponse.json(
+        { error: "Choose a valid room and time to move this reservation" },
+        { status: 400 },
+      );
+    }
+
+    try {
+      const reservation = await rescheduleStaffReservation(id, {
+        startsAt: body.startsAt,
+        resourceCode: body.resourceCode,
+        expectedUpdatedAt: body.expectedUpdatedAt,
+      });
+      return NextResponse.json({ reservation });
+    } catch (error) {
+      if (error instanceof StaffRescheduleRequestError) {
+        return NextResponse.json(
+          { error: error.message },
+          { status: error.status },
+        );
+      }
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not move reservation",
+        },
+        { status: 500 },
+      );
+    }
+  }
+
   if (
     (!body.status && !body.paymentStatus) ||
     (body.status && !VALID_STATUSES.has(body.status)) ||

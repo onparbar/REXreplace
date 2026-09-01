@@ -9,11 +9,16 @@ import {
   DashboardToolbar,
   type TypeFilter,
 } from "@/components/dashboard/DashboardToolbar";
-import { HostTimeline } from "@/components/dashboard/HostTimeline";
+import {
+  HostTimeline,
+  type TimelineMoveRequest,
+} from "@/components/dashboard/HostTimeline";
 import { KaraokeHelpBanner } from "@/components/dashboard/KaraokeHelpBanner";
 import { ReservationPanel } from "@/components/dashboard/ReservationPanel";
+import { RoomCleaningBanner } from "@/components/dashboard/RoomCleaningBanner";
 import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
 import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
+import { StaffRescheduleDialog } from "@/components/dashboard/StaffRescheduleDialog";
 import {
   StaffBookingModal,
   type StaffBookingDefaults,
@@ -27,7 +32,7 @@ import {
 import type { RoomLiveSession } from "@/lib/singa/session";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
-import { operatingDayInVenue } from "@/lib/venue-time";
+import { formatVenueTime, operatingDayInVenue } from "@/lib/venue-time";
 
 function matchesFilters(
   r: Reservation,
@@ -60,6 +65,12 @@ type FutureSearchState = {
   reservations: Reservation[];
   loading: boolean;
   error: string | null;
+};
+
+type PendingStaffMove = {
+  reservation: Reservation;
+  targetResourceCode: string;
+  targetStartsAt: string;
 };
 
 function liveSessionToReservation(room: RoomLiveSession): Reservation {
@@ -114,6 +125,10 @@ export default function StaffSchedulePage() {
   const [bookingDefaults, setBookingDefaults] =
     useState<StaffBookingDefaults | null>(null);
   const [liveRooms, setLiveRooms] = useState<RoomLiveSession[]>([]);
+  const [pendingMove, setPendingMove] = useState<PendingStaffMove | null>(null);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [moveSuccess, setMoveSuccess] = useState<string | null>(null);
   const { reservations, loading, error, demoMode, refetch } =
     useReservations(dayIso);
 
@@ -267,6 +282,71 @@ export default function StaffSchedulePage() {
     );
   }, [liveRooms, paidScheduleReservations]);
 
+  const requestReservationMove = useCallback(
+    (move: TimelineMoveRequest) => {
+      const reservation = paidScheduleReservations.find(
+        (row) => row.id === move.reservationId,
+      );
+      if (!reservation) return;
+      setMoveError(null);
+      setMoveSuccess(null);
+      setPendingMove({
+        reservation,
+        targetResourceCode: move.resourceCode,
+        targetStartsAt: move.startsAt,
+      });
+    },
+    [paidScheduleReservations],
+  );
+
+  const confirmReservationMove = useCallback(async () => {
+    if (!pendingMove) return;
+    setMoveBusy(true);
+    setMoveError(null);
+    try {
+      const response = await fetch(
+        `/api/reservations/${pendingMove.reservation.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            startsAt: pendingMove.targetStartsAt,
+            resourceCode: pendingMove.targetResourceCode,
+            expectedUpdatedAt: pendingMove.reservation.updatedAt,
+          }),
+        },
+      );
+      const body = (await response.json()) as {
+        reservation?: Reservation;
+        error?: string;
+      };
+      if (!response.ok || !body.reservation) {
+        throw new Error(body.error || "Could not move reservation");
+      }
+
+      setSelectedId(body.reservation.id);
+      setPendingMove(null);
+      setMoveSuccess(
+        `${body.reservation.guestName} moved to ${body.reservation.resourceName}, ${formatVenueTime(body.reservation.startsAt)}-${formatVenueTime(body.reservation.endsAt)}.`,
+      );
+      await refetch();
+    } catch (moveFailure) {
+      setMoveError(
+        moveFailure instanceof Error
+          ? moveFailure.message
+          : "Could not move reservation",
+      );
+    } finally {
+      setMoveBusy(false);
+    }
+  }, [pendingMove, refetch]);
+
+  useEffect(() => {
+    if (!moveSuccess) return;
+    const timer = window.setTimeout(() => setMoveSuccess(null), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [moveSuccess]);
+
   const selected =
     staffTab === "schedule"
       ? (paidScheduleReservations.find((r) => r.id === selectedId) ?? null)
@@ -316,10 +396,11 @@ export default function StaffSchedulePage() {
             setBookingOpen(true);
           }}
         >
-          <Plus size={18} /> Paid walk-in
+          <Plus size={18} /> Create block
         </button>
       </nav>
 
+      <RoomCleaningBanner />
       <KaraokeHelpBanner />
 
       <StaffBookingModal
@@ -330,14 +411,30 @@ export default function StaffSchedulePage() {
           setBookingOpen(false);
           setBookingDefaults(null);
         }}
-        onCreated={(reservation: Reservation) => {
+        onCreated={(reservations: Reservation[]) => {
           void refetch();
           setStaffTab("schedule");
-          setSelectedId(reservation.id);
+          setSelectedId(reservations.at(-1)?.id ?? null);
           setHistorySelection(null);
           setBookingDefaults(null);
         }}
       />
+
+      {pendingMove && (
+        <StaffRescheduleDialog
+          reservation={pendingMove.reservation}
+          targetResourceCode={pendingMove.targetResourceCode}
+          targetStartsAt={pendingMove.targetStartsAt}
+          busy={moveBusy}
+          error={moveError}
+          onCancel={() => {
+            if (moveBusy) return;
+            setPendingMove(null);
+            setMoveError(null);
+          }}
+          onConfirm={() => void confirmReservationMove()}
+        />
+      )}
 
       {staffTab === "schedule" && (
         <>
@@ -358,6 +455,12 @@ export default function StaffSchedulePage() {
           />
 
           {error && <p className="form-error">{formatDbError(error)}</p>}
+
+          {moveSuccess && (
+            <p className="staff-reschedule-success" role="status">
+              {moveSuccess}
+            </p>
+          )}
 
           <StaffBoardSummary
             dayIso={dayIso}
@@ -381,6 +484,7 @@ export default function StaffSchedulePage() {
                 setSelectedId(null);
                 setHistorySelection(null);
               }}
+              onMoveReservation={requestReservationMove}
             />
             <ReservationPanel
               reservation={selected}

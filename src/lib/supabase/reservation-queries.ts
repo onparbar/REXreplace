@@ -1,7 +1,18 @@
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import type { Reservation } from "@/lib/types/reservation";
-import { operatingDayInVenue } from "@/lib/venue-time";
+import {
+  operatingDayInVenue,
+  reservationDayInVenue,
+  venueDateTimeToUtc,
+} from "@/lib/venue-time";
+import { latestPaidBooking } from "@/lib/reservations/history";
 import { createAdminClient } from "./admin";
+
+function addIsoDays(dayIso: string, days: number): string {
+  const date = new Date(`${dayIso.slice(0, 10)}T12:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 export function venueDayQueryBounds(dayIso: string): { start: string; end: string } {
   const [y, m, d] = dayIso.split("-").map(Number);
@@ -27,6 +38,16 @@ export function venueRangeQueryBounds(
   };
 }
 
+export function venueCreatedRangeQueryBounds(
+  from: string,
+  to: string,
+): { start: string; endExclusive: string } {
+  return {
+    start: venueDateTimeToUtc(from, 0).toISOString(),
+    endExclusive: venueDateTimeToUtc(addIsoDays(to, 1), 0).toISOString(),
+  };
+}
+
 export function filterRowsByVenueDay(
   rows: ReservationRow[],
   dayIso: string,
@@ -41,6 +62,17 @@ export function filterRowsByVenueRange(
 ): ReservationRow[] {
   return rows.filter((row) => {
     const day = operatingDayInVenue(row.starts_at);
+    return day >= from && day <= to;
+  });
+}
+
+export function filterRowsByCreatedVenueRange(
+  rows: ReservationRow[],
+  from: string,
+  to: string,
+): ReservationRow[] {
+  return rows.filter((row) => {
+    const day = reservationDayInVenue(row.created_at);
     return day >= from && day <= to;
   });
 }
@@ -79,6 +111,45 @@ export async function fetchReservationsForVenueRange(
   if (error) throw new Error(error.message);
   return filterRowsByVenueRange((data ?? []) as ReservationRow[], from, to).map(
     (row) => rowToReservation(row),
+  );
+}
+
+export async function fetchReservationsCreatedForVenueRange(
+  from: string,
+  to: string,
+): Promise<Reservation[]> {
+  const supabase = createAdminClient();
+  const { start, endExclusive } = venueCreatedRangeQueryBounds(from, to);
+  const { data, error } = await supabase
+    .from("reservations")
+    .select("*")
+    .gte("created_at", start)
+    .lt("created_at", endExclusive)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return filterRowsByCreatedVenueRange(
+    (data ?? []) as ReservationRow[],
+    from,
+    to,
+  ).map((row) => rowToReservation(row));
+}
+
+export async function fetchLatestPaidReservation(): Promise<Reservation | null> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("payment_status", "paid")
+    .neq("status", "cancelled")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true })
+    .limit(50);
+
+  if (error) throw new Error(error.message);
+  return latestPaidBooking(
+    ((data ?? []) as ReservationRow[]).map((row) => rowToReservation(row)),
   );
 }
 

@@ -2,9 +2,11 @@
 
 import {
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent,
+  type PointerEvent,
 } from "react";
 import {
   addMinutes,
@@ -14,6 +16,11 @@ import {
 } from "date-fns";
 import { Monitor, Users } from "lucide-react";
 import { RESOURCES } from "@/lib/constants";
+import {
+  canStaffDragReservation,
+  canStaffDropReservationInResource,
+  STAFF_RESCHEDULE_STEP_MINUTES,
+} from "@/lib/reservations/staff-reschedule";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
@@ -39,7 +46,24 @@ type Props = {
     startsAt: string;
     durationHours: number;
   }) => void;
+  onMoveReservation?: (move: TimelineMoveRequest) => void;
 };
+
+export type TimelineMoveRequest = {
+  reservationId: string;
+  resourceCode: string;
+  startsAt: string;
+};
+
+type DragPointerState = {
+  reservationId: string;
+  originX: number;
+  originY: number;
+  grabOffsetMinutes: number;
+  moved: boolean;
+};
+
+type DropPreview = TimelineMoveRequest;
 
 function dayAnchor(dayIso: string): Date {
   return venueDateTimeToUtc(dayIso, DAY_START_HOUR);
@@ -79,8 +103,17 @@ export function HostTimeline({
   selectedId,
   onSelect,
   onCreateSlot,
+  onMoveReservation,
 }: Props) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [hoveredResourceCode, setHoveredResourceCode] = useState<string | null>(
+    null,
+  );
+  const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
+  const dragPointerRef = useRef<DragPointerState | null>(null);
+  const dropPreviewRef = useRef<DropPreview | null>(null);
+  const suppressClickRef = useRef<string | null>(null);
   const dayIso = format(day, "yyyy-MM-dd");
   const anchor = dayAnchor(dayIso);
   const defaultEnd = venueDateTimeToUtc(dayIso, DEFAULT_END_HOUR);
@@ -104,6 +137,142 @@ export function HostTimeline({
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const draggingReservation = draggingId
+    ? (reservations.find((reservation) => reservation.id === draggingId) ?? null)
+    : null;
+
+  function resetDrag() {
+    dragPointerRef.current = null;
+    dropPreviewRef.current = null;
+    setDraggingId(null);
+    setHoveredResourceCode(null);
+    setDropPreview(null);
+  }
+
+  function beginReservationDrag(
+    event: PointerEvent<HTMLButtonElement>,
+    reservation: Reservation,
+  ) {
+    if (
+      !onMoveReservation ||
+      event.button !== 0 ||
+      !event.isPrimary ||
+      !canStaffDragReservation(reservation, now)
+    ) {
+      return;
+    }
+
+    const track = event.currentTarget.closest<HTMLElement>(".timeline-track");
+    if (!track) return;
+    const trackRect = track.getBoundingClientRect();
+    const blockRect = event.currentTarget.getBoundingClientRect();
+    if (trackRect.width <= 0) return;
+
+    dragPointerRef.current = {
+      reservationId: reservation.id,
+      originX: event.clientX,
+      originY: event.clientY,
+      grabOffsetMinutes: Math.max(
+        0,
+        ((event.clientX - blockRect.left) / trackRect.width) * totalMinutes,
+      ),
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function updateReservationDrag(event: PointerEvent<HTMLButtonElement>) {
+    const drag = dragPointerRef.current;
+    if (!drag || !onMoveReservation) return;
+
+    const distance = Math.hypot(
+      event.clientX - drag.originX,
+      event.clientY - drag.originY,
+    );
+    if (!drag.moved && distance < 6) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      setDraggingId(drag.reservationId);
+    }
+    event.preventDefault();
+
+    const reservation = reservations.find((row) => row.id === drag.reservationId);
+    const element = document.elementFromPoint(event.clientX, event.clientY);
+    const track = element?.closest<HTMLElement>(".timeline-track") ?? null;
+    const targetResourceCode = track?.dataset.resourceCode ?? null;
+    setHoveredResourceCode(targetResourceCode);
+
+    if (
+      !reservation ||
+      !track ||
+      !targetResourceCode ||
+      !canStaffDropReservationInResource(reservation, targetResourceCode)
+    ) {
+      dropPreviewRef.current = null;
+      setDropPreview(null);
+      return;
+    }
+
+    const trackRect = track.getBoundingClientRect();
+    if (trackRect.width <= 0) return;
+    const rawMinutes =
+      ((event.clientX - trackRect.left) / trackRect.width) * totalMinutes -
+      drag.grabOffsetMinutes;
+    const maxStartMinutes = Math.max(
+      0,
+      Math.floor(
+        (totalMinutes - reservation.durationMinutes) /
+          STAFF_RESCHEDULE_STEP_MINUTES,
+      ) * STAFF_RESCHEDULE_STEP_MINUTES,
+    );
+    const snappedMinutes = Math.round(
+      rawMinutes / STAFF_RESCHEDULE_STEP_MINUTES,
+    ) * STAFF_RESCHEDULE_STEP_MINUTES;
+    const startsAt = addMinutes(
+      anchor,
+      Math.max(0, Math.min(maxStartMinutes, snappedMinutes)),
+    ).toISOString();
+    const preview = {
+      reservationId: reservation.id,
+      resourceCode: targetResourceCode,
+      startsAt,
+    };
+    dropPreviewRef.current = preview;
+    setDropPreview(preview);
+  }
+
+  function finishReservationDrag(event: PointerEvent<HTMLButtonElement>) {
+    const drag = dragPointerRef.current;
+    if (!drag) return;
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (drag.moved) {
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClickRef.current = drag.reservationId;
+      const preview = dropPreviewRef.current;
+      const reservation = reservations.find(
+        (row) => row.id === drag.reservationId,
+      );
+      if (
+        preview &&
+        reservation &&
+        (preview.resourceCode !== reservation.resourceCode ||
+          preview.startsAt !== reservation.startsAt)
+      ) {
+        onMoveReservation?.(preview);
+      }
+      window.setTimeout(() => {
+        if (suppressClickRef.current === drag.reservationId) {
+          suppressClickRef.current = null;
+        }
+      }, 0);
+    }
+    resetDrag();
+  }
 
   const timeLabels: Date[] = [];
   for (let h = DAY_START_HOUR; h < endHour; h++) {
@@ -201,7 +370,25 @@ export function HostTimeline({
                 />
               </div>
               <div
-                className={cn("timeline-track", onCreateSlot && "clickable")}
+                className={cn(
+                  "timeline-track",
+                  onCreateSlot && "clickable",
+                  draggingReservation &&
+                    canStaffDropReservationInResource(
+                      draggingReservation,
+                      resource.code,
+                    ) &&
+                    "drop-eligible",
+                  draggingReservation &&
+                    !canStaffDropReservationInResource(
+                      draggingReservation,
+                      resource.code,
+                    ) &&
+                    "drop-locked",
+                  hoveredResourceCode === resource.code &&
+                    dropPreview?.resourceCode === resource.code &&
+                    "drop-target",
+                )}
                 data-resource-code={resource.code}
                 title={`Click an open hour to add a paid booking for ${resource.name}`}
                 onClick={(event) => createSlotFromClick(event, resource.code)}
@@ -232,6 +419,9 @@ export function HostTimeline({
                   const isCurrentlyLive =
                     ev.status === "checked_in" && starts <= now && ends > now;
                   const isEnded = ends <= now;
+                  const canDrag =
+                    Boolean(onMoveReservation) &&
+                    canStaffDragReservation(ev, now);
                   const status =
                     isExternalLive
                       ? "Singa"
@@ -258,14 +448,27 @@ export function HostTimeline({
                         status === "Soon" && "soon",
                         status === "Ended" && "ended",
                         selectedId === ev.id && "selected",
+                        canDrag && "movable",
+                        draggingId === ev.id && "dragging",
                       )}
                       style={{ left: `${left}%`, width: `${width}%` }}
                       disabled={isExternalLive || isExternalSchedule}
                       onClick={(event) => {
                         event.stopPropagation();
+                        if (suppressClickRef.current === ev.id) {
+                          suppressClickRef.current = null;
+                          return;
+                        }
                         onSelect(ev.id);
                       }}
-                      title={`${ev.guestName} - ${formatVenueTime(ev.startsAt)}-${formatVenueTime(ev.endsAt)}${isExternalSchedule ? " - Tripleseat / Event Host" : ` - ${ev.confirmationCode}`}`}
+                      onPointerDown={(event) =>
+                        beginReservationDrag(event, ev)
+                      }
+                      onPointerMove={updateReservationDrag}
+                      onPointerUp={finishReservationDrag}
+                      onPointerCancel={() => resetDrag()}
+                      aria-grabbed={draggingId === ev.id}
+                      title={`${ev.guestName} - ${formatVenueTime(ev.startsAt)}-${formatVenueTime(ev.endsAt)}${isExternalSchedule ? " - Tripleseat / Event Host" : ` - ${ev.confirmationCode}`}${canDrag ? " - drag to reschedule" : ""}`}
                     >
                       <span className="booking-main-line">
                         <span className="booking-name">{ev.guestName}</span>
@@ -289,6 +492,49 @@ export function HostTimeline({
                     </button>
                   );
                 })}
+                {draggingReservation &&
+                  dropPreview?.resourceCode === resource.code && (
+                    <div
+                      className={cn(
+                        "booking-block",
+                        "drag-preview",
+                        `room-${resource.code.toLowerCase()}`,
+                        draggingReservation.bookingType === "vip" && "vip",
+                      )}
+                      style={{
+                        left: `${offsetPercent(
+                          dropPreview.startsAt,
+                          anchor,
+                          totalMinutes,
+                        )}%`,
+                        width: `${widthPercent(
+                          dropPreview.startsAt,
+                          addMinutes(
+                            parseISO(dropPreview.startsAt),
+                            draggingReservation.durationMinutes,
+                          ).toISOString(),
+                          totalMinutes,
+                        )}%`,
+                      }}
+                      aria-hidden
+                    >
+                      <span className="booking-main-line">
+                        <span className="booking-name">
+                          {draggingReservation.guestName}
+                        </span>
+                        <span className="booking-status">Move</span>
+                      </span>
+                      <span className="booking-time">
+                        {formatVenueTime(dropPreview.startsAt)}-
+                        {formatVenueTime(
+                          addMinutes(
+                            parseISO(dropPreview.startsAt),
+                            draggingReservation.durationMinutes,
+                          ),
+                        )}
+                      </span>
+                    </div>
+                  )}
               </div>
             </div>
           );
@@ -296,7 +542,8 @@ export function HostTimeline({
       </div>
 
       <p className="timeline-hint">
-        Paid board - {formatVenueTime(anchor)}-{formatVenueTime(addMinutes(anchor, totalMinutes))}
+        Paid board - {formatVenueTime(anchor)}-{formatVenueTime(addMinutes(anchor, totalMinutes))}.
+        Drag upcoming bookings to change time; VIP bookings can also move between VIP 1 and VIP 2.
       </p>
     </div>
   );

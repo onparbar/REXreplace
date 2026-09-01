@@ -40,11 +40,11 @@ afterEach(() => {
 });
 
 describe("kiosk paid extensions", () => {
-  it("accepts only one through four full hours", () => {
-    for (const minutes of [60, 120, 180, 240]) {
+  it("accepts only one through six full hours", () => {
+    for (const minutes of [60, 120, 180, 240, 300, 360]) {
       expect(() => assertKioskExtensionDuration(minutes)).not.toThrow();
     }
-    for (const minutes of [30, 90, 300]) {
+    for (const minutes of [30, 90, 420]) {
       expect(() => assertKioskExtensionDuration(minutes)).toThrow(
         "full-hour increments",
       );
@@ -55,19 +55,19 @@ describe("kiosk paid extensions", () => {
     const encoded = encodePendingKioskExtension({
       sourceReservationId: "source-1",
       sourceSessionId: "session-1",
-      durationMinutes: 240,
+      durationMinutes: 360,
     });
     expect(parsePendingKioskExtension(encoded)).toEqual({
       sourceReservationId: "source-1",
       sourceSessionId: "session-1",
-      durationMinutes: 240,
+      durationMinutes: 360,
     });
     expect(
       parsePendingKioskExtension(
         encodePendingKioskExtension({
           sourceReservationId: "source-1",
           sourceSessionId: "session-1",
-          durationMinutes: 300,
+          durationMinutes: 420,
         }),
       ),
     ).toBeNull();

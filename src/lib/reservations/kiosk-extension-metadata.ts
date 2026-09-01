@@ -1,3 +1,5 @@
+import { KARAOKE_MAX_BOOKING_HOURS } from "@/lib/constants";
+
 const PENDING_PREFIX = "KIOSK_EXTENSION:";
 const COMPLETED_PREFIX = "KIOSK_EXTENSION_COMPLETED:";
 
@@ -28,7 +30,7 @@ export function parsePendingKioskExtension(
       !value.sourceSessionId ||
       !Number.isInteger(value.durationMinutes) ||
       value.durationMinutes! < 60 ||
-      value.durationMinutes! > 240 ||
+      value.durationMinutes! > KARAOKE_MAX_BOOKING_HOURS * 60 ||
       value.durationMinutes! % 60 !== 0 ||
       (value.targetSingaExpiresAt !== undefined &&
         Number.isNaN(Date.parse(value.targetSingaExpiresAt)))

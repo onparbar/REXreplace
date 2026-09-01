@@ -7,7 +7,12 @@ import {
   bookWithCheckout,
   type BookCheckoutInput,
 } from "@/lib/booking/checkout";
-import { createStaffWalkIn, type StaffWalkInInput } from "@/lib/booking/staff-walkin";
+import {
+  createStaffWalkIn,
+  createStaffWalkInBatch,
+  type StaffWalkInInput,
+} from "@/lib/booking/staff-walkin";
+import { CompensatingBatchRollbackError } from "@/lib/booking/compensating-batch";
 import {
   getImportedSchedule,
   mergeImportedReservations,
@@ -17,7 +22,9 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   fetchReservationsForVenueDay,
   fetchReservationsForVenueRange,
+  fetchReservationsCreatedForVenueRange,
   fetchFuturePaidReservations,
+  fetchLatestPaidReservation,
   fetchPastPaidReservations,
   venueDayQueryBounds,
 } from "@/lib/supabase/reservation-queries";
@@ -41,6 +48,12 @@ import {
   filterPastStaffReservations,
   MIN_STAFF_SEARCH_LENGTH,
 } from "@/lib/reservations/staff-search";
+import {
+  filterReservationsByHistoryRange,
+  latestPaidBooking,
+  sortReservationsForHistory,
+  type BookingHistoryDateBasis,
+} from "@/lib/reservations/history";
 
 export async function GET(req: NextRequest) {
   const unauthorized = await requireStaffApi(req);
@@ -49,6 +62,10 @@ export async function GET(req: NextRequest) {
   const day = req.nextUrl.searchParams.get("day");
   const from = req.nextUrl.searchParams.get("from")?.slice(0, 10);
   const to = req.nextUrl.searchParams.get("to")?.slice(0, 10);
+  const dateBasis: BookingHistoryDateBasis =
+    req.nextUrl.searchParams.get("dateBasis") === "created"
+      ? "created"
+      : "reservation";
   const futureSearchParam = req.nextUrl.searchParams.get("futureSearch");
   const pastSearchParam = req.nextUrl.searchParams.get("pastSearch");
   const dayIso = day?.slice(0, 10) ?? todayInVenue();
@@ -117,20 +134,52 @@ export async function GET(req: NextRequest) {
 
   if (from && to) {
     try {
-      const local = !isSupabaseConfigured()
-        ? demoListReservationsInRange(from, to)
-        : await fetchReservationsForVenueRange(from, to);
+      const demo = !isSupabaseConfigured();
+      const demoReservations = demo ? demoListAllReservations() : [];
+      const [local, latestReservation] = await Promise.all([
+        dateBasis === "created"
+          ? demo
+            ? Promise.resolve(
+                sortReservationsForHistory(
+                  filterReservationsByHistoryRange(
+                    demoReservations,
+                    from,
+                    to,
+                    "created",
+                  ),
+                  "created",
+                ),
+              )
+            : fetchReservationsCreatedForVenueRange(from, to)
+          : demo
+            ? Promise.resolve(demoListReservationsInRange(from, to))
+            : fetchReservationsForVenueRange(from, to),
+        demo
+          ? Promise.resolve(latestPaidBooking(demoReservations))
+          : fetchLatestPaidReservation(),
+      ]);
+
+      if (dateBasis === "created") {
+        return NextResponse.json({
+          demo,
+          reservations: local,
+          latestReservation,
+        });
+      }
+
       try {
         const schedule = await getImportedSchedule(from, to);
         return NextResponse.json({
-          demo: !isSupabaseConfigured(),
+          demo,
           reservations: mergeImportedReservations(local, schedule.reservations),
+          latestReservation,
           scheduleHealth: schedule.health,
         });
       } catch {
         return NextResponse.json({
-          demo: !isSupabaseConfigured(),
+          demo,
           reservations: local,
+          latestReservation,
           scheduleHealth: "unavailable",
         });
       }
@@ -171,6 +220,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const body = await readJsonBody<{
     resourceCode?: string;
+    resourceCodes?: string[];
     guestName?: string;
     guestEmail?: string;
     guestPhone?: string;
@@ -182,6 +232,7 @@ export async function POST(req: NextRequest) {
     staffWalkIn?: boolean;
     payAtVenue?: boolean;
     singaMode?: StaffWalkInInput["singaMode"];
+    staffBookingKind?: StaffWalkInInput["staffBookingKind"];
     vipAddon?: string;
     vipPackage?: BookCheckoutInput["vipPackage"];
     vipBookingKind?: string;
@@ -204,7 +255,22 @@ export async function POST(req: NextRequest) {
   }
 
   if (body.staffWalkIn === true) {
-    const resourceCode = body.resourceCode?.trim();
+    const requestedResourceCodes = Array.isArray(body.resourceCodes)
+      ? body.resourceCodes
+          .filter((code): code is string => typeof code === "string")
+          .map((code) => code.trim())
+          .filter(Boolean)
+      : [];
+    const resourceCodes = [
+      ...new Set(
+        requestedResourceCodes.length > 0
+          ? requestedResourceCodes
+          : body.resourceCode?.trim()
+            ? [body.resourceCode.trim()]
+            : [],
+      ),
+    ];
+    const resourceCode = resourceCodes[0];
     const guestName = body.guestName?.trim();
     const startsAt = body.startsAt;
     const durationMinutes = Number(body.durationMinutes);
@@ -218,6 +284,30 @@ export async function POST(req: NextRequest) {
     }
 
     try {
+      if (resourceCodes.length > 1) {
+        const results = await createStaffWalkInBatch({
+          resourceCodes,
+          guestName,
+          guestEmail: body.guestEmail?.trim(),
+          guestPhone: body.guestPhone?.trim(),
+          partySize,
+          startsAt,
+          durationMinutes,
+          markPaid: body.markPaid,
+          payAtVenue: body.payAtVenue,
+          staffBookingKind: body.staffBookingKind,
+          vipBookingKind:
+            body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
+          vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
+        });
+        return NextResponse.json({
+          batch: true,
+          reservations: results.map((result) => result.reservation),
+          results,
+          demo: results.every((result) => result.demo),
+        });
+      }
+
       const result = await createStaffWalkIn({
         resourceCode,
         guestName,
@@ -229,6 +319,7 @@ export async function POST(req: NextRequest) {
         markPaid: body.markPaid,
         payAtVenue: body.payAtVenue,
         singaMode: body.singaMode,
+        staffBookingKind: body.staffBookingKind,
         vipBookingKind: body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
         vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
       });
@@ -236,7 +327,14 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : "Walk-in booking failed" },
-        { status: 400 },
+        {
+          status:
+            e instanceof CompensatingBatchRollbackError
+              ? 500
+              : e instanceof Error && e.message.includes("already booked")
+                ? 409
+                : 400,
+        },
       );
     }
   }

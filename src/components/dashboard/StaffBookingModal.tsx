@@ -8,17 +8,17 @@ import {
   RESOURCES,
   resourceByCode,
   resourcePublicName,
+  staffBookingDurationRangeForResources,
 } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
-import type { Reservation, VipAddonCode } from "@/lib/types/reservation";
-import { VIP_ADDONS } from "@/lib/vip-addons";
+import type { Reservation } from "@/lib/types/reservation";
 
 type Props = {
   open: boolean;
   day: Date;
   defaults?: StaffBookingDefaults | null;
   onClose: () => void;
-  onCreated: (reservation: Reservation) => void;
+  onCreated: (reservations: Reservation[]) => void;
 };
 
 export type StaffBookingDefaults = {
@@ -61,26 +61,48 @@ export function StaffBookingModal({
   onClose,
   onCreated,
 }: Props) {
-  const [resourceCode, setResourceCode] = useState(RESOURCES[0]?.code ?? "DI");
+  const [resourceCodes, setResourceCodes] = useState<string[]>([
+    RESOURCES[0]?.code ?? "DI",
+  ]);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [partySize, setPartySize] = useState(1);
   const [durationHours, setDurationHours] = useState(1);
   const [startIso, setStartIso] = useState(() => defaultStartForDay(day));
   const [singaAction, setSingaAction] = useState<
-    "none" | "staff_timer"
+    "none" | "staff_timer" | "event_booking"
   >("none");
-  const [vipKind, setVipKind] = useState<"event" | "walk_in" | null>(null);
-  const [vipAddon, setVipAddon] = useState<VipAddonCode | null>(null);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<{
-    reservation: Reservation;
+    reservations: Reservation[];
     staffTimerStarted: boolean;
-    singaError: string | null;
+    eventBooking: boolean;
+    singaErrors: string[];
   } | null>(null);
 
-  const resource = resourceByCode(resourceCode);
+  const selectedResources = useMemo(
+    () => RESOURCES.filter((resource) => resourceCodes.includes(resource.code)),
+    [resourceCodes],
+  );
+  const singleResource =
+    selectedResources.length === 1 ? selectedResources[0] : null;
+  const includesVip = selectedResources.some(
+    (resource) => resource.bookingType === "vip",
+  );
+  const singleKaraoke =
+    singleResource?.bookingType === "karaoke" ? singleResource : null;
+  const durationRange = useMemo(
+    () => staffBookingDurationRangeForResources(selectedResources),
+    [selectedResources],
+  );
+  const capacityRange = selectedResources.length
+    ? {
+        min: Math.max(...selectedResources.map((resource) => resource.capacityMin)),
+        max: Math.min(...selectedResources.map((resource) => resource.capacityMax)),
+      }
+    : { min: 1, max: 1 };
 
   useEffect(() => {
     if (!open) return;
@@ -88,23 +110,23 @@ export function StaffBookingModal({
       const nextResourceCode =
         defaults?.resourceCode ?? RESOURCES[0]?.code ?? "DI";
       const nextResource = resourceByCode(nextResourceCode);
-      const minHours = nextResource?.minHours ?? 1;
-      const maxHours = nextResource?.maxHours ?? minHours;
+      const nextDurationRange = nextResource
+        ? staffBookingDurationRangeForResources([nextResource])
+        : { minHours: 1, maxHours: 1 };
       const nextDuration = clampFullHourDuration(
-        defaults?.durationHours ?? minHours,
-        minHours,
-        maxHours,
+        defaults?.durationHours ?? nextDurationRange!.minHours,
+        nextDurationRange!.minHours,
+        nextDurationRange!.maxHours,
       );
 
-      setResourceCode(nextResourceCode);
+      setResourceCodes([nextResourceCode]);
       setGuestName("");
       setGuestPhone("");
       setPartySize(nextResource?.capacityMin ?? 1);
       setDurationHours(nextDuration);
       setStartIso(defaults?.startsAt ?? defaultStartForDay(day));
       setSingaAction("none");
-      setVipKind(null);
-      setVipAddon(null);
+      setPaymentConfirmed(false);
       setSuccess(null);
       setError(null);
     }, 0);
@@ -118,36 +140,54 @@ export function StaffBookingModal({
   ]);
 
   useEffect(() => {
-    if (!resource) return;
+    if (!durationRange || selectedResources.length === 0) return;
     const timer = window.setTimeout(() => {
       setDurationHours((current) =>
-        clampFullHourDuration(current, resource.minHours, resource.maxHours),
+        clampFullHourDuration(
+          current,
+          durationRange.minHours,
+          durationRange.maxHours,
+        ),
       );
       setPartySize((current) =>
-        Math.min(Math.max(current, resource.capacityMin), resource.capacityMax),
+        Math.min(Math.max(current, capacityRange.min), capacityRange.max),
       );
-      if (resource.bookingType !== "vip") {
-        setVipKind(null);
-        setVipAddon(null);
-      } else {
-        setSingaAction("none");
+      if (!singleKaraoke) {
+        setSingaAction((current) =>
+          current === "staff_timer" ? "none" : current,
+        );
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [resource]);
+  }, [
+    capacityRange.max,
+    capacityRange.min,
+    durationRange,
+    selectedResources.length,
+    singleKaraoke,
+  ]);
 
   const durationOptions = useMemo(() => {
-    if (!resource) return [];
+    if (!durationRange) return [];
     const options: number[] = [];
-    for (let h = Math.ceil(resource.minHours); h <= resource.maxHours; h += 1) {
+    for (
+      let h = Math.ceil(durationRange.minHours);
+      h <= durationRange.maxHours;
+      h += 1
+    ) {
       options.push(h);
     }
     return options;
-  }, [resource]);
+  }, [durationRange]);
 
-  const estimatedTotal = resource
+  const eventBooking = singaAction === "event_booking";
+  const estimatedTotal = selectedResources.length && !eventBooking
     ? formatMoney(
-        Math.round((resource.hourlyRateCents * durationHours * 60) / 60),
+        selectedResources.reduce(
+          (total, resource) =>
+            total + Math.round(resource.hourlyRateCents * durationHours),
+          0,
+        ),
       )
     : null;
 
@@ -155,75 +195,139 @@ export function StaffBookingModal({
   const startDayValue = startLocalValue.slice(0, 10);
   const startTimeValue = startLocalValue.slice(11, 16);
   const submitLabel =
-    resource?.bookingType === "karaoke" && singaAction === "staff_timer"
+    eventBooking
+      ? selectedResources.length > 1
+        ? `Create ${selectedResources.length} event blocks`
+        : "Create event booking"
+      : selectedResources.length > 1
+      ? `Create ${selectedResources.length} paid blocks`
+      : singleKaraoke && singaAction === "staff_timer"
       ? "Create block + start room"
       : "Add paid booking";
 
   if (!open) return null;
 
+  function setResourceSelection(codes: string[]) {
+    const selected = RESOURCES.filter((resource) => codes.includes(resource.code)).map(
+      (resource) => resource.code,
+    );
+    setResourceCodes(selected);
+    setError(null);
+  }
+
+  function toggleResource(code: string) {
+    setResourceSelection(
+      resourceCodes.includes(code)
+        ? resourceCodes.filter((selectedCode) => selectedCode !== code)
+        : [...resourceCodes, code],
+    );
+  }
+
   async function submit() {
-    if (!resource) return;
+    if (selectedResources.length === 0) {
+      setError("Select at least one room or VIP section");
+      return;
+    }
     if (!guestName.trim()) {
       setError("Guest name is required");
       return;
     }
-    if (resource.bookingType === "vip" && !vipKind) {
-      setError("Choose Event or Walk-in for VIP");
-      return;
-    }
-    if (resource.bookingType === "vip" && vipKind === "walk_in" && !vipAddon) {
-      setError("Walk-in VIP requires an add-on choice");
+    if (!paymentConfirmed) {
+      setError(
+        eventBooking
+          ? "Confirm that the event is approved before saving the block"
+          : "Confirm that payment was received before saving the block",
+      );
       return;
     }
 
     setSubmitting(true);
     setError(null);
 
-    const res = await fetch("/api/reservations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        staffWalkIn: true,
-        resourceCode,
-        guestName: guestName.trim(),
-        guestPhone: guestPhone.trim() || undefined,
-        partySize,
-        startsAt: startIso,
-        durationMinutes: Math.round(durationHours * 60),
-        markPaid: true,
-        payAtVenue: false,
-        singaMode:
-          resource.bookingType === "karaoke" ? singaAction : undefined,
-        vipBookingKind: resource.bookingType === "vip" ? vipKind : undefined,
-        vipAddon:
-          resource.bookingType === "vip" && vipKind === "walk_in"
-            ? vipAddon
+    let res: Response;
+    let body: Record<string, unknown>;
+    try {
+      res = await fetch("/api/reservations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          staffWalkIn: true,
+          resourceCode: selectedResources[0].code,
+          resourceCodes: selectedResources.map((resource) => resource.code),
+          guestName: guestName.trim(),
+          guestPhone: guestPhone.trim() || undefined,
+          partySize,
+          startsAt: startIso,
+          durationMinutes: Math.round(durationHours * 60),
+          markPaid: true,
+          payAtVenue: false,
+          singaMode:
+            singleKaraoke && singaAction === "staff_timer"
+              ? "staff_timer"
+              : "none",
+          staffBookingKind: eventBooking ? "event" : "paid_block",
+          vipBookingKind: includesVip
+            ? eventBooking
+              ? "event"
+              : "walk_in"
             : undefined,
-      }),
-    });
-
-    const body = await res.json();
+        }),
+      });
+      body = (await res.json()) as Record<string, unknown>;
+    } catch {
+      setSubmitting(false);
+      setError("Could not reach the booking service. Try again.");
+      return;
+    }
     setSubmitting(false);
 
     if (!res.ok) {
-      setError(body.error ?? "Could not create booking");
+      setError(
+        typeof body.error === "string"
+          ? body.error
+          : "Could not create booking",
+      );
+      return;
+    }
+
+    const reservations: Reservation[] = Array.isArray(body.reservations)
+      ? (body.reservations as Reservation[])
+      : body.reservation
+        ? [body.reservation as Reservation]
+        : [];
+    const results: Array<{
+      singaSession?: { sessionCode?: string | null };
+      singaError?: string | null;
+    }> = Array.isArray(body.results)
+      ? body.results
+      : [body];
+    if (reservations.length === 0) {
+      setError("The blocks were saved, but the calendar response was incomplete. Refresh the schedule.");
       return;
     }
 
     setSuccess({
-      reservation: body.reservation,
-      staffTimerStarted:
-        body.singaSession?.sessionCode === "STAFF" ||
-        Boolean(body.singaSession?.sessionCode?.startsWith("STAFF:")),
-      singaError: body.singaError ?? null,
+      reservations,
+      eventBooking,
+      staffTimerStarted: results.some(
+        (result) =>
+          result.singaSession?.sessionCode === "STAFF" ||
+          Boolean(result.singaSession?.sessionCode?.startsWith("STAFF:")),
+      ),
+      singaErrors: results
+        .map((result) => result.singaError)
+        .filter((message: string | null | undefined): message is string =>
+          Boolean(message),
+        ),
     });
-    onCreated(body.reservation);
+    onCreated(reservations);
   }
 
   function closeModal() {
     setGuestName("");
     setGuestPhone("");
     setSingaAction("none");
+    setPaymentConfirmed(false);
     setSuccess(null);
     setError(null);
     onClose();
@@ -232,15 +336,15 @@ export function StaffBookingModal({
   return (
     <div className="staff-modal-backdrop" onClick={closeModal}>
       <div
-        className="staff-modal"
+        className="staff-modal staff-booking-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-labelledby="staff-booking-title"
       >
         <div className="staff-modal-header">
           <div>
-            <h2 id="staff-booking-title">Paid walk-in</h2>
-            <p>Add the booking after the guest has paid at the desk.</p>
+            <h2 id="staff-booking-title">Create calendar block</h2>
+            <p>Save a paid booking, start a room, or add an event booking.</p>
           </div>
           <button type="button" className="icon-btn" onClick={closeModal} aria-label="Close">
             <X size={20} />
@@ -250,12 +354,22 @@ export function StaffBookingModal({
         {success ? (
           <div className="staff-modal-success">
             <p>
-              <strong>{success.reservation.guestName}</strong> booked in{" "}
-              {success.reservation.resourceName}
+              <strong>{success.reservations[0].guestName}</strong>{" "}
+              {success.reservations.length === 1
+                ? `booked in ${success.reservations[0].resourceName}`
+                : `booked across ${success.reservations.length} spaces`}
             </p>
+            {success.reservations.length > 1 && (
+              <p className="staff-modal-room-summary">
+                {success.reservations
+                  .map((reservation) => reservation.resourceName)
+                  .join(", ")}
+              </p>
+            )}
             <p className="section-note">
-              {success.reservation.confirmationCode} - until{" "}
-              {format(new Date(success.reservation.endsAt), "h:mm a")}
+              {format(new Date(success.reservations[0].startsAt), "MMM d, h:mm a")}
+              {" - "}
+              {format(new Date(success.reservations[0].endsAt), "h:mm a")}
             </p>
             {success.staffTimerStarted ? (
               <div className="staff-modal-code-box">
@@ -264,94 +378,102 @@ export function StaffBookingModal({
                   The room is running directly in Singa.
                 </p>
               </div>
-            ) : success.reservation.bookingType === "vip" ? (
+            ) : success.eventBooking ? (
               <p className="section-note">
-                VIP booking added to the calendar.
+                Event booking{success.reservations.length === 1 ? "" : "s"}{" "}
+                added to the calendar.
+              </p>
+            ) : success.reservations.every(
+                (reservation) => reservation.bookingType === "vip",
+              ) ? (
+              <p className="section-note">
+                VIP booking{success.reservations.length === 1 ? "" : "s"} added
+                to the calendar.
               </p>
             ) : (
               <p className="section-note">
-                Paid booking saved. Start the reserved room when the guest is
-                ready.
+                Paid block{success.reservations.length === 1 ? "" : "s"} saved.
+                Start karaoke rooms individually when guests are ready.
               </p>
             )}
-            {success.singaError && (
-              <p className="form-error">{success.singaError}</p>
-            )}
+            {success.singaErrors.map((message) => (
+              <p className="form-error" key={message}>{message}</p>
+            ))}
             <button type="button" className="btn primary full" onClick={closeModal}>
               Done
             </button>
           </div>
         ) : (
           <>
-            <label className="field">
-              <span>Room</span>
-              <select
-                value={resourceCode}
-                onChange={(e) => setResourceCode(e.target.value)}
-              >
-                <optgroup label="Karaoke">
-                  {RESOURCES.filter((r) => r.bookingType === "karaoke").map(
-                    (room) => (
-                      <option key={room.code} value={room.code}>
-                        {resourcePublicName(room)}
-                      </option>
-                    ),
-                  )}
-                </optgroup>
-                <optgroup label="VIP">
-                  {RESOURCES.filter((r) => r.bookingType === "vip").map(
-                    (room) => (
-                      <option key={room.code} value={room.code}>
-                        {resourcePublicName(room)}
-                      </option>
-                    ),
-                  )}
-                </optgroup>
-              </select>
-            </label>
-
-            {resource?.bookingType === "vip" && (
-              <fieldset className="staff-modal-payment">
-                <legend>VIP booking type</legend>
-                <label>
-                  <input
-                    type="radio"
-                    name="vipKind"
-                    checked={vipKind === "event"}
-                    onChange={() => {
-                      setVipKind("event");
-                      setVipAddon(null);
-                    }}
-                  />
-                  Event (no add-on)
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="vipKind"
-                    checked={vipKind === "walk_in"}
-                    onChange={() => setVipKind("walk_in")}
-                  />
-                  Walk-in
-                </label>
-              </fieldset>
-            )}
-
-            {resource?.bookingType === "vip" && vipKind === "walk_in" && (
-              <fieldset className="staff-modal-payment">
-                <legend>VIP add-on</legend>
-                {VIP_ADDONS.map((addon) => (
-                  <label key={addon.code}>
-                    <input
-                      type="radio"
-                      name="vipAddon"
-                      checked={vipAddon === addon.code}
-                      onChange={() => setVipAddon(addon.code)}
-                    />
-                    {addon.label}
-                  </label>
+            <fieldset className="staff-room-picker">
+              <legend>
+                Spaces
+                <span>{selectedResources.length} selected</span>
+              </legend>
+              <div className="staff-room-picker-actions" aria-label="Room selection shortcuts">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setResourceSelection(
+                      RESOURCES.filter(
+                        (resource) => resource.bookingType === "karaoke",
+                      ).map((resource) => resource.code),
+                    )
+                  }
+                >
+                  All karaoke
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setResourceSelection(
+                      RESOURCES.filter(
+                        (resource) => resource.bookingType === "vip",
+                      ).map((resource) => resource.code),
+                    )
+                  }
+                >
+                  Both VIPs
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setResourceSelection(RESOURCES.map((resource) => resource.code))
+                  }
+                >
+                  All spaces
+                </button>
+                <button type="button" onClick={() => setResourceSelection([])}>
+                  Clear
+                </button>
+              </div>
+              <div className="staff-room-picker-groups">
+                {(["karaoke", "vip"] as const).map((bookingType) => (
+                  <div className="staff-room-picker-group" key={bookingType}>
+                    <p>{bookingType === "karaoke" ? "Karaoke rooms" : "VIP sections"}</p>
+                    <div className="staff-room-picker-options">
+                      {RESOURCES.filter(
+                        (resource) => resource.bookingType === bookingType,
+                      ).map((resource) => (
+                        <label key={resource.code}>
+                          <input
+                            type="checkbox"
+                            checked={resourceCodes.includes(resource.code)}
+                            onChange={() => toggleResource(resource.code)}
+                          />
+                          <span>{resourcePublicName(resource)}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 ))}
-              </fieldset>
+              </div>
+            </fieldset>
+
+            {includesVip && (
+              <p className="staff-vip-minimum-note">
+                VIP sections use a $500 minimum spend.
+              </p>
             )}
 
             <label className="field">
@@ -376,11 +498,13 @@ export function StaffBookingModal({
 
             <div className="staff-modal-grid">
               <label className="field">
-                <span>Party size</span>
+                <span>
+                  {selectedResources.length > 1 ? "Guests per space" : "Party size"}
+                </span>
                 <input
                   type="number"
-                  min={resource?.capacityMin ?? 1}
-                  max={resource?.capacityMax ?? 20}
+                  min={capacityRange.min}
+                  max={capacityRange.max}
                   value={partySize}
                   onChange={(e) => setPartySize(Number(e.target.value) || 1)}
                 />
@@ -399,6 +523,48 @@ export function StaffBookingModal({
                 </select>
               </label>
             </div>
+
+            <fieldset className="staff-modal-payment">
+              <legend>Block type</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="singaAction"
+                  checked={singaAction === "none"}
+                  onChange={() => {
+                    setSingaAction("none");
+                    setPaymentConfirmed(false);
+                  }}
+                />
+                Save paid block
+              </label>
+              {singleKaraoke && (
+                <label>
+                  <input
+                    type="radio"
+                    name="singaAction"
+                    checked={singaAction === "staff_timer"}
+                    onChange={() => {
+                      setSingaAction("staff_timer");
+                      setPaymentConfirmed(false);
+                    }}
+                  />
+                  Start room
+                </label>
+              )}
+              <label>
+                <input
+                  type="radio"
+                  name="singaAction"
+                  checked={singaAction === "event_booking"}
+                  onChange={() => {
+                    setSingaAction("event_booking");
+                    setPaymentConfirmed(false);
+                  }}
+                />
+                Event booking
+              </label>
+            </fieldset>
 
             <div className="staff-start-fields">
               <BrandedCalendar
@@ -432,36 +598,29 @@ export function StaffBookingModal({
               <p className="staff-modal-total">Estimated total - {estimatedTotal}</p>
             )}
 
-            {resource?.bookingType === "karaoke" && (
-              <fieldset className="staff-modal-payment">
-                <legend>Singa action</legend>
-                <label>
-                  <input
-                    type="radio"
-                    name="singaAction"
-                    checked={singaAction === "none"}
-                    onChange={() => setSingaAction("none")}
-                  />
-                  Save paid block
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="singaAction"
-                    checked={singaAction === "staff_timer"}
-                    onChange={() => setSingaAction("staff_timer")}
-                  />
-                  Start room
-                </label>
-              </fieldset>
-            )}
+            <label className="staff-payment-confirmation">
+              <input
+                type="checkbox"
+                checked={paymentConfirmed}
+                onChange={(event) => setPaymentConfirmed(event.target.checked)}
+              />
+              <span>
+                {eventBooking
+                  ? "This event is confirmed outside this dashboard. It will be saved as an event booking, not a new GoTab online sale."
+                  : "Payment was received outside this dashboard. This will be saved as a paid staff entry, not a new GoTab online sale."}
+              </span>
+            </label>
 
             {error && <p className="form-error">{error}</p>}
 
             <button
               type="button"
               className="btn primary full"
-              disabled={submitting}
+              disabled={
+                submitting ||
+                selectedResources.length === 0 ||
+                !paymentConfirmed
+              }
               onClick={submit}
             >
               {submitting ? "Saving..." : submitLabel}

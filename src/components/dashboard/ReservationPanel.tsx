@@ -270,9 +270,9 @@ export function ReservationPanel({
                   {vipAddonLabel(reservation.vipAddon)}
                 </span>
               ) : reservation.vipBookingKind === "event" ? (
-                <span className="addon-badge muted">Event (no add-on)</span>
+                <span className="addon-badge muted">Event booking</span>
               ) : (
-                    "-"
+                <span className="addon-badge muted">$500 minimum package</span>
               )}
             </dd>
           </>

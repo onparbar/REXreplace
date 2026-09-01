@@ -16,6 +16,7 @@ import {
   phoneDigits,
 } from "@/components/checkin/KioskPhoneKeypad";
 import {
+  KARAOKE_MAX_BOOKING_HOURS,
   VENUE_HOME_URL,
   VENUE_LOGO_URL,
   VENUE_NAME,
@@ -37,6 +38,7 @@ type CheckInResult = {
 
 type KioskReservationMatch = {
   id: string;
+  resourceCode: string;
   resourceName: string;
   guestName: string;
   startsAt: string;
@@ -47,6 +49,8 @@ type KioskReservationMatch = {
   remainingMinutes: number;
   canCheckIn: boolean;
   reason: string;
+  needsCleaning: boolean;
+  cleaningDeadlineAt: string | null;
 };
 
 type LookupResult = {
@@ -74,6 +78,12 @@ export default function KaraokeCheckInPage() {
   const [result, setResult] = useState<CheckInResult | null>(null);
   const [helpBusy, setHelpBusy] = useState(false);
   const [helpSent, setHelpSent] = useState(false);
+  const [cleaningAlertBusyId, setCleaningAlertBusyId] = useState<string | null>(
+    null,
+  );
+  const [cleaningAlertSentIds, setCleaningAlertSentIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [extensionOpen, setExtensionOpen] = useState(false);
   const [reservationAction, setReservationAction] =
     useState<ReservationAction>("choose");
@@ -106,6 +116,55 @@ export default function KaraokeCheckInPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  const cleaningWaitActive = Boolean(
+    lookup?.matches.some((match) => match.needsCleaning),
+  );
+
+  useEffect(() => {
+    if (!lookup?.contact || !cleaningWaitActive) return;
+    const lookupContact = lookup.contact;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/checkin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "lookup", contact: lookupContact }),
+        });
+        if (!active || !response.ok) return;
+        const body = (await response.json()) as {
+          contact?: string;
+          matches?: KioskReservationMatch[];
+        };
+        const matches = body.matches ?? [];
+        setLookup({
+          contact: body.contact ?? lookupContact,
+          matches,
+        });
+        setCleaningAlertSentIds((current) => {
+          const dirtyIds = new Set(
+            matches
+              .filter((match) => match.needsCleaning)
+              .map((match) => match.id),
+          );
+          const next = new Set(
+            [...current].filter((reservationId) =>
+              dirtyIds.has(reservationId),
+            ),
+          );
+          return next.size === current.size ? current : next;
+        });
+      } catch {
+        // Keep the current room status visible until connectivity returns.
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 12_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [cleaningWaitActive, lookup?.contact]);
 
   function bookNowHref() {
     const nextContact = lookup?.contact ?? contact.trim();
@@ -200,6 +259,8 @@ export default function KaraokeCheckInPage() {
     setError(null);
     setStartingId(null);
     setHelpSent(false);
+    setCleaningAlertBusyId(null);
+    setCleaningAlertSentIds(new Set());
     closeReservationActions();
     setExtensionPhone("");
     setExtensionAvailabilityChecked(false);
@@ -217,6 +278,35 @@ export default function KaraokeCheckInPage() {
       return;
     }
     setHelpSent(true);
+  }
+
+  async function alertStaffForCleaning(match: KioskReservationMatch) {
+    setCleaningAlertBusyId(match.id);
+    setError(null);
+    try {
+      const response = await fetch("/api/room-cleaning-alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reservationId: match.id,
+          contact: lookup?.contact ?? contact,
+        }),
+      });
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(body.error ?? "Could not alert staff about this room");
+        return;
+      }
+      setCleaningAlertSentIds((current) => {
+        const next = new Set(current);
+        next.add(match.id);
+        return next;
+      });
+    } catch {
+      setError("Could not alert staff. Please try again.");
+    } finally {
+      setCleaningAlertBusyId(null);
+    }
   }
 
   async function findExtensionRooms(event: React.FormEvent) {
@@ -313,7 +403,7 @@ export default function KaraokeCheckInPage() {
             priority
           />
         </a>
-        <h1>Karaoke check-in</h1>
+        <h1>Private karaoke check-in</h1>
         <p>Enter the phone number used for your booking.</p>
       </header>
 
@@ -397,18 +487,37 @@ export default function KaraokeCheckInPage() {
                         <p className="checkin-match-status">
                           {match.reason} - {match.durationMinutes} min booked
                         </p>
-                        <button
-                          type="button"
-                          className="customer-cta"
-                          disabled={!match.canCheckIn || startingId !== null}
-                          onClick={() => startRoom(match.id)}
-                        >
-                          {startingId === match.id
-                            ? "Starting my room..."
-                            : match.canCheckIn
-                              ? "Start my room"
-                              : "Not ready yet"}
-                        </button>
+                        {match.needsCleaning ? (
+                          <button
+                            type="button"
+                            className="checkin-cleaning-alert"
+                            disabled={
+                              cleaningAlertBusyId !== null ||
+                              cleaningAlertSentIds.has(match.id)
+                            }
+                            onClick={() => alertStaffForCleaning(match)}
+                          >
+                            <BellRing size={19} aria-hidden />
+                            {cleaningAlertSentIds.has(match.id)
+                              ? "Staff alerted - please wait"
+                              : cleaningAlertBusyId === match.id
+                                ? "Alerting staff..."
+                                : "Room needs cleaned - alert staff"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="customer-cta"
+                            disabled={!match.canCheckIn || startingId !== null}
+                            onClick={() => startRoom(match.id)}
+                          >
+                            {startingId === match.id
+                              ? "Starting my room..."
+                              : match.canCheckIn
+                                ? "Start my room"
+                                : "Not ready yet"}
+                          </button>
+                        )}
                       </article>
                     ))}
                   </div>
@@ -547,8 +656,8 @@ export default function KaraokeCheckInPage() {
                   <Clock3 size={22} />
                   <div>
                     <h2>Add more karaoke time</h2>
-                      <p>
-                      Choose one to four hours for your current room, then pay
+                    <p>
+                      Choose one to six hours for your current room, then pay
                       from the GoTab link texted to your phone.
                     </p>
                   </div>
@@ -596,7 +705,10 @@ export default function KaraokeCheckInPage() {
                             setExtensionAvailabilityChecked(false);
                           }}
                         >
-                          {[1, 2, 3, 4].map((hours) => (
+                          {Array.from(
+                            { length: KARAOKE_MAX_BOOKING_HOURS },
+                            (_, index) => index + 1,
+                          ).map((hours) => (
                             <option value={hours} key={hours}>
                               {hours} hour{hours === 1 ? "" : "s"}
                             </option>

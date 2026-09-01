@@ -4,6 +4,8 @@ export const VENUE_PHONE = "(937) 705-6024";
 export const VENUE_HOME_URL = "https://onparbar.com";
 export const VENUE_LOGO_URL = "/images/on-par-logo.png";
 export const VENUE_HERO_URL = "/images/customer-karaoke-hero.jpg";
+export const KARAOKE_MAX_BOOKING_HOURS = 6;
+export const STAFF_VIP_MAX_BOOKING_HOURS = 6;
 
 export type ResourceDef = {
   code: string;
@@ -23,6 +25,31 @@ export type ResourceDef = {
   imageGradient?: string;
 };
 
+export function staffBookingDurationRange(resource: ResourceDef): {
+  minHours: number;
+  maxHours: number;
+} {
+  return {
+    minHours: resource.minHours,
+    maxHours:
+      resource.bookingType === "vip"
+        ? STAFF_VIP_MAX_BOOKING_HOURS
+        : resource.maxHours,
+  };
+}
+
+export function staffBookingDurationRangeForResources(
+  resources: ResourceDef[],
+): { minHours: number; maxHours: number } | null {
+  if (resources.length === 0) return null;
+
+  const ranges = resources.map(staffBookingDurationRange);
+  return {
+    minHours: Math.max(...ranges.map((range) => range.minHours)),
+    maxHours: Math.min(...ranges.map((range) => range.maxHours)),
+  };
+}
+
 /** In-app catalog when Supabase is not configured (demo mode). */
 export const RESOURCES: ResourceDef[] = [
   {
@@ -32,7 +59,7 @@ export const RESOURCES: ResourceDef[] = [
     capacityMax: 16,
     capacityMin: 1,
     minHours: 1,
-    maxHours: 6,
+    maxHours: KARAOKE_MAX_BOOKING_HOURS,
     hourlyRateCents: 3900,
     sortOrder: 10,
     imageUrl: "/images/disco-inferno.jpg",
@@ -45,7 +72,7 @@ export const RESOURCES: ResourceDef[] = [
     capacityMax: 18,
     capacityMin: 1,
     minHours: 1,
-    maxHours: 6,
+    maxHours: KARAOKE_MAX_BOOKING_HOURS,
     hourlyRateCents: 3900,
     sortOrder: 20,
     imageUrl: "/images/gem-room.jpg",
@@ -58,7 +85,7 @@ export const RESOURCES: ResourceDef[] = [
     capacityMax: 14,
     capacityMin: 1,
     minHours: 1,
-    maxHours: 6,
+    maxHours: KARAOKE_MAX_BOOKING_HOURS,
     hourlyRateCents: 3500,
     sortOrder: 30,
     imageUrl: "/images/ocean-room.jpg",
@@ -71,7 +98,7 @@ export const RESOURCES: ResourceDef[] = [
     capacityMax: 14,
     capacityMin: 1,
     minHours: 1,
-    maxHours: 6,
+    maxHours: KARAOKE_MAX_BOOKING_HOURS,
     hourlyRateCents: 3500,
     sortOrder: 40,
     imageUrl: "/images/prime-room.jpg",
@@ -84,7 +111,7 @@ export const RESOURCES: ResourceDef[] = [
     capacityMax: 9,
     capacityMin: 1,
     minHours: 1,
-    maxHours: 6,
+    maxHours: KARAOKE_MAX_BOOKING_HOURS,
     hourlyRateCents: 3500,
     sortOrder: 50,
     imageUrl: "/images/royal-room.jpg",

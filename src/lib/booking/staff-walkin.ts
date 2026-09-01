@@ -1,13 +1,21 @@
 import { addMinutes } from "date-fns";
-import { resourceByCode } from "@/lib/constants";
+import {
+  RESOURCES,
+  resourceByCode,
+  resourcePublicName,
+  staffBookingDurationRange,
+} from "@/lib/constants";
+import { runCompensatingBatch } from "@/lib/booking/compensating-batch";
 import {
   getImportedSchedule,
   mergeImportedReservations,
 } from "@/lib/entertainment-schedule/client";
 import {
   demoCreateReservation,
+  demoDeleteReservation,
   demoGetReservation,
   demoListReservations,
+  demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
@@ -34,6 +42,7 @@ export type StaffWalkInInput = {
   vipBookingKind?: Reservation["vipBookingKind"];
   vipAddon?: Reservation["vipAddon"];
   singaMode?: "none" | "staff_timer";
+  staffBookingKind?: "paid_block" | "event";
 };
 
 export type StaffWalkInResult = {
@@ -44,21 +53,139 @@ export type StaffWalkInResult = {
   demo: boolean;
 };
 
+export type StaffWalkInBatchInput = Omit<
+  StaffWalkInInput,
+  "resourceCode" | "singaMode"
+> & {
+  resourceCodes: string[];
+};
+
+type ValidatedStaffWalkIn = {
+  partySize: number;
+  durationMinutes: number;
+};
+
+export function normalizeStaffWalkInResourceCodes(
+  resourceCodes: string[],
+): string[] {
+  return [
+    ...new Set(
+      resourceCodes
+        .map((code) => code.trim())
+        .filter((code) => code.length > 0),
+    ),
+  ];
+}
+
+export function validateStaffWalkInInput(
+  input: StaffWalkInInput,
+): ValidatedStaffWalkIn {
+  const resource = resourceByCode(input.resourceCode);
+  if (!resource) throw new Error("Unknown room");
+
+  const partySize = Number(input.partySize) || 1;
+  const durationMinutes = Number(input.durationMinutes);
+
+  if (!input.guestName?.trim()) {
+    throw new Error("Guest name is required");
+  }
+  if (!durationMinutes) {
+    throw new Error("Duration is required");
+  }
+  if (input.payAtVenue || input.markPaid !== true) {
+    throw new Error(
+      "Confirm that payment was received before adding a staff booking",
+    );
+  }
+  if (
+    input.staffBookingKind &&
+    !["paid_block", "event"].includes(input.staffBookingKind)
+  ) {
+    throw new Error("Unknown staff booking type");
+  }
+  if (
+    input.staffBookingKind === "event" &&
+    input.singaMode === "staff_timer"
+  ) {
+    throw new Error("Event bookings cannot start a karaoke room automatically");
+  }
+  if (partySize > resource.capacityMax || partySize < resource.capacityMin) {
+    throw new Error(
+      `Party size must be ${resource.capacityMin}–${resource.capacityMax}`,
+    );
+  }
+
+  const allowShortDuration =
+    input.allowShortDuration === true &&
+    resource.bookingType === "karaoke" &&
+    input.singaMode === "staff_timer";
+  const durationRange = staffBookingDurationRange(resource);
+  const minDurationMinutes = allowShortDuration
+    ? 5
+    : durationRange.minHours * 60;
+  const maxDurationMinutes = durationRange.maxHours * 60;
+  if (
+    !Number.isInteger(durationMinutes) ||
+    durationMinutes < minDurationMinutes ||
+    durationMinutes > maxDurationMinutes ||
+    (!allowShortDuration && durationMinutes % 60 !== 0)
+  ) {
+    const minLabel = allowShortDuration
+      ? "5 minutes"
+      : `${durationRange.minHours} hours`;
+    throw new Error(
+      `Duration must be in full hours between ${minLabel} and ${durationRange.maxHours} hours`,
+    );
+  }
+
+  if (resource.bookingType === "vip") {
+    if (!input.vipBookingKind || !["event", "walk_in"].includes(input.vipBookingKind)) {
+      throw new Error("VIP staff bookings require a booking type");
+    }
+    const expectedVipKind =
+      input.staffBookingKind === "event" ? "event" : "walk_in";
+    if (input.vipBookingKind !== expectedVipKind) {
+      throw new Error(
+        expectedVipKind === "event"
+          ? "VIP event bookings must be marked as an event"
+          : "Paid VIP blocks must use the $500 minimum package",
+      );
+    }
+    if (input.vipAddon) {
+      throw new Error(
+        "VIP staff bookings use the $500 minimum package without a separate add-on choice",
+      );
+    }
+  }
+
+  return { partySize, durationMinutes };
+}
+
 async function persistWalkInReservation(
   input: StaffWalkInInput,
+  importedReservations?: Reservation[],
 ): Promise<{ reservation: Reservation; demo: boolean }> {
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new Error("Unknown room");
 
   const startsAt = input.startsAt ?? new Date().toISOString();
   const endsAt = addMinutes(new Date(startsAt), input.durationMinutes).toISOString();
-  const priceCents = Math.round(
-    (resource.hourlyRateCents * input.durationMinutes) / 60,
-  );
+  const eventBooking = input.staffBookingKind === "event";
+  const priceCents = eventBooking
+    ? 0
+    : Math.round((resource.hourlyRateCents * input.durationMinutes) / 60);
   const venueDay = operatingDayInVenue(startsAt);
   const paymentStatus = "paid";
   const status = "confirmed";
-  const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
+  const staffNote = eventBooking
+    ? "Event booking (staff)"
+    : "Walk-in (staff)";
+  const staffSyncStatus = eventBooking
+    ? "staff_event_booking"
+    : "staff_payment_confirmed";
+  const imported =
+    importedReservations ??
+    (await getImportedSchedule(venueDay, venueDay)).reservations;
 
   if (!isSupabaseConfigured()) {
     const existing = mergeImportedReservations(
@@ -82,12 +209,18 @@ async function persistWalkInReservation(
       markPaid: paymentStatus === "paid",
       status,
       paymentStatus,
-      notes: "Walk-in (staff)",
+      notes: staffNote,
       vipAddon: input.vipAddon ?? null,
       vipBookingKind: input.vipBookingKind ?? null,
     });
 
-    return { reservation: created, demo: true };
+    return {
+      reservation:
+        demoUpdateReservation(created.id, {
+          gotabSyncStatus: staffSyncStatus,
+        }) ?? created,
+      demo: true,
+    };
   }
 
   const supabase = createAdminClient();
@@ -125,7 +258,8 @@ async function persistWalkInReservation(
       price_cents: priceCents,
       payment_status: paymentStatus,
       status,
-      notes: "Walk-in (staff)",
+      notes: staffNote,
+      gotab_sync_status: staffSyncStatus,
       vip_addon: input.vipAddon ?? null,
       vip_booking_kind: input.vipBookingKind ?? null,
     });
@@ -158,68 +292,21 @@ async function reservationAfterSingaAction(
   }
 }
 
-export async function createStaffWalkIn(
+async function createStaffWalkInWithSchedule(
   input: StaffWalkInInput,
+  importedReservations?: Reservation[],
 ): Promise<StaffWalkInResult> {
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new Error("Unknown room");
 
-  const partySize = Number(input.partySize) || 1;
-  const durationMinutes = Number(input.durationMinutes);
-
-  if (!input.guestName?.trim()) {
-    throw new Error("Guest name is required");
-  }
-  if (!durationMinutes) {
-    throw new Error("Duration is required");
-  }
-  if (input.payAtVenue || input.markPaid === false) {
-    throw new Error("Staff bookings must be paid before they are added to the calendar");
-  }
-  if (partySize > resource.capacityMax || partySize < resource.capacityMin) {
-    throw new Error(
-      `Party size must be ${resource.capacityMin}–${resource.capacityMax}`,
-    );
-  }
-
-  const allowShortDuration =
-    input.allowShortDuration === true &&
-    resource.bookingType === "karaoke" &&
-    input.singaMode === "staff_timer";
-  const minDurationMinutes = allowShortDuration ? 5 : resource.minHours * 60;
-  const maxDurationMinutes = resource.maxHours * 60;
-  if (
-    !Number.isInteger(durationMinutes) ||
-    durationMinutes < minDurationMinutes ||
-    durationMinutes > maxDurationMinutes ||
-    (!allowShortDuration && durationMinutes % 60 !== 0)
-  ) {
-    const minLabel = allowShortDuration
-      ? "5 minutes"
-      : `${resource.minHours} hours`;
-    throw new Error(
-      `Duration must be in full hours between ${minLabel} and ${resource.maxHours} hours`,
-    );
-  }
-
-  if (resource.bookingType === "vip") {
-    if (!input.vipBookingKind || !["event", "walk_in"].includes(input.vipBookingKind)) {
-      throw new Error("VIP staff bookings require Event or Walk-in");
-    }
-    if (input.vipBookingKind === "walk_in" && !input.vipAddon) {
-      throw new Error("Walk-in VIP bookings require an add-on choice");
-    }
-    if (input.vipBookingKind === "event" && input.vipAddon) {
-      throw new Error("Event VIP bookings do not include add-on selection");
-    }
-  }
+  const { partySize, durationMinutes } = validateStaffWalkInInput(input);
 
   const { reservation, demo } = await persistWalkInReservation({
     ...input,
     guestName: input.guestName.trim(),
     partySize,
     durationMinutes,
-  });
+  }, importedReservations);
 
   if (resource.bookingType === "vip") {
     return {
@@ -276,4 +363,84 @@ export async function createStaffWalkIn(
     singaError: null,
     demo,
   };
+}
+
+export async function createStaffWalkIn(
+  input: StaffWalkInInput,
+): Promise<StaffWalkInResult> {
+  return createStaffWalkInWithSchedule(input);
+}
+
+async function removeCreatedStaffWalkIn(
+  result: StaffWalkInResult,
+): Promise<void> {
+  if (result.demo) {
+    if (!demoDeleteReservation(result.reservation.id)) {
+      throw new Error("Created demo block could not be removed");
+    }
+    return;
+  }
+
+  const supabase = createAdminClient();
+  const { error } = await supabase
+    .from("reservations")
+    .delete()
+    .eq("id", result.reservation.id);
+  if (error) throw new Error(error.message);
+}
+
+export async function createStaffWalkInBatch(
+  input: StaffWalkInBatchInput,
+): Promise<StaffWalkInResult[]> {
+  const resourceCodes = normalizeStaffWalkInResourceCodes(input.resourceCodes);
+  if (resourceCodes.length === 0) {
+    throw new Error("Select at least one room or VIP section");
+  }
+  if (resourceCodes.length > RESOURCES.length) {
+    throw new Error("Too many spaces selected");
+  }
+
+  const startsAt = input.startsAt ?? new Date().toISOString();
+  const walkIns = resourceCodes.map((resourceCode): StaffWalkInInput => {
+    const resource = resourceByCode(resourceCode);
+    if (!resource) throw new Error(`Unknown room: ${resourceCode}`);
+
+    return {
+      ...input,
+      resourceCode,
+      startsAt,
+      singaMode: "none",
+      vipBookingKind:
+        resource.bookingType === "vip" ? input.vipBookingKind : undefined,
+      vipAddon: resource.bookingType === "vip" ? input.vipAddon : undefined,
+    };
+  });
+
+  for (const walkIn of walkIns) {
+    const resource = resourceByCode(walkIn.resourceCode)!;
+    try {
+      validateStaffWalkInInput(walkIn);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Invalid booking";
+      throw new Error(`${resourcePublicName(resource)}: ${message}`);
+    }
+  }
+
+  const venueDay = operatingDayInVenue(startsAt);
+  const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
+
+  return runCompensatingBatch(
+    walkIns,
+    async (walkIn) => {
+      const resource = resourceByCode(walkIn.resourceCode)!;
+      try {
+        return await createStaffWalkInWithSchedule(walkIn, imported);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Could not create block";
+        throw new Error(`${resourcePublicName(resource)}: ${message}`);
+      }
+    },
+    removeCreatedStaffWalkIn,
+  );
 }

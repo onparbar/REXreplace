@@ -28,6 +28,13 @@ import type {
   ReservationStatus,
 } from "@/lib/types/reservation";
 import { normalizePhone, phonesMatch } from "@/lib/phone";
+import {
+  activeCleaningAlertForReservation,
+  cleaningAlertAppliesToReservation,
+  latestCleaningAlertsByRoom,
+  listRoomCleaningAlerts,
+  type RoomCleaningAlert,
+} from "@/lib/room-cleaning";
 import { formatVenueTime } from "@/lib/venue-time";
 
 const LOOKUP_PAST_MINUTES = 15;
@@ -35,6 +42,7 @@ const LOOKUP_FUTURE_DAYS = 7;
 
 export type KioskReservationMatch = {
   id: string;
+  resourceCode: string;
   resourceName: string;
   guestName: string;
   startsAt: string;
@@ -45,6 +53,8 @@ export type KioskReservationMatch = {
   remainingMinutes: number;
   canCheckIn: boolean;
   reason: string;
+  needsCleaning: boolean;
+  cleaningDeadlineAt: string | null;
 };
 
 export type GuestLookupResult = {
@@ -115,6 +125,7 @@ function isInKioskLookupWindow(
 
 function kioskCheckInState(
   reservation: Reservation,
+  cleaningAlert: RoomCleaningAlert | undefined,
   now = new Date(),
 ): Pick<KioskReservationMatch, "canCheckIn" | "reason" | "remainingMinutes"> {
   if (reservation.bookingType !== "karaoke") {
@@ -164,6 +175,14 @@ function kioskCheckInState(
     };
   }
 
+  if (cleaningAlertAppliesToReservation(cleaningAlert, reservation, now)) {
+    return {
+      canCheckIn: false,
+      reason: "Room reset is not confirmed yet",
+      remainingMinutes,
+    };
+  }
+
   return {
     canCheckIn: true,
     reason:
@@ -176,11 +195,18 @@ function kioskCheckInState(
 
 function toKioskMatch(
   reservation: Reservation,
+  cleaningAlert: RoomCleaningAlert | undefined,
   now = new Date(),
 ): KioskReservationMatch {
-  const state = kioskCheckInState(reservation, now);
+  const needsCleaning = cleaningAlertAppliesToReservation(
+    cleaningAlert,
+    reservation,
+    now,
+  );
+  const state = kioskCheckInState(reservation, cleaningAlert, now);
   return {
     id: reservation.id,
+    resourceCode: reservation.resourceCode,
     resourceName: reservation.resourceName,
     guestName: reservation.guestName,
     startsAt: reservation.startsAt,
@@ -191,6 +217,10 @@ function toKioskMatch(
     remainingMinutes: state.remainingMinutes,
     canCheckIn: state.canCheckIn,
     reason: state.reason,
+    needsCleaning,
+    cleaningDeadlineAt: needsCleaning
+      ? cleaningAlert?.deadlineAt ?? null
+      : null,
   };
 }
 
@@ -208,10 +238,13 @@ export async function lookupGuestByContact(
   const demo = !isSupabaseConfigured();
   const now = new Date();
   const reservations = await listAllReservations();
+  const cleaningByRoom = latestCleaningAlertsByRoom(
+    await listRoomCleaningAlerts(now),
+  );
   const matches = reservations
     .filter((r) => matchesCheckInPhone(r, normalized))
     .filter((r) => isInKioskLookupWindow(r, now))
-    .map((r) => toKioskMatch(r, now))
+    .map((r) => toKioskMatch(r, cleaningByRoom.get(r.resourceCode), now))
     .sort((a, b) => {
       if (a.canCheckIn !== b.canCheckIn) return a.canCheckIn ? -1 : 1;
       const aPaid = a.paymentStatus === "paid";
@@ -345,6 +378,16 @@ async function performCheckIn(
         alreadyCheckedIn: true,
       };
     }
+  }
+
+  const cleaningAlert = await activeCleaningAlertForReservation(
+    reservation,
+    now,
+  );
+  if (cleaningAlert) {
+    throw new Error(
+      `${reservation.resourceName} still needs its room reset. Alert staff before starting the room.`,
+    );
   }
 
   const { session, remainingMinutes: minutes } = await checkInWithSinga(
