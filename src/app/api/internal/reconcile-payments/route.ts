@@ -4,6 +4,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { todayInVenue } from "@/lib/venue-time";
 import { expireUnpaidCheckouts } from "@/lib/booking/checkout-expiration";
+import {
+  retryPendingOwnerBookingNotifications,
+  type OwnerBookingNotificationRetryResult,
+} from "@/lib/booking/owner-booking-notification";
 
 function secretsMatch(actual: string, expected: string): boolean {
   if (!actual || actual.length !== expected.length) return false;
@@ -53,8 +57,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let bookingEmailRetries: OwnerBookingNotificationRetryResult;
+  try {
+    bookingEmailRetries = await retryPendingOwnerBookingNotifications(
+      request.nextUrl.origin,
+    );
+  } catch (error) {
+    console.error("[email] Paid booking alert retry failed", {
+      reason: error instanceof Error ? error.message : "retry_failed",
+    });
+    bookingEmailRetries = { attempted: 0, sent: 0, skipped: 0, failed: 1 };
+  }
   if (!(await hasPendingCheckout())) {
-    return NextResponse.json({ ok: true, skipped: "no_pending_checkouts" });
+    const ok = bookingEmailRetries.failed === 0;
+    return NextResponse.json(
+      {
+        ok,
+        skipped: "no_pending_checkouts",
+        bookingEmailRetries,
+      },
+      { status: ok ? 200 : 502 },
+    );
   }
 
   const result = await syncGoTabPendingPayments(
@@ -75,7 +98,8 @@ export async function POST(request: NextRequest) {
   const ok =
     result.errors.length === 0 &&
     expiration.notificationFailures === 0 &&
-    expiration.gotabVoidFailures === 0;
+    expiration.gotabVoidFailures === 0 &&
+    bookingEmailRetries.failed === 0;
   return NextResponse.json(
     {
       ok,
@@ -89,6 +113,7 @@ export async function POST(request: NextRequest) {
       gotabVoided: expiration.gotabVoided,
       gotabVoidFailures: expiration.gotabVoidFailures,
       paymentDetectedDuringExpiration: expiration.paymentDetected,
+      bookingEmailRetries,
     },
     { status: ok ? 200 : 502 },
   );

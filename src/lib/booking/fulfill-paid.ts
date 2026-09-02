@@ -2,6 +2,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { finalizePaidReplacementAtomically } from "@/lib/supabase/atomic-reservations";
 import { sendBookingConfirmationEmail } from "@/lib/email/send";
+import { notifyOwnerOfPaidBooking } from "@/lib/booking/owner-booking-notification";
 import {
   demoDeleteReservation,
   demoGetReservation,
@@ -168,15 +169,28 @@ export async function notifyBookingPaid(
     return;
   }
 
-  if (reservation.guestPhone) {
-    await sendSms(
-      reservation.guestPhone,
-      buildPaidBookingSms(
-        { ...reservation, paymentStatus: "paid", status: "confirmed" },
-        requestOrigin,
-      ),
-    );
-  }
+  const paidReservation: Reservation = {
+    ...reservation,
+    paymentStatus: "paid",
+    status: "confirmed",
+  };
+  await Promise.all([
+    reservation.guestPhone
+      ? sendSms(
+          reservation.guestPhone,
+          buildPaidBookingSms(paidReservation, requestOrigin),
+        )
+      : Promise.resolve(false),
+    notifyOwnerOfPaidBooking({
+      reservation: paidReservation,
+      appOrigin: requestOrigin,
+    }).catch((error) => {
+      console.error("[email] Paid booking owner alert failed unexpectedly", {
+        reason: error instanceof Error ? error.message : "notification_failed",
+      });
+      return { status: "failed" as const, reason: "notification_failed" };
+    }),
+  ]);
 }
 
 /** After self check-in, confirm that the guest started only the reserved room. */

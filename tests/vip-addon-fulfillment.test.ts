@@ -36,6 +36,9 @@ vi.mock("@/lib/sms/twilio", () => ({ sendSms: mocks.sendSms }));
 vi.mock("@/lib/email/send", () => ({
   sendBookingConfirmationEmail: mocks.sendEmail,
 }));
+vi.mock("@/lib/booking/owner-booking-notification", () => ({
+  notifyOwnerOfPaidBooking: vi.fn(),
+}));
 
 import { notifyBookingPaid } from "@/lib/booking/fulfill-paid";
 
