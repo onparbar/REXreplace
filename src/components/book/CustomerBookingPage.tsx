@@ -329,7 +329,7 @@ export function CustomerBookingPage() {
     if (body.payUrl) {
       if (isCheckInKioskBooking) {
         if (body.smsSent) {
-          router.push("/checkin?payment=link-sent");
+          router.push("/checkin/payment-link-sent");
         } else {
           setError(
             "The reservation was held, but the payment text could not be sent. Please ask a staff member for help.",
@@ -350,6 +350,7 @@ export function CustomerBookingPage() {
     <div
       className={cn(
         "customer-shell",
+        isCheckInKioskBooking && "customer-shell-kiosk-booking",
         step === "details" &&
           selectedResource?.bookingType === "vip" &&
           "customer-shell-vip-details",
@@ -365,6 +366,22 @@ export function CustomerBookingPage() {
         burstKey={roomCelebration.key}
         roomCode={roomCelebration.roomCode}
       />
+      {isCheckInKioskBooking && (
+        <button
+          type="button"
+          className="checkin-back kiosk-booking-back"
+          onClick={() => {
+            if (step === "details") {
+              backToPackages();
+              return;
+            }
+            router.push("/checkin");
+          }}
+        >
+          <ChevronLeft size={24} aria-hidden />
+          Go back
+        </button>
+      )}
       <header
         className={cn(
           "customer-topbar",
@@ -377,7 +394,9 @@ export function CustomerBookingPage() {
             "karaoke-detail",
         )}
       >
-        {step === "details" ? (
+        {isCheckInKioskBooking ? (
+          <span className="customer-topbar-spacer" />
+        ) : step === "details" ? (
           <button
             type="button"
             className="customer-icon-btn"
@@ -386,15 +405,6 @@ export function CustomerBookingPage() {
           >
             <ChevronLeft size={22} />
           </button>
-        ) : isCheckInKioskBooking ? (
-          <a
-            href="/checkin"
-            className="customer-icon-btn"
-            aria-label="Back to check-in"
-            title="Back to check-in"
-          >
-            <ChevronLeft size={22} />
-          </a>
         ) : (
           <span className="customer-topbar-spacer" />
         )}

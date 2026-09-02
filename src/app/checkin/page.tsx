@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BellRing,
@@ -59,6 +60,7 @@ type ExtensionRoomOption = {
 type ReservationAction = "choose" | "extend";
 
 export default function KaraokeCheckInPage() {
+  const router = useRouter();
   const [contact, setContact] = useState("");
   const [lookup, setLookup] = useState<LookupResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -86,10 +88,12 @@ export default function KaraokeCheckInPage() {
   const [extensionBusy, setExtensionBusy] = useState(false);
   const [extensionCheckoutRoom, setExtensionCheckoutRoom] = useState<string | null>(null);
   const [extensionError, setExtensionError] = useState<string | null>(null);
-  const [extensionSuccess, setExtensionSuccess] = useState<string | null>(null);
   const [paymentNotice, setPaymentNotice] = useState<
-    "complete" | "processing" | "link-sent" | null
+    "complete" | "processing" | null
   >(null);
+  const lookupStageRef = useRef<HTMLElement | null>(null);
+  const resultStageRef = useRef<HTMLElement | null>(null);
+  const extensionStageRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -97,20 +101,53 @@ export default function KaraokeCheckInPage() {
       const initialContact = params.get("phone") ?? params.get("email") ?? "";
       setContact(formatKioskPhone(initialContact));
       const payment = params.get("payment");
+      if (payment === "link-sent") {
+        router.replace("/checkin/payment-link-sent");
+        return;
+      }
       setPaymentNotice(
-        payment === "complete" ||
-          payment === "processing" ||
-          payment === "link-sent"
+        payment === "complete" || payment === "processing"
           ? payment
           : null,
       );
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [router]);
 
   const cleaningWaitActive = Boolean(
     lookup?.matches.some((match) => match.needsCleaning),
   );
+  const lookupStageOpen = lookup !== null;
+  const resultStageOpen = result !== null;
+
+  useEffect(() => {
+    if (!lookupStageOpen && !resultStageOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = resultStageOpen
+        ? resultStageRef.current
+        : lookupStageRef.current;
+      target?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [lookupStageOpen, resultStageOpen]);
+
+  useEffect(() => {
+    if (!extensionOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      extensionStageRef.current?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [extensionAvailabilityChecked, extensionOpen, reservationAction]);
 
   useEffect(() => {
     if (!lookup?.contact || !cleaningWaitActive) return;
@@ -176,7 +213,6 @@ export default function KaraokeCheckInPage() {
     setExtensionRooms([]);
     setExtensionAvailabilityChecked(false);
     setExtensionError(null);
-    setExtensionSuccess(null);
   }
 
   function clearPaymentNotice() {
@@ -311,7 +347,6 @@ export default function KaraokeCheckInPage() {
       setReservationAction("choose");
       setExtensionRooms([]);
       setExtensionError(null);
-      setExtensionSuccess(null);
       return;
     }
     if (extensionOpen) {
@@ -382,7 +417,6 @@ export default function KaraokeCheckInPage() {
     }
     setExtensionBusy(true);
     setExtensionError(null);
-    setExtensionSuccess(null);
     setExtensionRooms([]);
     setExtensionAvailabilityChecked(false);
     const response = await fetch("/api/checkin/extend", {
@@ -423,38 +457,41 @@ export default function KaraokeCheckInPage() {
     const body = (await response.json()) as {
       error?: string;
       paymentLinkSent?: boolean;
-      resourceName?: string;
     };
     setExtensionCheckoutRoom(null);
     if (!response.ok) {
       setExtensionError(body.error ?? "Could not create the payment link");
       return;
     }
-    setExtensionRooms([]);
-    setExtensionSuccess(
-      body.paymentLinkSent
-        ? `We texted the GoTab payment link for ${body.resourceName ?? room.resourceName}. Pay on your phone and the added time will go directly onto your current room.`
-        : "The reservation was created, but the text could not be sent. Please ask a staff member for help.",
-    );
+    if (!body.paymentLinkSent) {
+      setExtensionError(
+        "The added time was held, but the payment text could not be sent. Please ask a staff member for help.",
+      );
+      return;
+    }
+    router.push("/checkin/payment-link-sent");
   }
 
   const primaryResult = result?.[0] ?? null;
   const readyMatches = readyKioskMatches(lookup?.matches ?? []);
   const initialKioskView = !lookup && !primaryResult && !extensionOpen;
+  const focusedKioskStage = Boolean(lookup || primaryResult || extensionOpen);
 
   return (
     <div
-      className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}`}
+      className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}${focusedKioskStage ? " checkin-page-stage-active" : ""}`}
     >
-      <button
-        type="button"
-        className="checkin-back"
-        aria-label="Go back"
-        onClick={goBack}
-      >
-        <ArrowLeft size={24} aria-hidden />
-        Go back
-      </button>
+      {!initialKioskView && (
+        <button
+          type="button"
+          className="checkin-back"
+          aria-label="Go back"
+          onClick={goBack}
+        >
+          <ArrowLeft size={24} aria-hidden />
+          Go back
+        </button>
+      )}
       <button
         type="button"
         className="checkin-refresh"
@@ -491,16 +528,12 @@ export default function KaraokeCheckInPage() {
           <strong>
             {paymentNotice === "complete"
               ? "Payment confirmed"
-              : paymentNotice === "link-sent"
-                ? "Payment link sent to your phone"
-                : "Payment is syncing"}
+              : "Payment is syncing"}
           </strong>
           <span>
             {paymentNotice === "complete"
               ? "Enter your phone number below to find your booking."
-              : paymentNotice === "link-sent"
-                ? "Open the GoTab text and pay on your phone. Then enter that same phone number here."
-                : "Wait a moment, then enter your phone number. Staff can help if it does not appear."}
+              : "Wait a moment, then enter your phone number. Staff can help if it does not appear."}
           </span>
         </div>
       )}
@@ -540,7 +573,11 @@ export default function KaraokeCheckInPage() {
           </form>
 
           {lookup && (
-            <section className="checkin-matches" aria-live="polite">
+            <section
+              ref={lookupStageRef}
+              className="checkin-matches checkin-stage"
+              aria-live="polite"
+            >
               {error && <p className="form-error checkin-lookup-error">{error}</p>}
               {lookup.matches.length > 0 ? (
                 <>
@@ -654,7 +691,10 @@ export default function KaraokeCheckInPage() {
           )}
         </>
       ) : (
-        <section className="checkin-success">
+        <section
+          ref={resultStageRef}
+          className="checkin-success checkin-stage"
+        >
           <p className="checkin-guest">Hi {primaryResult.guestName}</p>
           <h2>
             {result && result.length > 1
@@ -728,7 +768,10 @@ export default function KaraokeCheckInPage() {
         </button>
       </section>
 
-      <section className="checkin-extension">
+      <section
+        ref={extensionStageRef}
+        className="checkin-extension checkin-stage"
+      >
         {!extensionOpen ? (
           <button
             type="button"
@@ -780,7 +823,6 @@ export default function KaraokeCheckInPage() {
                     setReservationAction("choose");
                     setExtensionRooms([]);
                     setExtensionError(null);
-                    setExtensionSuccess(null);
                   }}
                 >
                   <ChevronLeft size={18} />
@@ -797,112 +839,97 @@ export default function KaraokeCheckInPage() {
                   </div>
                 </div>
 
-                {extensionSuccess ? (
-                  <div className="checkin-extension-success">
-                    <p>{extensionSuccess}</p>
-                    <button
-                      type="button"
-                      className="checkin-secondary"
-                      onClick={() => {
-                        setExtensionSuccess(null);
-                        setExtensionPhone("");
+                <>
+                  <form
+                    className="checkin-extension-form"
+                    onSubmit={findExtensionRooms}
+                  >
+                    <KioskPhoneKeypad
+                      value={extensionPhone}
+                      onChange={(nextPhone) => {
+                        setExtensionPhone(nextPhone);
+                        setExtensionRooms([]);
+                        setExtensionAvailabilityChecked(false);
+                        setExtensionError(null);
                       }}
-                    >
-                      Add time for another guest
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <form
-                      className="checkin-extension-form"
-                      onSubmit={findExtensionRooms}
-                    >
-                      <KioskPhoneKeypad
-                        value={extensionPhone}
-                        onChange={(nextPhone) => {
-                          setExtensionPhone(nextPhone);
+                      label="Booking phone number"
+                      disabled={extensionBusy}
+                      compact
+                      autoFocus
+                    />
+                    <label>
+                      Extra time
+                      <select
+                        value={extensionHours}
+                        onChange={(event) => {
+                          setExtensionHours(Number(event.target.value));
                           setExtensionRooms([]);
                           setExtensionAvailabilityChecked(false);
-                          setExtensionError(null);
                         }}
-                        label="Booking phone number"
-                        disabled={extensionBusy}
-                        compact
-                      />
-                      <label>
-                        Extra time
-                        <select
-                          value={extensionHours}
-                          onChange={(event) => {
-                            setExtensionHours(Number(event.target.value));
-                            setExtensionRooms([]);
-                            setExtensionAvailabilityChecked(false);
-                          }}
-                        >
-                          {Array.from(
-                            { length: KARAOKE_MAX_BOOKING_HOURS },
-                            (_, index) => index + 1,
-                          ).map((hours) => (
-                            <option value={hours} key={hours}>
-                              {hours} hour{hours === 1 ? "" : "s"}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        type="submit"
-                        className="customer-cta"
-                        disabled={
-                          extensionBusy ||
-                          phoneDigits(extensionPhone).length !== 10
-                        }
                       >
-                        {extensionBusy
-                          ? "Checking rooms..."
-                          : "Check my current room"}
-                      </button>
-                    </form>
-
-                    {extensionRooms.length > 0 ? (
-                      <div className="checkin-extension-rooms">
-                        <p>
-                          Your room is available for {extensionHours} hour
-                          {extensionHours === 1 ? "" : "s"}. Select the room
-                          below to receive the payment link.
-                        </p>
-                        {extensionRooms.map((room) => (
-                          <button
-                            type="button"
-                            key={room.resourceCode}
-                            disabled={extensionCheckoutRoom !== null}
-                            onClick={() => sendExtensionCheckout(room)}
-                          >
-                            <span>
-                              <strong>{room.resourceName}</strong>
-                              <small>
-                                {extensionHours} hour
-                                {extensionHours === 1 ? "" : "s"}
-                              </small>
-                            </span>
-                            <span>
-                              <strong>{formatMoney(room.priceCents)}</strong>
-                              <small>
-                                {extensionCheckoutRoom === room.resourceCode
-                                  ? "Sending..."
-                                  : "Text payment link"}
-                              </small>
-                            </span>
-                          </button>
+                        {Array.from(
+                          { length: KARAOKE_MAX_BOOKING_HOURS },
+                          (_, index) => index + 1,
+                        ).map((hours) => (
+                          <option value={hours} key={hours}>
+                            {hours} hour{hours === 1 ? "" : "s"}
+                          </option>
                         ))}
-                      </div>
-                    ) : extensionAvailabilityChecked && !extensionBusy ? (
-                      <p className="checkin-extension-empty">
-                        Your current room cannot fit that full extension before
-                        the next booking and 20-minute reset.
+                      </select>
+                    </label>
+                    <button
+                      type="submit"
+                      className="customer-cta"
+                      disabled={
+                        extensionBusy ||
+                        phoneDigits(extensionPhone).length !== 10
+                      }
+                    >
+                      {extensionBusy
+                        ? "Checking rooms..."
+                        : "Check my current room"}
+                    </button>
+                  </form>
+
+                  {extensionRooms.length > 0 ? (
+                    <div className="checkin-extension-rooms">
+                      <p>
+                        Your room is available for {extensionHours} hour
+                        {extensionHours === 1 ? "" : "s"}. Select the room below
+                        to receive the payment link.
                       </p>
-                    ) : null}
-                  </>
-                )}
+                      {extensionRooms.map((room) => (
+                        <button
+                          type="button"
+                          key={room.resourceCode}
+                          disabled={extensionCheckoutRoom !== null}
+                          onClick={() => sendExtensionCheckout(room)}
+                        >
+                          <span>
+                            <strong>{room.resourceName}</strong>
+                            <small>
+                              {extensionHours} hour
+                              {extensionHours === 1 ? "" : "s"}
+                            </small>
+                          </span>
+                          <span>
+                            <strong>{formatMoney(room.priceCents)}</strong>
+                            <small>
+                              {extensionCheckoutRoom === room.resourceCode
+                                ? "Sending..."
+                                : "Text payment link"}
+                            </small>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : extensionAvailabilityChecked && !extensionBusy ? (
+                    <p className="checkin-extension-empty">
+                      Your current room cannot fit that full extension before
+                      the next booking and 20-minute reset.
+                    </p>
+                  ) : null}
+                </>
 
                 {extensionError && (
                   <p className="form-error">{extensionError}</p>
@@ -920,7 +947,6 @@ export default function KaraokeCheckInPage() {
           </div>
         )}
       </section>
-
     </div>
   );
 }
