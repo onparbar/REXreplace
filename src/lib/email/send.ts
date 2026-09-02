@@ -22,6 +22,17 @@ function resendConfigured(): boolean {
   return Boolean(key && key.startsWith("re_") && key.length > 12 && !key.endsWith("..."));
 }
 
+function bookingEmailFrom(): string {
+  return (
+    process.env.BOOKING_EMAIL_FROM?.trim() ||
+    "On Par Entertainment <bookings@onparbookings.com>"
+  );
+}
+
+function bookingEmailReplyTo(): string {
+  return process.env.BOOKING_EMAIL_REPLY_TO?.trim() || "info@onparbar.com";
+}
+
 export async function sendBookingConfirmationEmail(
   input: BookingEmailInput,
 ): Promise<EmailDeliveryResult> {
@@ -30,9 +41,7 @@ export async function sendBookingConfirmationEmail(
     return { sent: false, reason: "no_guest_email" };
   }
 
-  const from =
-    process.env.BOOKING_EMAIL_FROM?.trim() ||
-    "On Par Entertainment <info@onparbar.com>";
+  const from = bookingEmailFrom();
   const { subject, text, html } = buildBookingConfirmationEmail(input);
 
   // Dev fallback: save email locally (view at /dev/emails)
@@ -45,6 +54,7 @@ export async function sendBookingConfirmationEmail(
   const { error } = await resend.emails.send({
     from,
     to,
+    replyTo: bookingEmailReplyTo(),
     subject,
     text,
     html,
@@ -68,9 +78,7 @@ export async function sendPaidBookingNotificationEmail(
   const to =
     process.env.BOOKING_NOTIFICATION_EMAIL?.trim() ||
     DEFAULT_PAID_BOOKING_NOTIFICATION_EMAIL;
-  const from =
-    process.env.BOOKING_EMAIL_FROM?.trim() ||
-    "On Par Entertainment <info@onparbar.com>";
+  const from = bookingEmailFrom();
   const { subject, text, html } = buildPaidBookingNotificationEmail(input);
 
   if (process.env.EMAIL_DEV_OUTBOX === "true") {
@@ -85,7 +93,7 @@ export async function sendPaidBookingNotificationEmail(
   const resend = new Resend(process.env.RESEND_API_KEY!.trim());
   try {
     const { error } = await resend.emails.send(
-      { from, to, subject, text, html },
+      { from, to, replyTo: bookingEmailReplyTo(), subject, text, html },
       { idempotencyKey: `paid-booking-owner-${input.reservation.id}` },
     );
     if (error) {

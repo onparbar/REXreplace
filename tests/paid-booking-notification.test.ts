@@ -98,4 +98,19 @@ describe("paid booking owner notifications", () => {
     expect(email.html).toContain("Derek &lt;script&gt;alert(1)&lt;/script&gt;");
     expect(email.html).not.toContain("<script>alert(1)</script>");
   });
+
+  it("uses the production staff dashboard when fulfillment has no valid host", () => {
+    const email = buildPaidBookingNotificationEmail({
+      reservation: paidGoTabBooking(),
+      appOrigin: "https://undefined",
+    });
+
+    expect(email.text).toContain(
+      "Staff dashboard: https://onparbookings.com/staff",
+    );
+    expect(email.html).toContain(
+      'href="https://onparbookings.com/staff"',
+    );
+    expect(email.html).not.toContain("https://undefined");
+  });
 });

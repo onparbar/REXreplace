@@ -12,7 +12,7 @@ import { parseVipPackage } from "@/lib/vip-package";
 import { VENUE_TIMEZONE } from "@/lib/venue-time";
 
 export const DEFAULT_PAID_BOOKING_NOTIFICATION_EMAIL =
-  "derek@onparbar.com";
+  "info@onparbar.com";
 
 export type PaidBookingNotificationInput = {
   reservation: Reservation;
@@ -95,16 +95,10 @@ function durationLabel(minutes: number): string {
   return `${minutes} minutes`;
 }
 
-function dashboardUrl(appOrigin?: string): string {
-  const configured =
-    appOrigin?.trim() ||
-    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    "https://onparbookings.com";
-  try {
-    return new URL("/staff", configured).toString();
-  } catch {
-    return "https://onparbookings.com/staff";
-  }
+function dashboardUrl(): string {
+  // Owner alerts can run from cron without a browser hostname, so never inherit
+  // the request origin for this production-only destination.
+  return "https://onparbookings.com/staff";
 }
 
 function vipPackageLines(reservation: Reservation): string[] {
@@ -126,7 +120,7 @@ export function buildPaidBookingNotificationEmail(
   const time = formatTimeRange(reservation.startsAt, reservation.endsAt);
   const duration = durationLabel(reservation.durationMinutes);
   const total = formatMoney(reservation.priceCents);
-  const dashboard = dashboardUrl(input.appOrigin);
+  const dashboard = dashboardUrl();
   const packageLines = vipPackageLines(reservation);
   const subject = `New paid ${bookingLabel} booking: ${oneLine(reservation.resourceName)} - ${date}`;
   const phone = reservation.guestPhone || "Not provided";
