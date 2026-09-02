@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
 import Image from "next/image";
 import {
+  ArrowLeft,
   BellRing,
   CalendarPlus2,
   ChevronLeft,
   Clock3,
+  Play,
   RefreshCw,
 } from "lucide-react";
 import {
@@ -24,6 +26,10 @@ import {
 import { buildKioskReservationHref } from "@/lib/booking/kiosk-links";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { formatVenueTime, todayInVenue } from "@/lib/venue-time";
+import {
+  readyKioskMatches,
+  type KioskReservationMatch,
+} from "@/lib/booking/checkin-shared";
 
 type CheckInResult = {
   resourceName: string;
@@ -34,23 +40,6 @@ type CheckInResult = {
   startsAt: string;
   endsAt: string;
   alreadyCheckedIn: boolean;
-};
-
-type KioskReservationMatch = {
-  id: string;
-  resourceCode: string;
-  resourceName: string;
-  guestName: string;
-  startsAt: string;
-  endsAt: string;
-  paymentStatus: string;
-  status: string;
-  durationMinutes: number;
-  remainingMinutes: number;
-  canCheckIn: boolean;
-  reason: string;
-  needsCleaning: boolean;
-  cleaningDeadlineAt: string | null;
 };
 
 type LookupResult = {
@@ -74,8 +63,10 @@ export default function KaraokeCheckInPage() {
   const [lookup, setLookup] = useState<LookupResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [startingAll, setStartingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<CheckInResult | null>(null);
+  const [result, setResult] = useState<CheckInResult[] | null>(null);
+  const [batchWarning, setBatchWarning] = useState<string | null>(null);
   const [helpBusy, setHelpBusy] = useState(false);
   const [helpSent, setHelpSent] = useState(false);
   const [cleaningAlertBusyId, setCleaningAlertBusyId] = useState<string | null>(
@@ -207,6 +198,7 @@ export default function KaraokeCheckInPage() {
     clearPaymentNotice();
     setError(null);
     setResult(null);
+    setBatchWarning(null);
     setLookup(null);
 
     const res = await fetch("/api/checkin", {
@@ -249,7 +241,50 @@ export default function KaraokeCheckInPage() {
       return;
     }
 
-    setResult(body as CheckInResult);
+    setResult([body as CheckInResult]);
+  }
+
+  async function startAllRooms() {
+    const matches = readyKioskMatches(lookup?.matches ?? []);
+    if (matches.length < 2) return;
+
+    setStartingAll(true);
+    setError(null);
+    setBatchWarning(null);
+    try {
+      const response = await fetch("/api/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "checkin_all",
+          contact: lookup?.contact ?? contact,
+        }),
+      });
+      const body = (await response.json()) as {
+        error?: string;
+        results?: CheckInResult[];
+        failures?: { resourceName: string; error: string }[];
+      };
+      if (!response.ok) {
+        setError(body.error ?? "The rooms could not be started");
+        return;
+      }
+      const startedRooms = body.results ?? [];
+      if (!startedRooms.length) {
+        setError("The rooms could not be started. Please ask staff for help.");
+        return;
+      }
+      if (body.failures?.length) {
+        setBatchWarning(
+          `${body.failures.map((failure) => failure.resourceName).join(", ")} still needs staff assistance.`,
+        );
+      }
+      setResult(startedRooms);
+    } catch {
+      setError("The rooms could not be started. Please ask staff for help.");
+    } finally {
+      setStartingAll(false);
+    }
   }
 
   function reset() {
@@ -258,6 +293,8 @@ export default function KaraokeCheckInPage() {
     setResult(null);
     setError(null);
     setStartingId(null);
+    setStartingAll(false);
+    setBatchWarning(null);
     setHelpSent(false);
     setCleaningAlertBusyId(null);
     setCleaningAlertSentIds(new Set());
@@ -265,6 +302,34 @@ export default function KaraokeCheckInPage() {
     setExtensionPhone("");
     setExtensionAvailabilityChecked(false);
     clearPaymentNotice();
+  }
+
+  function goBack() {
+    setError(null);
+    setBatchWarning(null);
+    if (reservationAction === "extend") {
+      setReservationAction("choose");
+      setExtensionRooms([]);
+      setExtensionError(null);
+      setExtensionSuccess(null);
+      return;
+    }
+    if (extensionOpen) {
+      closeReservationActions();
+      return;
+    }
+    if (result) {
+      reset();
+      return;
+    }
+    if (lookup) {
+      setLookup(null);
+      setStartingId(null);
+      setStartingAll(false);
+      clearPaymentNotice();
+      return;
+    }
+    reset();
   }
 
   async function requestHelp() {
@@ -373,12 +438,23 @@ export default function KaraokeCheckInPage() {
     );
   }
 
-  const initialKioskView = !lookup && !result && !extensionOpen;
+  const primaryResult = result?.[0] ?? null;
+  const readyMatches = readyKioskMatches(lookup?.matches ?? []);
+  const initialKioskView = !lookup && !primaryResult && !extensionOpen;
 
   return (
     <div
       className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}`}
     >
+      <button
+        type="button"
+        className="checkin-back"
+        aria-label="Go back"
+        onClick={goBack}
+      >
+        <ArrowLeft size={24} aria-hidden />
+        Go back
+      </button>
       <button
         type="button"
         className="checkin-refresh"
@@ -429,7 +505,7 @@ export default function KaraokeCheckInPage() {
         </div>
       )}
 
-      {!result ? (
+      {!primaryResult ? (
         <>
           <form
             className={`checkin-form${lookup ? " is-hidden" : ""}`}
@@ -473,6 +549,24 @@ export default function KaraokeCheckInPage() {
                       ? "We found your booking"
                       : "Choose your booking"}
                   </h2>
+                  {readyMatches.length > 1 && (
+                    <button
+                      type="button"
+                      className="checkin-start-all"
+                      disabled={startingAll || startingId !== null}
+                      onClick={() => void startAllRooms()}
+                    >
+                      <Play size={22} fill="currentColor" aria-hidden />
+                      <span>
+                        <strong>
+                          {startingAll
+                            ? "Starting all rooms..."
+                            : `Start all ${readyMatches.length} rooms`}
+                        </strong>
+                        <small>Start every ready room with this booking phone</small>
+                      </span>
+                    </button>
+                  )}
                   <div className="checkin-match-list">
                     {lookup.matches.map((match) => (
                       <article key={match.id} className="checkin-match-card">
@@ -508,7 +602,11 @@ export default function KaraokeCheckInPage() {
                           <button
                             type="button"
                             className="customer-cta"
-                            disabled={!match.canCheckIn || startingId !== null}
+                            disabled={
+                              !match.canCheckIn ||
+                              startingId !== null ||
+                              startingAll
+                            }
                             onClick={() => startRoom(match.id)}
                           >
                             {startingId === match.id
@@ -557,21 +655,57 @@ export default function KaraokeCheckInPage() {
         </>
       ) : (
         <section className="checkin-success">
-          <p className="checkin-guest">Hi {result.guestName}</p>
-          <h2>{result.resourceName}</h2>
-          <p className="checkin-remaining">
-            Reservation: {formatTimeRange(result.startsAt, result.endsAt)}
-          </p>
+          <p className="checkin-guest">Hi {primaryResult.guestName}</p>
+          <h2>
+            {result && result.length > 1
+              ? "Your rooms are started"
+              : primaryResult.resourceName}
+          </h2>
+          {result && result.length > 1 ? (
+            <div className="checkin-started-room-list">
+              {result.map((room) => (
+                <div key={`${room.resourceName}-${room.startsAt}`}>
+                  <strong>{room.resourceName}</strong>
+                  <span>
+                    {formatTimeRange(room.startsAt, room.endsAt)} - ends at{" "}
+                    {formatVenueTime(room.endsAt)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="checkin-remaining">
+              Reservation: {formatTimeRange(primaryResult.startsAt, primaryResult.endsAt)}
+            </p>
+          )}
           <div className="checkin-code-display" aria-label="Room started">
-            Room started
+            {result && result.length > 1
+              ? `${result.length} rooms started`
+              : "Room started"}
           </div>
           <p className="checkin-instruction">
-            Go to <strong>{result.resourceName}</strong>. You started your
-            reserved room, and it will end at {formatVenueTime(result.endsAt)}.
-            {result.alreadyCheckedIn
-              ? " This room was already running for your reservation."
-              : " We also texted the start confirmation to your phone."}
+            {result && result.length > 1 ? (
+              <>
+                All ready rooms were started together. Each room will end at its
+                scheduled reservation time.
+                {result.every((room) => room.alreadyCheckedIn)
+                  ? " These rooms were already running."
+                  : " Start confirmations were sent to your booking phone."}
+              </>
+            ) : (
+              <>
+                Go to <strong>{primaryResult.resourceName}</strong>. You started
+                your reserved room, and it will end at{" "}
+                {formatVenueTime(primaryResult.endsAt)}.
+                {primaryResult.alreadyCheckedIn
+                  ? " This room was already running for your reservation."
+                  : " We also texted the start confirmation to your phone."}
+              </>
+            )}
           </p>
+          {batchWarning && (
+            <p className="form-error checkin-batch-warning">{batchWarning}</p>
+          )}
           <button type="button" className="customer-cta" onClick={reset}>
             Check in another guest
           </button>

@@ -16,6 +16,7 @@ import {
 import { KaraokeHelpBanner } from "@/components/dashboard/KaraokeHelpBanner";
 import { ReservationPanel } from "@/components/dashboard/ReservationPanel";
 import { RoomCleaningBanner } from "@/components/dashboard/RoomCleaningBanner";
+import { armStaffAlertSound } from "@/components/dashboard/staff-alert-sound";
 import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
 import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
 import { StaffRescheduleDialog } from "@/components/dashboard/StaffRescheduleDialog";
@@ -118,6 +119,17 @@ export default function StaffSchedulePage() {
     error: null,
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    armStaffAlertSound();
+    const arm = () => armStaffAlertSound();
+    window.addEventListener("pointerdown", arm, { once: true });
+    window.addEventListener("keydown", arm, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", arm);
+      window.removeEventListener("keydown", arm);
+    };
+  }, []);
   const [historySelection, setHistorySelection] = useState<Reservation | null>(
     null,
   );

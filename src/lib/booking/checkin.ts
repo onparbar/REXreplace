@@ -22,11 +22,7 @@ import {
   isStaffControlledSingaSession,
 } from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
-import type {
-  PaymentStatus,
-  Reservation,
-  ReservationStatus,
-} from "@/lib/types/reservation";
+import type { Reservation } from "@/lib/types/reservation";
 import { normalizePhone, phonesMatch } from "@/lib/phone";
 import {
   activeCleaningAlertForReservation,
@@ -36,26 +32,12 @@ import {
   type RoomCleaningAlert,
 } from "@/lib/room-cleaning";
 import { formatVenueTime } from "@/lib/venue-time";
+import type { KioskReservationMatch } from "@/lib/booking/checkin-shared";
 
 const LOOKUP_PAST_MINUTES = 15;
 const LOOKUP_FUTURE_DAYS = 7;
 
-export type KioskReservationMatch = {
-  id: string;
-  resourceCode: string;
-  resourceName: string;
-  guestName: string;
-  startsAt: string;
-  endsAt: string;
-  status: ReservationStatus;
-  paymentStatus: PaymentStatus;
-  durationMinutes: number;
-  remainingMinutes: number;
-  canCheckIn: boolean;
-  reason: string;
-  needsCleaning: boolean;
-  cleaningDeadlineAt: string | null;
-};
+export type { KioskReservationMatch } from "@/lib/booking/checkin-shared";
 
 export type GuestLookupResult = {
   contact: string;

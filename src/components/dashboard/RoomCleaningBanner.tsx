@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BellRing, Check } from "lucide-react";
+import { playStaffAlertSound } from "@/components/dashboard/staff-alert-sound";
 import { formatCountdown } from "@/lib/format";
 import {
   cleaningCountdownSeconds,
@@ -12,6 +13,7 @@ export function RoomCleaningBanner() {
   const [alerts, setAlerts] = useState<RoomCleaningAlert[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const seenAlertStates = useRef(new Map<string, string | null>());
 
   const load = useCallback(async () => {
     try {
@@ -22,7 +24,22 @@ export function RoomCleaningBanner() {
       const body = (await response.json()) as {
         alerts?: RoomCleaningAlert[];
       };
-      setAlerts(body.alerts ?? []);
+      const nextAlerts = body.alerts ?? [];
+      let sound: "cleaning" | "guest_ready" | null = null;
+      for (const alert of nextAlerts) {
+        const wasSeen = seenAlertStates.current.has(alert.id);
+        const previousGuestReadyAt = seenAlertStates.current.get(alert.id);
+        if (!wasSeen) {
+          sound = alert.guestReadyAt ? "guest_ready" : sound ?? "cleaning";
+        } else if (!previousGuestReadyAt && alert.guestReadyAt) {
+          sound = "guest_ready";
+        }
+      }
+      seenAlertStates.current = new Map(
+        nextAlerts.map((alert) => [alert.id, alert.guestReadyAt]),
+      );
+      if (sound) playStaffAlertSound(sound);
+      setAlerts(nextAlerts);
     } catch {
       // Preserve the current alert until the staff connection recovers.
     }

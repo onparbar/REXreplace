@@ -6705,7 +6705,7 @@ body:has(.customer-shell-room-rr) {
   margin: 0 auto;
 }
 
-.checkin-page > * {
+.checkin-page > *:not(.checkin-back):not(.checkin-refresh) {
   width: 100%;
   max-width: 520px;
   margin-right: auto;
@@ -6714,6 +6714,41 @@ body:has(.customer-shell-room-rr) {
 
 .checkin-page > .checkin-form {
   max-width: 620px;
+}
+
+.checkin-back {
+  position: fixed;
+  z-index: 30;
+  top: max(1rem, env(safe-area-inset-top));
+  left: max(1rem, env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: auto;
+  min-width: 160px;
+  max-width: none;
+  min-height: 58px;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 2px solid #dcf45f;
+  border-radius: 8px;
+  background: #1d2114;
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.38);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 850;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+
+.checkin-back:hover,
+.checkin-back:focus-visible {
+  background: #25291b;
+  outline: 3px solid rgb(220 244 95 / 0.2);
+  outline-offset: 2px;
 }
 
 .checkin-refresh {
@@ -7005,6 +7040,54 @@ body:has(.customer-shell-room-rr) {
   gap: 0.85rem;
 }
 
+.checkin-start-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 70px;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border: 2px solid #dcf45f;
+  border-radius: 8px;
+  background: #dcf45f;
+  color: #0a0a0a;
+  box-shadow: 0 0 0 4px rgb(220 244 95 / 0.12),
+    0 10px 26px rgb(0 0 0 / 0.3);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.checkin-start-all:hover:not(:disabled),
+.checkin-start-all:focus-visible {
+  background: #edff8b;
+  outline: 3px solid rgb(220 244 95 / 0.2);
+  outline-offset: 2px;
+}
+
+.checkin-start-all:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.checkin-start-all span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.checkin-start-all strong {
+  font-size: 1.08rem;
+}
+
+.checkin-start-all small {
+  color: #33382a;
+  font-size: 0.78rem;
+}
+
 .checkin-match-card,
 .checkin-empty {
   border: 1px solid #2a2a2a;
@@ -7094,6 +7177,45 @@ body:has(.customer-shell-room-rr) {
   color: #ccc;
   line-height: 1.55;
   margin-bottom: 1.5rem;
+}
+
+.checkin-started-room-list {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0 1.25rem;
+  text-align: left;
+}
+
+.checkin-started-room-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #343434;
+  border-radius: 8px;
+  background: #141414;
+}
+
+.checkin-started-room-list strong,
+.checkin-started-room-list span {
+  display: block;
+}
+
+.checkin-started-room-list span {
+  color: #bdbdbd;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.checkin-batch-warning {
+  margin: 0 0 1rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #f7d34b;
+  border-radius: 8px;
+  background: #2b250d;
+  color: #fff2b0;
+  text-align: left;
 }
 
 .checkin-extension {
@@ -7343,6 +7465,17 @@ body:has(.customer-shell-room-rr) {
 }
 
 @media (max-width: 420px) {
+  .checkin-back {
+    min-width: 128px;
+    min-height: 50px;
+    padding: 0.65rem 0.8rem;
+    font-size: 0.9rem;
+  }
+
+  .checkin-header {
+    padding-top: 3.75rem;
+  }
+
   .checkin-keypad-key {
     min-height: 60px;
   }
@@ -7407,7 +7540,7 @@ body:has(.customer-shell-room-rr) {
     padding-top: clamp(4rem, 10vh, 7rem);
   }
 
-  .checkin-page > *,
+  .checkin-page > *:not(.checkin-back):not(.checkin-refresh),
   .checkin-page > .checkin-form {
     max-width: min(72vw, 760px);
   }
@@ -7546,7 +7679,7 @@ body:has(.customer-shell-room-rr) {
       clamp(1rem, 1.5vh, 1.75rem);
   }
 
-  .checkin-page > * {
+  .checkin-page > *:not(.checkin-back):not(.checkin-refresh) {
     max-width: 84vw;
   }
 
