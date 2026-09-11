@@ -43,6 +43,7 @@ create table public.reservations (
   payment_status payment_status not null default 'pending',
   status reservation_status not null default 'pending_payment',
   notes text,
+  entered_by_employee_name text,
   gotab_reference text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -92,7 +93,8 @@ alter table public.reservations
   add column if not exists gotab_last_sync_at timestamptz,
   add column if not exists gotab_sync_status text default 'unknown',
   add column if not exists vip_addon text,
-  add column if not exists vip_booking_kind text;
+  add column if not exists vip_booking_kind text,
+  add column if not exists entered_by_employee_name text;
 
 create unique index if not exists reservations_reservation_token_idx
   on public.reservations (reservation_token)

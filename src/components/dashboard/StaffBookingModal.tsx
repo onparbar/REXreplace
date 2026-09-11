@@ -75,6 +75,7 @@ export function StaffBookingModal({
     "none" | "staff_timer" | "event_booking"
   >("none");
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [employeePin, setEmployeePin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<{
@@ -82,6 +83,7 @@ export function StaffBookingModal({
     staffTimerStarted: boolean;
     eventBooking: boolean;
     singaErrors: string[];
+    enteredByEmployeeName: string;
   } | null>(null);
 
   const selectedResources = useMemo(
@@ -129,6 +131,7 @@ export function StaffBookingModal({
       setStartIso(defaults?.startsAt ?? defaultStartForDay(day));
       setSingaAction("none");
       setPaymentConfirmed(false);
+      setEmployeePin("");
       setSuccess(null);
       setError(null);
     }, 0);
@@ -247,6 +250,10 @@ export function StaffBookingModal({
       );
       return;
     }
+    if (!/^\d{4}$/.test(employeePin)) {
+      setError("Enter your 4-digit employee PIN");
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -278,6 +285,7 @@ export function StaffBookingModal({
               ? "event"
               : "walk_in"
             : undefined,
+          employeePin,
         }),
       });
       body = (await res.json()) as Record<string, unknown>;
@@ -326,7 +334,12 @@ export function StaffBookingModal({
         .filter((message: string | null | undefined): message is string =>
           Boolean(message),
         ),
+      enteredByEmployeeName:
+        typeof body.enteredByEmployeeName === "string"
+          ? body.enteredByEmployeeName
+          : reservations[0].enteredByEmployeeName ?? "Staff member",
     });
+    setEmployeePin("");
     onCreated(reservations);
   }
 
@@ -335,6 +348,7 @@ export function StaffBookingModal({
     setGuestPhone("");
     setSingaAction("none");
     setPaymentConfirmed(false);
+    setEmployeePin("");
     setSuccess(null);
     setError(null);
     onClose();
@@ -377,6 +391,9 @@ export function StaffBookingModal({
               {format(new Date(success.reservations[0].startsAt), "MMM d, h:mm a")}
               {" - "}
               {format(new Date(success.reservations[0].endsAt), "h:mm a")}
+            </p>
+            <p className="section-note">
+              Entered by <strong>{success.enteredByEmployeeName}</strong>
             </p>
             {success.staffTimerStarted ? (
               <div className="staff-modal-code-box">
@@ -618,6 +635,25 @@ export function StaffBookingModal({
               </span>
             </label>
 
+            <label className="field">
+              <span>Employee PIN</span>
+              <input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={4}
+                autoComplete="off"
+                name="staff-employee-pin"
+                value={employeePin}
+                onChange={(event) => {
+                  setEmployeePin(event.target.value.replace(/\D/g, "").slice(0, 4));
+                  setError(null);
+                }}
+                placeholder="4-digit PIN"
+                aria-label="Employee PIN"
+              />
+            </label>
+
             {error && <p className="form-error">{error}</p>}
 
             <button
@@ -626,7 +662,8 @@ export function StaffBookingModal({
               disabled={
                 submitting ||
                 selectedResources.length === 0 ||
-                !paymentConfirmed
+                !paymentConfirmed ||
+                employeePin.length !== 4
               }
               onClick={submit}
             >

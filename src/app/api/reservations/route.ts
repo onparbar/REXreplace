@@ -40,6 +40,10 @@ import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { operatingDayInVenue, todayInVenue } from "@/lib/venue-time";
 import { VipPackageValidationError } from "@/lib/vip-package";
 import { requireStaffApi } from "@/lib/staff-request";
+import {
+  StaffEmployeeRosterConfigurationError,
+  verifyStaffEmployeePin,
+} from "@/lib/staff-employees";
 import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations";
 import { readJsonBody } from "@/lib/http-input";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -238,6 +242,7 @@ export async function POST(req: NextRequest) {
     vipPackage?: BookCheckoutInput["vipPackage"];
     vipBookingKind?: string;
     sendPaymentLinkSms?: boolean;
+    employeePin?: string;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
@@ -284,6 +289,41 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let enteredByEmployeeName: string;
+    try {
+      const employee = verifyStaffEmployeePin(body.employeePin);
+      if (!employee) {
+        const rate = consumeRateLimit(
+          req,
+          "staff-employee-pin-failure",
+          8,
+          15 * 60_000,
+        );
+        if (!rate.allowed) {
+          return NextResponse.json(
+            { error: "Too many incorrect employee PIN attempts. Try again later." },
+            {
+              status: 429,
+              headers: { "Retry-After": String(rate.retryAfterSeconds) },
+            },
+          );
+        }
+        return NextResponse.json(
+          { error: "Employee PIN not recognized" },
+          { status: 403 },
+        );
+      }
+      enteredByEmployeeName = employee.name;
+    } catch (error) {
+      if (error instanceof StaffEmployeeRosterConfigurationError) {
+        return NextResponse.json(
+          { error: "Employee PIN verification is temporarily unavailable" },
+          { status: 503 },
+        );
+      }
+      throw error;
+    }
+
     try {
       if (resourceCodes.length > 1) {
         const results = await createStaffWalkInBatch({
@@ -300,12 +340,14 @@ export async function POST(req: NextRequest) {
           vipBookingKind:
             body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
           vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
+          enteredByEmployeeName,
         });
         return NextResponse.json({
           batch: true,
           reservations: results.map((result) => result.reservation),
           results,
           demo: results.every((result) => result.demo),
+          enteredByEmployeeName,
         });
       }
 
@@ -323,8 +365,9 @@ export async function POST(req: NextRequest) {
         staffBookingKind: body.staffBookingKind,
         vipBookingKind: body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
         vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
+        enteredByEmployeeName,
       });
-      return NextResponse.json(result);
+      return NextResponse.json({ ...result, enteredByEmployeeName });
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : "Walk-in booking failed" },

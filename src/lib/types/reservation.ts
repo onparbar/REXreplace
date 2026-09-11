@@ -34,6 +34,7 @@ export type Reservation = {
   paymentStatus: PaymentStatus;
   status: ReservationStatus;
   notes: string | null;
+  enteredByEmployeeName: string | null;
   gotabReference: string | null;
   reservationToken: string | null;
   gotabTabUuid: string | null;

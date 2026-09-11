@@ -145,6 +145,7 @@ function mapScheduleReservation(row: ScheduleReservation): Reservation | null {
     paymentStatus: "paid",
     status: "confirmed",
     notes: `Tripleseat / Event Host reservation.${reviewNote}`,
+    enteredByEmployeeName: null,
     gotabReference: null,
     gotabTabUuid: null,
     gotabDepositTabUuid: null,

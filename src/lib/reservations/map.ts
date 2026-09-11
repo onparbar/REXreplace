@@ -1,4 +1,5 @@
 import { resourceByCode } from "@/lib/constants";
+import { staffEmployeeNameFromNote } from "@/lib/reservations/staff-attribution";
 import type {
   PaymentStatus,
   Reservation,
@@ -22,6 +23,7 @@ export type ReservationRow = {
   payment_status: PaymentStatus;
   status: ReservationStatus;
   notes: string | null;
+  entered_by_employee_name?: string | null;
   gotab_reference: string | null;
   reservation_token: string | null;
   gotab_tab_uuid: string | null;
@@ -63,6 +65,8 @@ export function rowToReservation(row: ReservationRow): Reservation {
     paymentStatus: row.payment_status,
     status: row.status,
     notes: row.notes,
+    enteredByEmployeeName:
+      row.entered_by_employee_name ?? staffEmployeeNameFromNote(row.notes),
     gotabReference: row.gotab_reference,
     reservationToken: row.reservation_token ?? row.confirmation_code,
     gotabTabUuid: row.gotab_tab_uuid,

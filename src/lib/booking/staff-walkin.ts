@@ -20,6 +20,7 @@ import {
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import { staffBookingNote } from "@/lib/reservations/staff-attribution";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -44,6 +45,7 @@ export type StaffWalkInInput = {
   vipAddon?: Reservation["vipAddon"];
   singaMode?: "none" | "staff_timer";
   staffBookingKind?: "paid_block" | "event";
+  enteredByEmployeeName?: string;
 };
 
 export type StaffWalkInResult = {
@@ -89,6 +91,13 @@ export function validateStaffWalkInInput(
 
   if (!input.guestName?.trim()) {
     throw new Error("Guest name is required");
+  }
+  if (
+    input.enteredByEmployeeName !== undefined &&
+    (input.enteredByEmployeeName.trim().length < 2 ||
+      input.enteredByEmployeeName.trim().length > 100)
+  ) {
+    throw new Error("Verified employee name is invalid");
   }
   if (!durationMinutes) {
     throw new Error("Duration is required");
@@ -182,9 +191,10 @@ async function persistWalkInReservation(
       );
   const paymentStatus = "paid";
   const status = "confirmed";
-  const staffNote = eventBooking
-    ? "Event booking (staff)"
-    : "Walk-in (staff)";
+  const staffNote = staffBookingNote(
+    eventBooking ? "Event booking (staff)" : "Walk-in (staff)",
+    input.enteredByEmployeeName,
+  );
   const staffSyncStatus = eventBooking
     ? "staff_event_booking"
     : "staff_payment_confirmed";
@@ -215,6 +225,7 @@ async function persistWalkInReservation(
       status,
       paymentStatus,
       notes: staffNote,
+      enteredByEmployeeName: input.enteredByEmployeeName?.trim() || null,
       vipAddon: input.vipAddon ?? null,
       vipBookingKind: input.vipBookingKind ?? null,
     });
@@ -264,6 +275,8 @@ async function persistWalkInReservation(
       payment_status: paymentStatus,
       status,
       notes: staffNote,
+      entered_by_employee_name:
+        input.enteredByEmployeeName?.trim() || null,
       gotab_sync_status: staffSyncStatus,
       vip_addon: input.vipAddon ?? null,
       vip_booking_kind: input.vipBookingKind ?? null,

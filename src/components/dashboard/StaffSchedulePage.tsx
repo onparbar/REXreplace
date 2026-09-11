@@ -94,6 +94,7 @@ function liveSessionToReservation(room: RoomLiveSession): Reservation {
     paymentStatus: "paid",
     status: "checked_in",
     notes: "Live Singa room without a local reservation",
+    enteredByEmployeeName: null,
     gotabReference: null,
     gotabTabUuid: null,
     gotabDepositTabUuid: null,

@@ -21,6 +21,7 @@ export function reservation(
     paymentStatus: "paid",
     status: "confirmed",
     notes: null,
+    enteredByEmployeeName: null,
     gotabReference: null,
     gotabTabUuid: null,
     gotabDepositTabUuid: null,

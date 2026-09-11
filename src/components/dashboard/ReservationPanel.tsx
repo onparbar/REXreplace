@@ -228,6 +228,12 @@ export function ReservationPanel({
             {statusLabel(reservation.status)}
           </span>
         </dd>
+        {reservation.enteredByEmployeeName && (
+          <>
+            <dt>Entered by</dt>
+            <dd>{reservation.enteredByEmployeeName}</dd>
+          </>
+        )}
         {reservation.bookingType === "vip" && (
           <>
             <dt>VIP package</dt>

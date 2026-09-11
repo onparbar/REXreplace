@@ -49,6 +49,7 @@ function seedDemo() {
     paymentStatus: "paid",
     status: "confirmed",
     notes: null,
+    enteredByEmployeeName: null,
     gotabReference: null,
     reservationToken: "DI-2284768",
     gotabTabUuid: null,
@@ -121,6 +122,7 @@ export function demoCreateReservation(input: {
   status?: Reservation["status"];
   paymentStatus?: Reservation["paymentStatus"];
   notes?: string | null;
+  enteredByEmployeeName?: string | null;
   vipAddon?: Reservation["vipAddon"];
   vipBookingKind?: Reservation["vipBookingKind"];
 }): Reservation {
@@ -157,6 +159,7 @@ export function demoCreateReservation(input: {
     status:
       input.status ?? (input.markPaid ? "confirmed" : "pending_payment"),
     notes: input.notes ?? null,
+    enteredByEmployeeName: input.enteredByEmployeeName ?? null,
     vipAddon: input.vipAddon ?? null,
     vipBookingKind: input.vipBookingKind ?? null,
     gotabReference: null,
