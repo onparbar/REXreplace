@@ -12,6 +12,11 @@ import {
 } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
 import { staffBookingTotalCents } from "@/lib/pricing";
+import {
+  cloneVenuePricingConfig,
+  DEFAULT_VENUE_PRICING,
+  type VenuePricingConfig,
+} from "@/lib/pricing-config";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 
@@ -85,6 +90,9 @@ export function StaffBookingModal({
     singaErrors: string[];
     enteredByEmployeeName: string;
   } | null>(null);
+  const [pricing, setPricing] = useState<VenuePricingConfig>(() =>
+    cloneVenuePricingConfig(DEFAULT_VENUE_PRICING),
+  );
 
   const selectedResources = useMemo(
     () => RESOURCES.filter((resource) => resourceCodes.includes(resource.code)),
@@ -107,6 +115,23 @@ export function StaffBookingModal({
         max: Math.min(...selectedResources.map((resource) => resource.capacityMax)),
       }
     : { min: 1, max: 1 };
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void fetch("/api/pricing", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as { config?: VenuePricingConfig };
+      })
+      .then((body) => {
+        if (!cancelled && body?.config) setPricing(body.config);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -195,6 +220,7 @@ export function StaffBookingModal({
               resource,
               operatingDayInVenue(startIso),
               durationHours,
+              pricing,
             ),
           0,
         ),
@@ -496,7 +522,7 @@ export function StaffBookingModal({
 
             {includesVip && (
               <p className="staff-vip-minimum-note">
-                VIP sections use a $500 minimum spend.
+                VIP sections use a {formatMoney(pricing.vip.minimumSpendCents)} minimum spend.
               </p>
             )}
 

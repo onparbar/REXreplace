@@ -23,10 +23,15 @@ import {
   statusLabel,
 } from "@/lib/format";
 import {
+  bookingHistoryOriginNotes,
+} from "@/lib/reservations/booking-origin";
+import {
   bookingHistorySource,
   bookingHistorySourceLabel,
   filterBookingHistoryView,
   isHistoricalBooking,
+  isLegacyRexVipBooking,
+  legacyRexVipSelectionLabel,
   sortReservationsForHistory,
   type BookingHistoryDateBasis,
   type BookingHistorySource,
@@ -83,6 +88,31 @@ const bookedTimeFormatter = new Intl.DateTimeFormat("en-US", {
 function durationLabel(minutes: number): string {
   const hours = minutes / 60;
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} hr`;
+}
+
+function LegacyRexVipSelection({ reservation }: { reservation: Reservation }) {
+  const selection = legacyRexVipSelectionLabel(reservation);
+  if (!selection) return null;
+
+  return (
+    <span className="legacy-rex-vip-cell">
+      <strong>{selection}</strong>
+      <small>Original REX selection</small>
+    </span>
+  );
+}
+
+function BookingOriginNotes({ reservation }: { reservation: Reservation }) {
+  const labels = bookingHistoryOriginNotes(reservation);
+  if (labels.length === 0) return null;
+
+  return (
+    <span className="booking-origin-notes">
+      {labels.map((label) => (
+        <small key={label}>{label}</small>
+      ))}
+    </span>
+  );
 }
 
 export function BookingHistory({ selectedId, onSelect }: Props) {
@@ -331,6 +361,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             <small>
               Booked {bookedAtFormatter.format(parseISO(latestReservation.createdAt))}
             </small>
+            <BookingOriginNotes reservation={latestReservation} />
           </div>
           <div className="booking-latest-facts">
             <span>
@@ -587,7 +618,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                       {formatTimeRange(reservation.startsAt, reservation.endsAt)}
                     </td>
                     <td>{durationLabel(reservation.durationMinutes)}</td>
-                    <td>
+                    <td className="booking-source-cell">
                       <span
                         className={cn(
                           "booking-source-badge",
@@ -596,6 +627,8 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                       >
                         {bookingHistorySourceLabel(reservation)}
                       </span>
+                      <BookingOriginNotes reservation={reservation} />
+                      <LegacyRexVipSelection reservation={reservation} />
                     </td>
                     <td>{reservation.paymentStatus.replace(/_/g, " ")}</td>
                     <td>{statusLabel(reservation.status)}</td>
@@ -661,6 +694,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                             <th>Time</th>
                             <th>Guest</th>
                             <th>Type</th>
+                            <th>Source</th>
                             <th>VIP add-on</th>
                             <th>Payment</th>
                             <th>Status</th>
@@ -693,9 +727,24 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                                   ? "VIP"
                                   : "Karaoke"}
                               </td>
+                              <td className="booking-source-cell">
+                                <span
+                                  className={cn(
+                                    "booking-source-badge",
+                                    `source-${bookingHistorySource(reservation)}`,
+                                  )}
+                                >
+                                  {bookingHistorySourceLabel(reservation)}
+                                </span>
+                                <BookingOriginNotes reservation={reservation} />
+                              </td>
                               <td>
                                 {reservation.bookingType === "vip" ? (
-                                  reservation.vipAddon ? (
+                                  isLegacyRexVipBooking(reservation) ? (
+                                    <LegacyRexVipSelection
+                                      reservation={reservation}
+                                    />
+                                  ) : reservation.vipAddon ? (
                                     <span className="addon-badge">
                                       {vipAddonShortLabel(reservation.vipAddon)}
                                     </span>
@@ -703,7 +752,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                                     <span className="addon-badge muted">
                                       {reservation.vipBookingKind === "event"
                                         ? "Event booking"
-                                        : "$500 minimum"}
+                                        : "Configured minimum"}
                                     </span>
                                   )
                                 ) : (

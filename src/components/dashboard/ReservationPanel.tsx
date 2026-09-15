@@ -8,6 +8,10 @@ import {
   singaEarliestCheckInAt,
   singaDurationFromReservation,
 } from "@/lib/reservations/codes";
+import {
+  isLegacyRexVipBooking,
+  legacyRexVipSelectionLabel,
+} from "@/lib/reservations/history";
 import { isSessionLive } from "@/lib/singa/session-utils";
 import {
   formatCountdown,
@@ -17,7 +21,11 @@ import {
 } from "@/lib/format";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { vipAddonLabel } from "@/lib/vip-addons";
-import { parseVipPackage } from "@/lib/vip-package";
+import {
+  parseVipPackage,
+  VIP_GRATUITY_BASIS_POINTS,
+  VIP_SALES_TAX_BASIS_POINTS,
+} from "@/lib/vip-package";
 import { cn } from "@/lib/utils";
 import { formatVenueTime, reservationDayInVenue } from "@/lib/venue-time";
 import { checkoutStateFromSyncStatus } from "@/lib/gotab/checkout-state";
@@ -256,13 +264,17 @@ export function ReservationPanel({
                   )}
                   {selectedVipPackage.salesTaxCents !== undefined && (
                     <span>
-                      <strong>Sales tax (6.75%)</strong>
+                      <strong>
+                        Sales tax ({Number(((selectedVipPackage.salesTaxBasisPoints ?? VIP_SALES_TAX_BASIS_POINTS) / 100).toFixed(2))}%)
+                      </strong>
                       <small>{formatMoney(selectedVipPackage.salesTaxCents)}</small>
                     </span>
                   )}
                   {selectedVipPackage.gratuityCents !== undefined && (
                     <span>
-                      <strong>VIP gratuity (20%)</strong>
+                      <strong>
+                        VIP gratuity ({Number(((selectedVipPackage.gratuityBasisPoints ?? VIP_GRATUITY_BASIS_POINTS) / 100).toFixed(2))}%)
+                      </strong>
                       <small>{formatMoney(selectedVipPackage.gratuityCents)}</small>
                     </span>
                   )}
@@ -271,6 +283,14 @@ export function ReservationPanel({
                     <small>{formatMoney(selectedVipPackage.totalCents)}</small>
                   </span>
                 </div>
+              ) : isLegacyRexVipBooking(reservation) ? (
+                <span className="staff-legacy-rex-vip">
+                  <small>Original REX selection</small>
+                  <strong>
+                    {legacyRexVipSelectionLabel(reservation) ??
+                      "Selection not recorded"}
+                  </strong>
+                </span>
               ) : reservation.vipAddon ? (
                 <span className="addon-badge">
                   {vipAddonLabel(reservation.vipAddon)}
@@ -278,7 +298,7 @@ export function ReservationPanel({
               ) : reservation.vipBookingKind === "event" ? (
                 <span className="addon-badge muted">Event booking</span>
               ) : (
-                <span className="addon-badge muted">$500 minimum package</span>
+                <span className="addon-badge muted">Configured minimum package</span>
               )}
             </dd>
           </>

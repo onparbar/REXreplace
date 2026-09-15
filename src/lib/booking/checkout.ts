@@ -4,7 +4,6 @@ import {
   getImportedSchedule,
   mergeImportedReservations,
 } from "@/lib/entertainment-schedule/client";
-import { getVipCatalog } from "@/lib/event-host/vip-catalog";
 import {
   buildGoTabLiteCheckoutUrl,
   buildProtectedCheckoutUrl,
@@ -13,6 +12,8 @@ import { checkoutSyncStatus } from "@/lib/gotab/checkout-state";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
 import { displayBookingTotalCents } from "@/lib/pricing";
+import type { VenuePricingConfig } from "@/lib/pricing-config";
+import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import {
   bookingSlotsForResource,
@@ -21,6 +22,7 @@ import {
   overlapsExisting,
 } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
+import { checkoutReservationNotes } from "@/lib/reservations/booking-origin";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { buildCheckoutBookingSms } from "@/lib/sms/messages";
 import { sendSms } from "@/lib/sms/twilio";
@@ -38,6 +40,7 @@ import {
 import {
   buildVipPackage,
   encodeVipPackage,
+  vipCatalogFromVenuePricing,
   type VipPackageRequest,
 } from "@/lib/vip-package";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
@@ -86,11 +89,13 @@ export function reservationTotalCents(
   resource: NonNullable<ReturnType<typeof resourceByCode>>,
   startsAt: string,
   durationMinutes: number,
+  pricing?: VenuePricingConfig,
 ): number {
   return displayBookingTotalCents(
     resource,
     operatingDayInVenue(startsAt),
     durationMinutes / 60,
+    pricing,
   );
 }
 
@@ -108,6 +113,10 @@ async function persistReservation(
   input: BookCheckoutInput,
   resource: NonNullable<ReturnType<typeof resourceByCode>>,
 ): Promise<{ reservation: Reservation; demo: boolean }> {
+  const reservationNotes = checkoutReservationNotes(
+    input.notes,
+    input.sendPaymentLinkSms,
+  );
   const endsAt = addMinutes(
     new Date(input.startsAt),
     input.durationMinutes,
@@ -117,11 +126,15 @@ async function persistReservation(
       "Build a VIP package before continuing to payment",
     );
   }
+  const pricingSnapshot = await getVenuePricingSnapshot();
   const selectedVipPackage =
     resource.bookingType === "vip"
       ? buildVipPackage(
           input.vipPackage as VipPackageRequest,
-          await getVipCatalog(),
+          vipCatalogFromVenuePricing(
+            pricingSnapshot.config,
+            pricingSnapshot.updatedAt,
+          ),
         )
       : null;
   const encodedVipPackage = selectedVipPackage
@@ -129,7 +142,12 @@ async function persistReservation(
     : null;
   const priceCents =
     selectedVipPackage?.totalCents ??
-    reservationTotalCents(resource, input.startsAt, input.durationMinutes);
+    reservationTotalCents(
+      resource,
+      input.startsAt,
+      input.durationMinutes,
+      pricingSnapshot.config,
+    );
   const venueDay = operatingDayInVenue(input.startsAt);
   const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
 
@@ -188,7 +206,7 @@ async function persistReservation(
       markPaid: false,
       vipAddon: encodedVipPackage as Reservation["vipAddon"],
       vipBookingKind: resource.bookingType === "vip" ? "online" : null,
-      notes: input.notes ?? null,
+      notes: reservationNotes,
     });
     reservation.priceCents = priceCents;
     reservation.paymentStatus = "pending";
@@ -245,7 +263,7 @@ async function persistReservation(
       status: "pending_payment",
       vip_addon: encodedVipPackage,
       vip_booking_kind: resource.bookingType === "vip" ? "online" : null,
-      notes: input.notes ?? null,
+      notes: reservationNotes,
     },
     input.excludeReservationId,
   );

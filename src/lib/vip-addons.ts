@@ -1,5 +1,13 @@
 import { formatMoney } from "@/lib/format";
-import { parseVipPackage } from "@/lib/vip-package";
+import {
+  parseVipPackage,
+  VIP_GRATUITY_BASIS_POINTS,
+  VIP_SALES_TAX_BASIS_POINTS,
+} from "@/lib/vip-package";
+
+function formatPercentage(basisPoints: number): string {
+  return `${Number((basisPoints / 100).toFixed(2))}%`;
+}
 
 export const VIP_ADDONS = [
   {
@@ -26,7 +34,7 @@ export const VIP_PACKAGE_INCLUDED = [
 ] as const;
 
 export const VIP_PACKAGE_NOTE =
-  "Your $500 minimum goes entirely toward the food, drinks, mini golf, and extras your group chooses.";
+  "Your minimum spend goes entirely toward the food, drinks, mini golf, and extras your group chooses.";
 
 export function vipAddonLabel(code: string | null | undefined): string | null {
   if (!code) return null;
@@ -77,8 +85,12 @@ export function vipPackagePricingLines(
   }
   return [
     `Spend subtotal: ${formatMoney(vipPackage.spendSubtotalCents)}`,
-    `Sales tax (6.75%): ${formatMoney(vipPackage.salesTaxCents)}`,
-    `VIP gratuity (20%): ${formatMoney(vipPackage.gratuityCents)}`,
+    `Sales tax (${formatPercentage(
+      vipPackage.salesTaxBasisPoints ?? VIP_SALES_TAX_BASIS_POINTS,
+    )}): ${formatMoney(vipPackage.salesTaxCents)}`,
+    `VIP gratuity (${formatPercentage(
+      vipPackage.gratuityBasisPoints ?? VIP_GRATUITY_BASIS_POINTS,
+    )}): ${formatMoney(vipPackage.gratuityCents)}`,
     `Total: ${formatMoney(vipPackage.totalCents)}`,
   ];
 }

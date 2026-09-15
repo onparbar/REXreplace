@@ -12,6 +12,7 @@ import {
 } from "@/lib/entertainment-schedule/client";
 import { normalizePhone, phonesMatch } from "@/lib/phone";
 import { displayBookingTotalCents, isWeekendRateDate } from "@/lib/pricing";
+import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import {
   intervalFitsVenueHours,
   overlapsExisting,
@@ -204,6 +205,7 @@ export async function getKioskExtensionOptions(
   const endsAt = interval.endsAt;
   const day = operatingDayInVenue(startsAt);
   const existing = await listExistingForDay(day);
+  const pricing = (await getVenuePricingSnapshot()).config;
   const closeHour = isWeekendRateDate(day) ? 25 : 23;
 
   const resource = resourceByCode(source.resourceCode);
@@ -235,6 +237,7 @@ export async function getKioskExtensionOptions(
                 room,
                 day,
                 durationMinutes / 60,
+                pricing,
               ),
             },
           ];

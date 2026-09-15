@@ -51,6 +51,7 @@ async function finalizePaidModification(
     modificationKind === "vip_addons"
       ? reservation.id
       : replacesReservationId,
+    modification.previousNotes,
   );
   if (!isSupabaseConfigured()) {
     if (modificationKind === "vip_addons") {

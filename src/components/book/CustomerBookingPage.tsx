@@ -29,6 +29,11 @@ import {
   displayHourlyRateCents,
   displayPriceContext,
 } from "@/lib/pricing";
+import {
+  cloneVenuePricingConfig,
+  DEFAULT_VENUE_PRICING,
+  type VenuePricingConfig,
+} from "@/lib/pricing-config";
 import { formatMoney } from "@/lib/format";
 import {
   CUSTOMER_PHONE_ERROR,
@@ -92,6 +97,9 @@ export function CustomerBookingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showBookingPolicy, setShowBookingPolicy] = useState(false);
+  const [pricing, setPricing] = useState<VenuePricingConfig>(() =>
+    cloneVenuePricingConfig(DEFAULT_VENUE_PRICING),
+  );
   const [roomCelebration, setRoomCelebration] = useState<{
     key: number;
     roomCode: string | null;
@@ -133,6 +141,22 @@ export function CustomerBookingPage() {
     },
     [syncUrl],
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/pricing", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as { config?: VenuePricingConfig };
+      })
+      .then((body) => {
+        if (!cancelled && body?.config) setPricing(body.config);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     function onHashChange() {
@@ -625,7 +649,11 @@ export function CustomerBookingPage() {
                                   {room.bookingType !== "vip" && (
                                     <p className="customer-package-price">
                                       {formatMoney(
-                                        displayHourlyRateCents(room, date),
+                                        displayHourlyRateCents(
+                                          room,
+                                          date,
+                                          pricing,
+                                        ),
                                       )}{" "}
                                       <span>
                                         {displayPriceContext(room, date)}
@@ -690,6 +718,7 @@ export function CustomerBookingPage() {
           <CustomerRoomDetails
             key={selectedResource.code}
             resource={selectedResource}
+            pricing={pricing}
             date={date}
             guests={guests}
             onDateChange={handleDateChange}

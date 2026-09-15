@@ -1,13 +1,9 @@
 import type { ResourceDef } from "@/lib/constants";
-import { VIP_MINIMUM_SPEND_CENTS } from "@/lib/vip-package";
-
-const WEEKEND_KARAOKE_RATES_CENTS: Partial<Record<string, number>> = {
-  DI: 7900,
-  GR: 7900,
-  OR: 6900,
-  P: 6900,
-  RR: 6900,
-};
+import {
+  DEFAULT_VENUE_PRICING,
+  type KaraokePricingCode,
+  type VenuePricingConfig,
+} from "@/lib/pricing-config";
 
 export function isWeekendRateDate(dateIso: string): boolean {
   const [year, month, day] = dateIso.slice(0, 10).split("-").map(Number);
@@ -19,11 +15,16 @@ export function isWeekendRateDate(dateIso: string): boolean {
 export function displayHourlyRateCents(
   resource: ResourceDef,
   dateIso: string,
+  pricing: VenuePricingConfig = DEFAULT_VENUE_PRICING,
 ): number {
-  if (resource.bookingType !== "karaoke" || !isWeekendRateDate(dateIso)) {
+  if (resource.bookingType !== "karaoke") {
     return resource.hourlyRateCents;
   }
-  return WEEKEND_KARAOKE_RATES_CENTS[resource.code] ?? resource.hourlyRateCents;
+  const room = pricing.karaoke[resource.code as KaraokePricingCode];
+  if (!room) return resource.hourlyRateCents;
+  return isWeekendRateDate(dateIso)
+    ? room.weekendHourlyCents
+    : room.weekdayHourlyCents;
 }
 
 export function displayPriceContext(
@@ -38,18 +39,22 @@ export function displayBookingTotalCents(
   resource: ResourceDef,
   dateIso: string,
   durationHours: number,
+  pricing: VenuePricingConfig = DEFAULT_VENUE_PRICING,
 ): number {
-  return Math.round(displayHourlyRateCents(resource, dateIso) * durationHours);
+  return Math.round(
+    displayHourlyRateCents(resource, dateIso, pricing) * durationHours,
+  );
 }
 
 export function staffBookingTotalCents(
   resource: ResourceDef,
   dateIso: string,
   durationHours: number,
+  pricing: VenuePricingConfig = DEFAULT_VENUE_PRICING,
 ): number {
   return resource.bookingType === "vip"
-    ? VIP_MINIMUM_SPEND_CENTS
-    : displayBookingTotalCents(resource, dateIso, durationHours);
+    ? pricing.vip.minimumSpendCents
+    : displayBookingTotalCents(resource, dateIso, durationHours, pricing);
 }
 
 export type ModificationPriceQuote = {

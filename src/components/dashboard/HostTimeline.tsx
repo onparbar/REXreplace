@@ -21,6 +21,7 @@ import {
   canStaffDropReservationInResource,
   STAFF_RESCHEDULE_STEP_MINUTES,
 } from "@/lib/reservations/staff-reschedule";
+import { legacyRexVipSelectionLabel } from "@/lib/reservations/history";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
@@ -479,7 +480,8 @@ export function HostTimeline({
                       </span>
                       {isVip && ev.vipAddon && (
                         <span className="booking-addon">
-                          {vipAddonShortLabel(ev.vipAddon)}
+                          {legacyRexVipSelectionLabel(ev) ??
+                            vipAddonShortLabel(ev.vipAddon)}
                         </span>
                       )}
                       <span className="booking-meta">

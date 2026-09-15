@@ -34,6 +34,7 @@ import {
   demoListAllReservations,
   demoListReservations,
   demoListReservationsInRange,
+  demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
 import { overlapsExisting } from "@/lib/reservations/availability";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
@@ -59,6 +60,7 @@ import {
   type BookingHistoryDateBasis,
 } from "@/lib/reservations/history";
 import { displayBookingTotalCents } from "@/lib/pricing";
+import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 
 export async function GET(req: NextRequest) {
   const unauthorized = await requireStaffApi(req);
@@ -411,7 +413,7 @@ export async function POST(req: NextRequest) {
       const resource = resourceByCode(resourceCode);
       if (resource?.bookingType === "vip" && !body.vipPackage) {
         return NextResponse.json(
-          { error: "VIP bookings require a $500 food and fun package" },
+          { error: "VIP bookings require a completed food and fun package" },
           { status: 400 },
         );
       }
@@ -487,10 +489,12 @@ export async function POST(req: NextRequest) {
 
   const endsAt = addMinutes(new Date(startsAt), durationMinutes).toISOString();
   const venueDay = operatingDayInVenue(startsAt);
+  const pricing = (await getVenuePricingSnapshot()).config;
   const priceCents = displayBookingTotalCents(
     resource,
     venueDay,
     durationMinutes / 60,
+    pricing,
   );
   let imported;
   try {
@@ -533,7 +537,11 @@ export async function POST(req: NextRequest) {
       durationMinutes,
       markPaid: body.markPaid,
     });
-    return NextResponse.json({ reservation: created, demo: true });
+    return NextResponse.json({
+      reservation:
+        demoUpdateReservation(created.id, { priceCents }) ?? created,
+      demo: true,
+    });
   }
 
   const supabase = createAdminClient();

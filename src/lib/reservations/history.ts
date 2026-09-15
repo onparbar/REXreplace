@@ -117,6 +117,29 @@ export function bookingHistorySourceLabel(
   return "Paid - unlinked";
 }
 
+/** VIP reservations imported from REX predate the current $500 package. */
+export function isLegacyRexVipBooking(
+  reservation: Reservation,
+): boolean {
+  return (
+    reservation.bookingType === "vip" &&
+    bookingHistorySource(reservation) === "rex"
+  );
+}
+
+export function legacyRexVipSelectionLabel(
+  reservation: Reservation,
+): string | null {
+  if (!isLegacyRexVipBooking(reservation)) return null;
+  if (reservation.vipAddon === "drink_card") {
+    return "$150 prepaid drink card";
+  }
+  if (reservation.vipAddon === "mini_golf_tokens") {
+    return "16 mini golf tokens";
+  }
+  return null;
+}
+
 export function filterBookingHistoryView(
   reservations: Reservation[],
   view: BookingHistoryView,

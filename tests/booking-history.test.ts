@@ -5,14 +5,60 @@ import {
   filterBookingHistoryView,
   filterReservationsByHistoryRange,
   historyDateForReservation,
+  isLegacyRexVipBooking,
+  legacyRexVipSelectionLabel,
   latestPaidBooking,
   sortReservationsForHistory,
 } from "@/lib/reservations/history";
+import {
+  bookingHistoryOriginNotes,
+  checkoutReservationNotes,
+  KIOSK_BOOKING_ORIGIN_MARKER,
+} from "@/lib/reservations/booking-origin";
 import { completedKioskExtensionNote } from "@/lib/reservations/kiosk-extension-metadata";
+import { completedModificationNote } from "@/lib/reservations/modification-metadata";
 import { venueCreatedRangeQueryBounds } from "@/lib/supabase/reservation-queries";
 import { reservation } from "./support/reservation";
 
 describe("staff booking history", () => {
+  it("labels kiosk bookings and kiosk time extensions independently", () => {
+    expect(checkoutReservationNotes(undefined, true)).toBe(
+      KIOSK_BOOKING_ORIGIN_MARKER,
+    );
+    expect(checkoutReservationNotes(undefined, false)).toBeNull();
+    expect(checkoutReservationNotes("existing metadata", true)).toBe(
+      "existing metadata",
+    );
+
+    expect(
+      bookingHistoryOriginNotes(
+        reservation({ notes: KIOSK_BOOKING_ORIGIN_MARKER }),
+      ),
+    ).toEqual(["Booked at kiosk"]);
+    expect(
+      bookingHistoryOriginNotes(
+        reservation({ gotabSyncStatus: "kiosk_extension:extension-id" }),
+      ),
+    ).toEqual(["Time added at kiosk"]);
+    expect(
+      bookingHistoryOriginNotes(
+        reservation({
+          notes: "KIOSK_EXTENSION_COMPLETED:source-reservation-id",
+        }),
+      ),
+    ).toEqual(["Kiosk add-time checkout"]);
+    expect(
+      bookingHistoryOriginNotes(
+        reservation({
+          notes: completedModificationNote(
+            "previous-reservation-id",
+            KIOSK_BOOKING_ORIGIN_MARKER,
+          ),
+        }),
+      ),
+    ).toEqual(["Booked at kiosk"]);
+  });
+
   it("uses a calendar day for date booked and an operating day for the visit", () => {
     const lateNightBooking = reservation({
       startsAt: "2026-08-15T05:00:00.000Z",
@@ -115,6 +161,42 @@ describe("staff booking history", () => {
     ]);
     expect(bookingHistorySourceLabel(bookings[3])).toBe("Event booking");
     expect(bookingHistorySourceLabel(bookings[4])).toBe("Expired checkout");
+  });
+
+  it("identifies only legacy VIP reservations imported from REX", () => {
+    const legacyVip = reservation({
+      bookingType: "vip",
+      resourceCode: "VIPS",
+      resourceName: "VIP 1",
+      gotabReference: "rex:123",
+      gotabSyncStatus: "rex_imported",
+    });
+
+    expect(isLegacyRexVipBooking(legacyVip)).toBe(true);
+    expect(
+      isLegacyRexVipBooking({ ...legacyVip, bookingType: "karaoke" }),
+    ).toBe(false);
+    expect(
+      isLegacyRexVipBooking({
+        ...legacyVip,
+        gotabReference: "gotab:123",
+        gotabSyncStatus: "paid_matched",
+      }),
+    ).toBe(false);
+
+    expect(
+      legacyRexVipSelectionLabel({
+        ...legacyVip,
+        vipAddon: "drink_card",
+      }),
+    ).toBe("$150 prepaid drink card");
+    expect(
+      legacyRexVipSelectionLabel({
+        ...legacyVip,
+        vipAddon: "mini_golf_tokens",
+      }),
+    ).toBe("16 mini golf tokens");
+    expect(legacyRexVipSelectionLabel(legacyVip)).toBeNull();
   });
 
   it("builds DST-safe venue boundaries for date-booked ranges", () => {

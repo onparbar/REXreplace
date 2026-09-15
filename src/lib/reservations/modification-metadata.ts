@@ -1,4 +1,8 @@
 import type { Reservation } from "@/lib/types/reservation";
+import {
+  hasKioskBookingOrigin,
+  KIOSK_BOOKING_ORIGIN_MARKER,
+} from "@/lib/reservations/booking-origin";
 
 const PREFIX = "CUSTOMER_MODIFICATION:";
 const COMPLETED_PREFIX = "CUSTOMER_MODIFICATION_COMPLETED:";
@@ -48,8 +52,14 @@ export function parsePendingModification(
   }
 }
 
-export function completedModificationNote(replacedReservationId: string): string {
-  return `${COMPLETED_PREFIX}${replacedReservationId}`;
+export function completedModificationNote(
+  replacedReservationId: string,
+  previousNotes?: string | null,
+): string {
+  const origin = hasKioskBookingOrigin(previousNotes)
+    ? `|${KIOSK_BOOKING_ORIGIN_MARKER}`
+    : "";
+  return `${COMPLETED_PREFIX}${replacedReservationId}${origin}`;
 }
 
 export function isCompletedModification(

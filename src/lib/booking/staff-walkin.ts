@@ -29,6 +29,7 @@ import { startStaffSingaSession } from "@/lib/singa/session";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { staffBookingTotalCents } from "@/lib/pricing";
+import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 
 export type StaffWalkInInput = {
   resourceCode: string;
@@ -158,12 +159,12 @@ export function validateStaffWalkInInput(
       throw new Error(
         expectedVipKind === "event"
           ? "VIP event bookings must be marked as an event"
-          : "Paid VIP blocks must use the $500 minimum package",
+          : "Paid VIP blocks must use the configured minimum package",
       );
     }
     if (input.vipAddon) {
       throw new Error(
-        "VIP staff bookings use the $500 minimum package without a separate add-on choice",
+        "VIP staff bookings use the configured minimum package without a separate add-on choice",
       );
     }
   }
@@ -182,12 +183,14 @@ async function persistWalkInReservation(
   const endsAt = addMinutes(new Date(startsAt), input.durationMinutes).toISOString();
   const eventBooking = input.staffBookingKind === "event";
   const venueDay = operatingDayInVenue(startsAt);
+  const pricing = (await getVenuePricingSnapshot()).config;
   const priceCents = eventBooking
     ? 0
     : staffBookingTotalCents(
         resource,
         venueDay,
         input.durationMinutes / 60,
+        pricing,
       );
   const paymentStatus = "paid";
   const status = "confirmed";
@@ -233,6 +236,7 @@ async function persistWalkInReservation(
     return {
       reservation:
         demoUpdateReservation(created.id, {
+          priceCents,
           gotabSyncStatus: staffSyncStatus,
         }) ?? created,
       demo: true,

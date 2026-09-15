@@ -1,9 +1,19 @@
-export const VIP_MINIMUM_SPEND_CENTS = 50_000;
+import {
+  DEFAULT_VENUE_PRICING,
+  type VenuePricingConfig,
+} from "@/lib/pricing-config";
+import { formatMoney } from "@/lib/format";
+
+export const VIP_MINIMUM_SPEND_CENTS =
+  DEFAULT_VENUE_PRICING.vip.minimumSpendCents;
 export const VIP_PACKAGE_PREFIX = "vip-package:";
-export const VIP_DRINK_CARD_UNIT_CENTS = 5_000;
+export const VIP_DRINK_CARD_UNIT_CENTS =
+  DEFAULT_VENUE_PRICING.vip.drinkCardIncrementCents;
 export const VIP_MINI_GOLF_BUNDLE_QUANTITY = 16;
-export const VIP_SALES_TAX_BASIS_POINTS = 675;
-export const VIP_GRATUITY_BASIS_POINTS = 2_000;
+export const VIP_SALES_TAX_BASIS_POINTS =
+  DEFAULT_VENUE_PRICING.vip.salesTaxBasisPoints;
+export const VIP_GRATUITY_BASIS_POINTS =
+  DEFAULT_VENUE_PRICING.vip.gratuityBasisPoints;
 
 export class VipPackageValidationError extends Error {}
 
@@ -14,9 +24,11 @@ export type VipCatalogItem = {
 };
 
 export type VipCatalog = {
-  source: "event-host-api" | "event-host-snapshot";
+  source: "event-host-api" | "event-host-snapshot" | "pricing-admin";
   updatedAt: string;
   minimumSpendCents: number;
+  salesTaxBasisPoints: number;
+  gratuityBasisPoints: number;
   platters: VipCatalogItem[];
   dessert: VipCatalogItem;
   miniGolf: VipCatalogItem;
@@ -54,6 +66,8 @@ export type VipPackage = {
   taxableSubtotalCents?: number;
   salesTaxCents?: number;
   gratuityCents?: number;
+  salesTaxBasisPoints?: number;
+  gratuityBasisPoints?: number;
   totalCents: number;
   catalogUpdatedAt: string;
   items: VipPackageLineItem[];
@@ -81,35 +95,34 @@ export type VipPackageIncrease = {
 export const EVENT_HOST_VIP_CATALOG_SNAPSHOT: VipCatalog = {
   source: "event-host-snapshot",
   updatedAt: "2026-08-10T00:00:00.000Z",
-  minimumSpendCents: VIP_MINIMUM_SPEND_CENTS,
-  platters: [
-    { code: "wings", label: "Wings", unitPriceCents: 12_000 },
-    {
-      code: "mozzarella-sticks",
-      label: "Mozzarella Sticks",
-      unitPriceCents: 12_000,
-    },
-    { code: "tater-kegs", label: "Tater Kegs", unitPriceCents: 12_000 },
-    { code: "fry-platters", label: "Fry Platters", unitPriceCents: 7_500 },
-    {
-      code: "chicken-tenders",
-      label: "Chicken Tenders",
-      unitPriceCents: 12_000,
-    },
-  ],
-  dessert: {
-    code: "dessert-platter",
-    label: "Dessert Platter",
-    unitPriceCents: 12_000,
-  },
-  miniGolf: {
-    code: "mini-golf",
-    label: "Mini Golf",
-    unitPriceCents: 900,
-  },
-  drinkCardIncrementCents: 2_500,
-  drinkCardMaximumCents: 100_000,
+  minimumSpendCents: DEFAULT_VENUE_PRICING.vip.minimumSpendCents,
+  salesTaxBasisPoints: DEFAULT_VENUE_PRICING.vip.salesTaxBasisPoints,
+  gratuityBasisPoints: DEFAULT_VENUE_PRICING.vip.gratuityBasisPoints,
+  platters: DEFAULT_VENUE_PRICING.vip.platters.map((item) => ({ ...item })),
+  dessert: { ...DEFAULT_VENUE_PRICING.vip.dessert },
+  miniGolf: { ...DEFAULT_VENUE_PRICING.vip.miniGolf },
+  drinkCardIncrementCents:
+    DEFAULT_VENUE_PRICING.vip.drinkCardIncrementCents,
+  drinkCardMaximumCents: DEFAULT_VENUE_PRICING.vip.drinkCardMaximumCents,
 };
+
+export function vipCatalogFromVenuePricing(
+  pricing: VenuePricingConfig,
+  updatedAt?: string | null,
+): VipCatalog {
+  return {
+    source: "pricing-admin",
+    updatedAt: updatedAt ?? "default",
+    minimumSpendCents: pricing.vip.minimumSpendCents,
+    salesTaxBasisPoints: pricing.vip.salesTaxBasisPoints,
+    gratuityBasisPoints: pricing.vip.gratuityBasisPoints,
+    platters: pricing.vip.platters.map((item) => ({ ...item })),
+    dessert: { ...pricing.vip.dessert },
+    miniGolf: { ...pricing.vip.miniGolf },
+    drinkCardIncrementCents: pricing.vip.drinkCardIncrementCents,
+    drinkCardMaximumCents: pricing.vip.drinkCardMaximumCents,
+  };
+}
 
 function integerInRange(
   value: number,
@@ -207,9 +220,13 @@ export function buildVipPackage(
     0,
     catalog.drinkCardMaximumCents,
   );
-  if (drinkCardCents % VIP_DRINK_CARD_UNIT_CENTS !== 0) {
+  if (drinkCardCents % catalog.drinkCardIncrementCents !== 0) {
+    const incrementLabel =
+      catalog.drinkCardIncrementCents % 100 === 0
+        ? `$${catalog.drinkCardIncrementCents / 100}`
+        : formatMoney(catalog.drinkCardIncrementCents);
     throw new VipPackageValidationError(
-      "Prepaid drink cards must be selected in $50 increments",
+      `Prepaid drink cards must be selected in ${incrementLabel} increments`,
     );
   }
 
@@ -236,8 +253,8 @@ export function buildVipPackage(
       code: "prepaid-drink-card",
       label: "Prepaid Drink Card",
       category: "drink_card",
-      quantity: drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS,
-      unitPriceCents: VIP_DRINK_CARD_UNIT_CENTS,
+      quantity: drinkCardCents / catalog.drinkCardIncrementCents,
+      unitPriceCents: catalog.drinkCardIncrementCents,
       totalCents: drinkCardCents,
     });
   }
@@ -245,7 +262,7 @@ export function buildVipPackage(
   const quote = vipPackageRequestQuote(request, catalog);
   if (quote.spendSubtotalCents < catalog.minimumSpendCents) {
     throw new VipPackageValidationError(
-      "VIP packages require a $500 minimum spend",
+      `VIP packages require a ${formatMoney(catalog.minimumSpendCents)} minimum spend`,
     );
   }
 
@@ -253,6 +270,8 @@ export function buildVipPackage(
     version: 1,
     minimumSpendCents: catalog.minimumSpendCents,
     ...quote,
+    salesTaxBasisPoints: catalog.salesTaxBasisPoints,
+    gratuityBasisPoints: catalog.gratuityBasisPoints,
     catalogUpdatedAt: catalog.updatedAt,
     items,
   };
@@ -324,7 +343,7 @@ export function buildVipPackageIncrease(
   requestedQuantities.set("mini_golf:mini-golf", request.miniGolfQuantity);
   requestedQuantities.set(
     "drink_card:prepaid-drink-card",
-    request.drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS,
+    request.drinkCardCents / catalog.drinkCardIncrementCents,
   );
   for (const item of current.items) {
     if ((requestedQuantities.get(packageItemKey(item)) ?? 0) < item.quantity) {
@@ -421,11 +440,11 @@ export function buildVipPackageIncrease(
 
   const addedSalesTaxCents = percentageCents(
     addedTaxableCents,
-    VIP_SALES_TAX_BASIS_POINTS,
+    catalog.salesTaxBasisPoints,
   );
   const addedGratuityCents = percentageCents(
     addedSpendCents,
-    VIP_GRATUITY_BASIS_POINTS,
+    catalog.gratuityBasisPoints,
   );
   const additionalAmountCents =
     addedSpendCents + addedSalesTaxCents + addedGratuityCents;
@@ -446,6 +465,8 @@ export function buildVipPackageIncrease(
       taxableSubtotalCents: currentTaxableCents + addedTaxableCents,
       salesTaxCents: (current.salesTaxCents ?? 0) + addedSalesTaxCents,
       gratuityCents: (current.gratuityCents ?? 0) + addedGratuityCents,
+      salesTaxBasisPoints: catalog.salesTaxBasisPoints,
+      gratuityBasisPoints: catalog.gratuityBasisPoints,
       totalCents: current.totalCents + additionalAmountCents,
       catalogUpdatedAt: catalog.updatedAt,
       items: nextItems,
@@ -494,11 +515,11 @@ export function vipPackageRequestQuote(
     catalog.miniGolf.unitPriceCents * quantity(request.miniGolfQuantity);
   const salesTaxCents = percentageCents(
     taxableSubtotalCents,
-    VIP_SALES_TAX_BASIS_POINTS,
+    catalog.salesTaxBasisPoints,
   );
   const gratuityCents = percentageCents(
     spendSubtotalCents,
-    VIP_GRATUITY_BASIS_POINTS,
+    catalog.gratuityBasisPoints,
   );
   return {
     spendSubtotalCents,

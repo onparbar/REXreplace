@@ -616,7 +616,7 @@ export default function KaraokeCheckInPage() {
                           </p>
                         </div>
                         <p className="checkin-match-status">
-                          {match.reason} - {match.durationMinutes} min booked
+                          {match.reason}
                         </p>
                         {match.needsCleaning ? (
                           <button

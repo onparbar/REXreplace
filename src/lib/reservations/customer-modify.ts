@@ -44,6 +44,8 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { modificationPriceQuote } from "@/lib/pricing";
+import type { VenuePricingConfig } from "@/lib/pricing-config";
+import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import {
   buildVipPackageIncrease,
   encodeVipPackage,
@@ -207,6 +209,7 @@ export function quoteCustomerReservationChange(
   resourceCode: string,
   startsAt: string,
   durationMinutes: number,
+  venuePricing?: VenuePricingConfig,
 ): CustomerModifyQuote {
   const currentResource = resourceByCode(reservation.resourceCode);
   const nextResource = validateSelection(
@@ -221,7 +224,12 @@ export function quoteCustomerReservationChange(
   const nextTotalCents =
     vipPackage && nextResource.bookingType === "vip"
       ? vipPackage.totalCents
-      : reservationTotalCents(nextResource, startsAt, durationMinutes);
+      : reservationTotalCents(
+          nextResource,
+          startsAt,
+          durationMinutes,
+          venuePricing,
+        );
   const pricing = modificationPriceQuote(
     previousTotalCents,
     nextTotalCents,
@@ -357,6 +365,7 @@ async function createPendingReplacement(
     replacesReservationId: reservation.id,
     previousConfirmationCode: reservation.confirmationCode,
     previousReservationToken: reservationModifyToken(reservation),
+    previousNotes: reservation.notes,
     additionalAmountCents: quote.additionalAmountCents,
     modificationKind,
     addedItems: addedItems.map(({ code, label, quantity, totalCents }) => ({
@@ -486,6 +495,7 @@ export async function loadCustomerModifyReservation(
     (day === operatingDayInVenue(reservation.startsAt)
       ? reservation.startsAt
       : `${day}T12:00:00.000Z`);
+  const pricing = (await getVenuePricingSnapshot()).config;
 
   return {
     reservation: toCustomerReservation(reservation),
@@ -498,6 +508,7 @@ export async function loadCustomerModifyReservation(
       resourceCode,
       quoteStartsAt,
       durationMinutes,
+      pricing,
     ),
     modifiable: !blockedReason,
     reason: blockedReason,
@@ -693,11 +704,13 @@ export async function modifyReservation(
     resourceCode: nextResource.code,
     durationMinutes: change.durationMinutes,
   };
+  const pricing = (await getVenuePricingSnapshot()).config;
   const quote = quoteCustomerReservationChange(
     reservation,
     nextResource.code,
     startsAt,
     change.durationMinutes,
+    pricing,
   );
 
   if (!quote.paymentRequired) {

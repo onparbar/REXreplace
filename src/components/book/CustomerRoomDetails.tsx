@@ -29,20 +29,19 @@ import {
 } from "@/lib/pricing";
 import { VIP_PACKAGE_INCLUDED } from "@/lib/vip-addons";
 import {
-  EVENT_HOST_VIP_CATALOG_SNAPSHOT,
-  VIP_DRINK_CARD_UNIT_CENTS,
   VIP_MINI_GOLF_BUNDLE_QUANTITY,
-  VIP_MINIMUM_SPEND_CENTS,
+  vipCatalogFromVenuePricing,
   vipPackageRequestQuote,
-  type VipCatalog,
   type VipPackageRequest,
 } from "@/lib/vip-package";
+import type { VenuePricingConfig } from "@/lib/pricing-config";
 import { cn } from "@/lib/utils";
 
 type BookingSlot = { startsAt: string; label: string; available: boolean };
 
 type Props = {
   resource: ResourceDef;
+  pricing: VenuePricingConfig;
   date: string;
   guests: number;
   onDateChange: (date: string) => void;
@@ -73,6 +72,7 @@ const VIP_PLATTER_ORDER = [
 
 export function CustomerRoomDetails({
   resource,
+  pricing,
   date,
   guests,
   onDateChange,
@@ -88,8 +88,9 @@ export function CustomerRoomDetails({
   onSubmit,
 }: Props) {
   const [durationHours, setDurationHours] = useState(resource.minHours);
-  const [vipCatalog, setVipCatalog] = useState<VipCatalog>(
-    EVENT_HOST_VIP_CATALOG_SNAPSHOT,
+  const vipCatalog = useMemo(
+    () => vipCatalogFromVenuePricing(pricing),
+    [pricing],
   );
   const [vipPackage, setVipPackage] = useState<VipPackageRequest>(() => ({
     foodItems: [],
@@ -190,47 +191,23 @@ export function CustomerRoomDetails({
     };
   }, [resource.code, resource.bookingType, date, durationHours, onDateChange]);
 
-  useEffect(() => {
-    if (resource.bookingType !== "vip") return;
-    let cancelled = false;
-    void fetch("/api/vip-catalog")
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const body = (await response.json()) as { catalog?: VipCatalog };
-        return body.catalog ?? null;
-      })
-      .then((catalog) => {
-        if (cancelled || !catalog) return;
-        setVipCatalog({
-          ...catalog,
-          platters: catalog.platters.filter(
-            (item) => item.code !== "veggie-tray",
-          ),
-        });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [resource.bookingType]);
-
   const pagedSlots = slots.slice(
     slotPage * SLOTS_PER_PAGE,
     slotPage * SLOTS_PER_PAGE + SLOTS_PER_PAGE,
   );
   const totalPages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
   const availableSlotCount = slots.filter((slot) => slot.available).length;
-  const hourlyRateCents = displayHourlyRateCents(resource, date);
+  const hourlyRateCents = displayHourlyRateCents(resource, date, pricing);
   const hourlyLabel = formatMoney(hourlyRateCents);
   const priceContext = displayPriceContext(resource, date);
   const vipQuote = vipPackageRequestQuote(vipPackage, vipCatalog);
   const vipSpendRemainingCents = Math.max(
     0,
-    VIP_MINIMUM_SPEND_CENTS - vipQuote.spendSubtotalCents,
+    vipCatalog.minimumSpendCents - vipQuote.spendSubtotalCents,
   );
   const vipSpendProgress = Math.min(
     100,
-    (vipQuote.spendSubtotalCents / VIP_MINIMUM_SPEND_CENTS) * 100,
+    (vipQuote.spendSubtotalCents / vipCatalog.minimumSpendCents) * 100,
   );
   const selectedFoodItems = vipPackage.foodItems ?? [];
   const orderedVipPlatters = useMemo(() => {
@@ -257,10 +234,10 @@ export function CustomerRoomDetails({
     vipSpendRemainingCents === 0;
   const drinkCardSelected = vipPackage.drinkCardCents > 0;
   const drinkCardQuantity = drinkCardSelected
-    ? vipPackage.drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS
+    ? vipPackage.drinkCardCents / vipCatalog.drinkCardIncrementCents
     : 1;
   const maximumDrinkCardQuantity = Math.floor(
-    vipCatalog.drinkCardMaximumCents / VIP_DRINK_CARD_UNIT_CENTS,
+    vipCatalog.drinkCardMaximumCents / vipCatalog.drinkCardIncrementCents,
   );
   const vipPurchaseItems = [
     ...selectedFoodItems.flatMap((selection) => {
@@ -312,8 +289,8 @@ export function CustomerRoomDetails({
           {
             code: "prepaid-drink-card",
             kind: "drinkCard" as const,
-            label: "$50 prepaid drink card",
-            unitPriceCents: VIP_DRINK_CARD_UNIT_CENTS,
+            label: `${formatMoney(vipCatalog.drinkCardIncrementCents)} prepaid drink card`,
+            unitPriceCents: vipCatalog.drinkCardIncrementCents,
             quantity: drinkCardQuantity,
             totalCents: vipPackage.drinkCardCents,
           },
@@ -573,7 +550,9 @@ export function CustomerRoomDetails({
               <h2 className="customer-details-subhead">Make the night yours</h2>
             </div>
             <div className="customer-vip-spend-total">
-              <span>Spend toward $500 minimum</span>
+              <span>
+                Spend toward {formatMoney(vipCatalog.minimumSpendCents)} minimum
+              </span>
               <strong>{formatMoney(vipQuote.spendSubtotalCents)}</strong>
             </div>
           </div>
@@ -589,13 +568,15 @@ export function CustomerRoomDetails({
           >
             {vipPackageReady
               ? "Minimum reached. Your VIP section is ready to reserve."
-              : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the $500 minimum.`}
+              : `Add ${formatMoney(vipSpendRemainingCents)} more to reach the ${formatMoney(vipCatalog.minimumSpendCents)} minimum.`}
           </p>
           <p className="customer-vip-fees-note">
             Choose any combination of available food platters. After adding an
-            item, use its quantity controls to choose how many you want. A 20%
-            VIP gratuity is added at checkout and does not count toward the
-            $500 minimum. Your food will be ready at your VIP start time.
+            item, use its quantity controls to choose how many you want. A{" "}
+            {Number((vipCatalog.gratuityBasisPoints / 100).toFixed(2))}% VIP
+            gratuity is added at checkout and does not count toward the{" "}
+            {formatMoney(vipCatalog.minimumSpendCents)} minimum. Your food will
+            be ready at your VIP start time.
           </p>
 
           <div className="customer-vip-builder-grid">
@@ -680,7 +661,7 @@ export function CustomerRoomDetails({
               <label>
                 <span>Prepaid drink cards</span>
                 <span className="customer-vip-option-value">
-                  $50 card
+                  {formatMoney(vipCatalog.drinkCardIncrementCents)} card
                 </span>
               </label>
               <button
@@ -689,7 +670,7 @@ export function CustomerRoomDetails({
                 disabled={drinkCardSelected}
                 onClick={() =>
                   updateVipPackage({
-                    drinkCardCents: VIP_DRINK_CARD_UNIT_CENTS,
+                    drinkCardCents: vipCatalog.drinkCardIncrementCents,
                   })
                 }
               >
@@ -736,7 +717,8 @@ export function CustomerRoomDetails({
                             } else {
                               updateVipPackage({
                                 drinkCardCents:
-                                  (item.quantity - 1) * VIP_DRINK_CARD_UNIT_CENTS,
+                                  (item.quantity - 1) *
+                                  vipCatalog.drinkCardIncrementCents,
                               });
                             }
                           }}
@@ -765,7 +747,8 @@ export function CustomerRoomDetails({
                             } else {
                               updateVipPackage({
                                 drinkCardCents:
-                                  (item.quantity + 1) * VIP_DRINK_CARD_UNIT_CENTS,
+                                  (item.quantity + 1) *
+                                  vipCatalog.drinkCardIncrementCents,
                               });
                             }
                           }}
@@ -885,7 +868,12 @@ export function CustomerRoomDetails({
                 {formatMoney(
                   resource.bookingType === "vip"
                     ? vipQuote.totalCents
-                    : displayBookingTotalCents(resource, date, durationHours),
+                    : displayBookingTotalCents(
+                        resource,
+                        date,
+                        durationHours,
+                        pricing,
+                      ),
                 )}
               </strong>
             </>

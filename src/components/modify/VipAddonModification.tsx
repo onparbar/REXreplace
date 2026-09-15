@@ -10,7 +10,6 @@ import {
 import { useMemo, useState } from "react";
 import { formatMoney } from "@/lib/format";
 import {
-  VIP_DRINK_CARD_UNIT_CENTS,
   VIP_MINI_GOLF_BUNDLE_QUANTITY,
   buildVipPackageIncrease,
   vipPackageToRequest,
@@ -88,7 +87,7 @@ export function VipAddonModification({
     0,
   );
   const maximumDrinkCardQuantity = Math.floor(
-    catalog.drinkCardMaximumCents / VIP_DRINK_CARD_UNIT_CENTS,
+    catalog.drinkCardMaximumCents / catalog.drinkCardIncrementCents,
   );
 
   function updateFoodItems(updater: (items: VipFoodSelection[]) => VipFoodSelection[]) {
@@ -131,7 +130,7 @@ export function VipAddonModification({
           ...current,
           drinkCardCents: Math.min(
             catalog.drinkCardMaximumCents,
-            current.drinkCardCents + VIP_DRINK_CARD_UNIT_CENTS,
+            current.drinkCardCents + catalog.drinkCardIncrementCents,
           ),
         };
       }
@@ -153,7 +152,7 @@ export function VipAddonModification({
     if (category === "dessert") return request.dessertQuantity < 10;
     if (category === "drink_card") {
       return (
-        request.drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS <
+        request.drinkCardCents / catalog.drinkCardIncrementCents <
         maximumDrinkCardQuantity
       );
     }
@@ -283,12 +282,12 @@ export function VipAddonModification({
             <CircleDollarSign size={19} aria-hidden="true" />
             <div>
               <strong>Prepaid drink card</strong>
-              <span>$50 each</span>
+              <span>{formatMoney(catalog.drinkCardIncrementCents)} each</span>
             </div>
             <button
               type="button"
               disabled={
-                request.drinkCardCents / VIP_DRINK_CARD_UNIT_CENTS >=
+                request.drinkCardCents / catalog.drinkCardIncrementCents >=
                 maximumDrinkCardQuantity
               }
               onClick={() => increaseItem("drink_card", "prepaid-drink-card")}
@@ -354,7 +353,10 @@ export function VipAddonModification({
           <strong>{formatMoney(increase?.addedSalesTaxCents ?? 0)}</strong>
         </div>
         <div>
-          <span>20% VIP gratuity on additions</span>
+          <span>
+            {Number((catalog.gratuityBasisPoints / 100).toFixed(2))}% VIP
+            gratuity on additions
+          </span>
           <strong>{formatMoney(increase?.addedGratuityCents ?? 0)}</strong>
         </div>
         <div className="total">

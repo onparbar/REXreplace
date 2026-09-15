@@ -1,6 +1,7 @@
 "use client";
 
 import { MIN_STAFF_SEARCH_LENGTH } from "@/lib/reservations/staff-search";
+import { bookingHistoryOriginNotes } from "@/lib/reservations/booking-origin";
 import type { Reservation } from "@/lib/types/reservation";
 import {
   formatVenueTime,
@@ -96,6 +97,7 @@ export function StaffReservationSearch({
           {!loading && !error && results.length > 0 && (
             <div className="staff-search-result-list">
               {results.map((reservation) => {
+                const originNotes = bookingHistoryOriginNotes(reservation);
                 const contacts = [
                   reservation.guestPhone
                     ? formatSearchPhone(reservation.guestPhone)
@@ -112,6 +114,11 @@ export function StaffReservationSearch({
                   >
                     <span className="staff-search-result-person">
                       <strong>{reservation.guestName}</strong>
+                      {originNotes.map((note) => (
+                        <small className="staff-search-origin" key={note}>
+                          {note}
+                        </small>
+                      ))}
                       {contacts.length > 0 && (
                         <span>{contacts.join(" | ")}</span>
                       )}
