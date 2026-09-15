@@ -29,6 +29,8 @@ import {
   bookingHistorySource,
   bookingHistorySourceLabel,
   filterBookingHistoryView,
+  groupReservationsByHistoryDay,
+  historyDateForReservation,
   isHistoricalBooking,
   isLegacyRexVipBooking,
   legacyRexVipSelectionLabel,
@@ -41,7 +43,7 @@ import { MIN_STAFF_SEARCH_LENGTH } from "@/lib/reservations/staff-search";
 import type { Reservation } from "@/lib/types/reservation";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
 import { cn } from "@/lib/utils";
-import { VENUE_TIMEZONE } from "@/lib/venue-time";
+import { todayInVenue, VENUE_TIMEZONE } from "@/lib/venue-time";
 
 type Props = {
   selectedId: string | null;
@@ -49,6 +51,15 @@ type Props = {
 };
 
 type RangeMode = "week" | "custom";
+type CreatedHistoryLayout = "days" | "activity";
+
+type BookingRoomGroup = {
+  resourceCode: string;
+  resourceName: string;
+  bookingType: Reservation["bookingType"];
+  reservations: Reservation[];
+  totalGuests: number;
+};
 
 type PastSearchState = {
   query: string;
@@ -115,6 +126,225 @@ function BookingOriginNotes({ reservation }: { reservation: Reservation }) {
   );
 }
 
+function roomGroupsForReservations(
+  reservations: Reservation[],
+): BookingRoomGroup[] {
+  const byRoom = new Map<
+    string,
+    Omit<BookingRoomGroup, "totalGuests">
+  >();
+
+  for (const reservation of reservations) {
+    const existing = byRoom.get(reservation.resourceCode);
+    if (existing) {
+      existing.reservations.push(reservation);
+    } else {
+      byRoom.set(reservation.resourceCode, {
+        resourceCode: reservation.resourceCode,
+        resourceName: reservation.resourceName,
+        bookingType: reservation.bookingType,
+        reservations: [reservation],
+      });
+    }
+  }
+
+  return [...byRoom.values()]
+    .map((group) => ({
+      ...group,
+      reservations: [...group.reservations].sort((a, b) =>
+        a.startsAt.localeCompare(b.startsAt),
+      ),
+      totalGuests: group.reservations.reduce(
+        (sum, reservation) => sum + reservation.partySize,
+        0,
+      ),
+    }))
+    .sort((a, b) => {
+      const reservationDiff = b.reservations.length - a.reservations.length;
+      if (reservationDiff !== 0) return reservationDiff;
+      return a.resourceName.localeCompare(b.resourceName);
+    });
+}
+
+function roomExpansionKey(day: string, resourceCode: string): string {
+  return `${day}:${resourceCode}`;
+}
+
+type BookingRoomListProps = {
+  day: string;
+  dateBasis: BookingHistoryDateBasis;
+  reservations: Reservation[];
+  selectedId: string | null;
+  expandedRooms: Set<string>;
+  onToggleRoom: (roomKey: string) => void;
+  onSelect: (reservation: Reservation) => void;
+};
+
+function BookingRoomList({
+  day,
+  dateBasis,
+  reservations,
+  selectedId,
+  expandedRooms,
+  onToggleRoom,
+  onSelect,
+}: BookingRoomListProps) {
+  const roomGroups = roomGroupsForReservations(reservations);
+
+  if (roomGroups.length === 0) {
+    return (
+      <p className="booking-day-empty">
+        No bookings recorded for this day.
+      </p>
+    );
+  }
+
+  return (
+    <div className="booking-room-list booking-day-room-list">
+      {roomGroups.map((group) => {
+        const roomKey = roomExpansionKey(day, group.resourceCode);
+        const expanded = expandedRooms.has(roomKey);
+        const first = group.reservations[0];
+        const last = group.reservations[group.reservations.length - 1];
+        const firstReservationDay = first
+          ? format(parseISO(first.startsAt), "MMM d")
+          : "";
+        const lastReservationDay = last
+          ? format(parseISO(last.startsAt), "MMM d")
+          : "";
+        const roomWindow =
+          dateBasis === "created"
+            ? firstReservationDay === lastReservationDay
+              ? firstReservationDay
+              : `${firstReservationDay} - ${lastReservationDay}`
+            : first && last
+              ? formatTimeRange(first.startsAt, last.endsAt)
+              : "";
+        const detailsId = `room-bookings-${day}-${group.resourceCode}`;
+
+        return (
+          <article key={group.resourceCode} className="booking-room-item">
+            <button
+              type="button"
+              className="booking-room-row"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              onClick={() => onToggleRoom(roomKey)}
+            >
+              <span className="booking-room-name">{group.resourceName}</span>
+              <span className="booking-room-summary">
+                {group.reservations.length}{" "}
+                {group.reservations.length === 1
+                  ? "reservation"
+                  : "reservations"}{" "}
+                · {group.totalGuests} guests ·{" "}
+                {group.bookingType === "vip" ? "VIP" : "Karaoke"}
+              </span>
+              <span className="booking-room-window">{roomWindow}</span>
+              <ChevronDown
+                size={18}
+                className={cn("booking-room-chevron", expanded && "open")}
+                aria-hidden
+              />
+            </button>
+
+            {expanded && (
+              <div id={detailsId} className="booking-room-details">
+                <table className="booking-room-table">
+                  <thead>
+                    <tr>
+                      {dateBasis === "created" && <th>Booked</th>}
+                      <th>Reservation</th>
+                      <th>Time</th>
+                      <th>Guest</th>
+                      <th>Type</th>
+                      <th>Source</th>
+                      <th>VIP add-on</th>
+                      <th>Payment</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.reservations.map((reservation) => (
+                      <tr
+                        key={reservation.id}
+                        className={cn(
+                          selectedId === reservation.id && "selected",
+                        )}
+                        onClick={() => onSelect(reservation)}
+                      >
+                        {dateBasis === "created" && (
+                          <td className="booking-created-at">
+                            <strong>
+                              {bookedTimeFormatter.format(
+                                parseISO(reservation.createdAt),
+                              )}
+                            </strong>
+                          </td>
+                        )}
+                        <td>
+                          {format(
+                            parseISO(reservation.startsAt),
+                            "EEE MMM d",
+                          )}
+                        </td>
+                        <td>
+                          {formatTimeRange(
+                            reservation.startsAt,
+                            reservation.endsAt,
+                          )}
+                        </td>
+                        <td>{reservation.guestName}</td>
+                        <td>
+                          {reservation.bookingType === "vip"
+                            ? "VIP"
+                            : "Karaoke"}
+                        </td>
+                        <td className="booking-source-cell">
+                          <span
+                            className={cn(
+                              "booking-source-badge",
+                              `source-${bookingHistorySource(reservation)}`,
+                            )}
+                          >
+                            {bookingHistorySourceLabel(reservation)}
+                          </span>
+                          <BookingOriginNotes reservation={reservation} />
+                        </td>
+                        <td>
+                          {reservation.bookingType === "vip" ? (
+                            isLegacyRexVipBooking(reservation) ? (
+                              <LegacyRexVipSelection reservation={reservation} />
+                            ) : reservation.vipAddon ? (
+                              <span className="addon-badge">
+                                {vipAddonShortLabel(reservation.vipAddon)}
+                              </span>
+                            ) : (
+                              <span className="addon-badge muted">
+                                {reservation.vipBookingKind === "event"
+                                  ? "Event booking"
+                                  : "Configured minimum"}
+                              </span>
+                            )
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>{reservation.paymentStatus.replace(/_/g, " ")}</td>
+                        <td>{statusLabel(reservation.status)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
 export function BookingHistory({ selectedId, onSelect }: Props) {
   const [anchor, setAnchor] = useState(() => new Date());
   const [mode, setMode] = useState<RangeMode>("week");
@@ -122,6 +352,8 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     useState<BookingHistoryDateBasis>("created");
   const [historyView, setHistoryView] =
     useState<BookingHistoryView>("bookings");
+  const [createdLayout, setCreatedLayout] =
+    useState<CreatedHistoryLayout>("days");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -129,6 +361,9 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     useState<Reservation | null>(null);
   const [expandedRooms, setExpandedRooms] = useState<Set<string>>(
     () => new Set(),
+  );
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(
+    () => new Set([todayInVenue()]),
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -260,6 +495,25 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     [filtered, historyView],
   );
 
+  const dayReservations = useMemo(
+    () =>
+      dateBasis === "created"
+        ? filterBookingHistoryView(filtered, historyView)
+        : filtered,
+    [dateBasis, filtered, historyView],
+  );
+
+  const dayGroups = useMemo(
+    () =>
+      groupReservationsByHistoryDay(
+        dayReservations,
+        fromIso,
+        toIso,
+        dateBasis,
+      ),
+    [dateBasis, dayReservations, fromIso, toIso],
+  );
+
   const activityCounts = useMemo(() => {
     const counts: Record<BookingHistorySource, number> = {
       gotab: 0,
@@ -276,71 +530,53 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     return counts;
   }, [filtered]);
 
-  const roomGroups = useMemo(() => {
-    const byRoom = new Map<
-      string,
-      {
-        resourceCode: string;
-        resourceName: string;
-        bookingType: Reservation["bookingType"];
-        reservations: Reservation[];
-      }
-    >();
-
-    for (const reservation of filtered) {
-      const existing = byRoom.get(reservation.resourceCode);
-      if (existing) {
-        existing.reservations.push(reservation);
-      } else {
-        byRoom.set(reservation.resourceCode, {
-          resourceCode: reservation.resourceCode,
-          resourceName: reservation.resourceName,
-          bookingType: reservation.bookingType,
-          reservations: [reservation],
-        });
+  const selectedLocation = useMemo(() => {
+    if (!selectedId) return null;
+    for (const group of dayGroups) {
+      const reservation = group.reservations.find(
+        (candidate) => candidate.id === selectedId,
+      );
+      if (reservation) {
+        return {
+          day: historyDateForReservation(reservation, dateBasis),
+          roomKey: roomExpansionKey(group.date, reservation.resourceCode),
+        };
       }
     }
+    return null;
+  }, [dateBasis, dayGroups, selectedId]);
 
-    return [...byRoom.values()]
-      .map((group) => ({
-        ...group,
-        reservations: group.reservations.sort((a, b) =>
-          a.startsAt.localeCompare(b.startsAt),
-        ),
-        totalGuests: group.reservations.reduce(
-          (sum, reservation) => sum + reservation.partySize,
-          0,
-        ),
-      }))
-      .sort((a, b) => {
-        const reservationDiff = b.reservations.length - a.reservations.length;
-        if (reservationDiff !== 0) return reservationDiff;
-        return a.resourceName.localeCompare(b.resourceName);
-      });
-  }, [filtered]);
-
-  const selectedRoomCode = useMemo(() => {
-    if (!selectedId) return null;
-    return (
-      roomGroups.find((group) =>
-        group.reservations.some((reservation) => reservation.id === selectedId),
-      )?.resourceCode ?? null
-    );
-  }, [roomGroups, selectedId]);
+  const visibleExpandedDays = useMemo(() => {
+    const next = new Set(expandedDays);
+    if (selectedLocation) next.add(selectedLocation.day);
+    return next;
+  }, [expandedDays, selectedLocation]);
 
   const visibleExpandedRooms = useMemo(() => {
     const next = new Set(expandedRooms);
-    if (selectedRoomCode) next.add(selectedRoomCode);
+    if (selectedLocation) next.add(selectedLocation.roomKey);
     return next;
-  }, [expandedRooms, selectedRoomCode]);
+  }, [expandedRooms, selectedLocation]);
 
-  function toggleRoom(resourceCode: string) {
+  function toggleDay(day: string) {
+    setExpandedDays((current) => {
+      const next = new Set(current);
+      if (next.has(day)) {
+        next.delete(day);
+      } else {
+        next.add(day);
+      }
+      return next;
+    });
+  }
+
+  function toggleRoom(roomKey: string) {
     setExpandedRooms((current) => {
       const next = new Set(current);
-      if (next.has(resourceCode)) {
-        next.delete(resourceCode);
+      if (next.has(roomKey)) {
+        next.delete(roomKey);
       } else {
-        next.add(resourceCode);
+        next.add(roomKey);
       }
       return next;
     });
@@ -420,6 +656,34 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
               </button>
             </div>
           </div>
+
+          {dateBasis === "created" && (
+            <div
+              className="booking-history-layout"
+              role="group"
+              aria-label="Date booked layout"
+            >
+              <button
+                type="button"
+                className={cn("chip", createdLayout === "days" && "active")}
+                aria-pressed={createdLayout === "days"}
+                onClick={() => setCreatedLayout("days")}
+              >
+                By day
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  "chip",
+                  createdLayout === "activity" && "active",
+                )}
+                aria-pressed={createdLayout === "activity"}
+                onClick={() => setCreatedLayout("activity")}
+              >
+                Activity details
+              </button>
+            </div>
+          )}
 
           {dateBasis === "created" && (
             <div
@@ -572,7 +836,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       {error && <p className="form-error">{error}</p>}
       {loading && <p className="section-note">Loading bookings…</p>}
 
-      {!loading && dateBasis === "created" && (
+      {!loading && dateBasis === "created" && createdLayout === "activity" && (
         <div className="booking-activity-table-wrap">
           {bookingActivity.length === 0 ? (
             <p className="booking-history-empty">No bookings in this range</p>
@@ -640,139 +904,89 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
         </div>
       )}
 
-      {!loading && dateBasis === "reservation" && (
-        <div className="booking-room-list">
-          {roomGroups.length === 0 ? (
-            <p className="booking-history-empty">No bookings in this range</p>
-          ) : (
-            roomGroups.map((group) => {
-              const expanded = visibleExpandedRooms.has(group.resourceCode);
-              const first = group.reservations[0];
-              const last = group.reservations[group.reservations.length - 1];
+      {!loading &&
+        (dateBasis === "reservation" || createdLayout === "days") && (
+        <div className="booking-day-list">
+          {dayGroups.map((group) => {
+            const expanded = visibleExpandedDays.has(group.date);
+            const rooms = roomGroupsForReservations(group.reservations);
+            const totalGuests = group.reservations.reduce(
+              (sum, reservation) => sum + reservation.partySize,
+              0,
+            );
+            const paidCount = group.reservations.filter((reservation) =>
+              isHistoricalBooking(reservation),
+            ).length;
+            const unpaidCount = group.reservations.length - paidCount;
+            const karaokeCount = group.reservations.filter(
+              (reservation) => reservation.bookingType === "karaoke",
+            ).length;
+            const vipCount = group.reservations.length - karaokeCount;
+            const empty = group.reservations.length === 0;
+            const detailsId = `booking-day-${group.date}`;
+            const recordLabel = dateBasis === "created" ? "booking" : "reservation";
 
-              return (
-                <article key={group.resourceCode} className="booking-room-item">
-                  <button
-                    type="button"
-                    className="booking-room-row"
-                    aria-expanded={expanded}
-                    aria-controls={`room-bookings-${group.resourceCode}`}
-                    onClick={() => toggleRoom(group.resourceCode)}
-                  >
-                    <span className="booking-room-name">
-                      {group.resourceName}
-                    </span>
-                    <span className="booking-room-summary">
+            return (
+              <article
+                key={group.date}
+                className={cn("booking-day-item", empty && "empty")}
+              >
+                <button
+                  type="button"
+                  className="booking-day-row"
+                  aria-expanded={expanded}
+                  aria-controls={detailsId}
+                  onClick={() => toggleDay(group.date)}
+                >
+                  <span className="booking-day-date">
+                    <strong>{format(parseISO(group.date), "EEEE")}</strong>
+                    <small>{format(parseISO(group.date), "MMMM d, yyyy")}</small>
+                  </span>
+                  <span className="booking-day-summary">
+                    <strong>
                       {group.reservations.length}{" "}
                       {group.reservations.length === 1
-                        ? "reservation"
-                        : "reservations"}{" "}
-                      · {group.totalGuests} guests ·{" "}
-                      {group.bookingType === "vip" ? "VIP" : "Karaoke"}
-                    </span>
-                    <span className="booking-room-window">
-                      {first && last
-                        ? `${format(parseISO(first.startsAt), "MMM d")} - ${format(parseISO(last.startsAt), "MMM d")}`
-                        : ""}
-                    </span>
-                    <ChevronDown
-                      size={18}
-                      className={cn("booking-room-chevron", expanded && "open")}
-                      aria-hidden
-                    />
-                  </button>
+                        ? recordLabel
+                        : `${recordLabel}s`}
+                    </strong>
+                    <small>
+                      {empty
+                        ? "Nothing recorded"
+                        : `${rooms.length} ${rooms.length === 1 ? "space" : "spaces"} · ${totalGuests} guests`}
+                    </small>
+                  </span>
+                  <span className="booking-day-breakdown">
+                    {dateBasis === "created"
+                      ? empty
+                        ? "No activity"
+                        : `${paidCount} paid · ${unpaidCount} unpaid / cancelled`
+                      : empty
+                        ? "No reservations"
+                        : `${karaokeCount} karaoke · ${vipCount} VIP`}
+                  </span>
+                  <ChevronDown
+                    size={20}
+                    className={cn("booking-room-chevron", expanded && "open")}
+                    aria-hidden
+                  />
+                </button>
 
-                  {expanded && (
-                    <div
-                      id={`room-bookings-${group.resourceCode}`}
-                      className="booking-room-details"
-                    >
-                      <table className="booking-room-table">
-                        <thead>
-                          <tr>
-                            <th>Date</th>
-                            <th>Time</th>
-                            <th>Guest</th>
-                            <th>Type</th>
-                            <th>Source</th>
-                            <th>VIP add-on</th>
-                            <th>Payment</th>
-                            <th>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {group.reservations.map((reservation) => (
-                            <tr
-                              key={reservation.id}
-                              className={cn(
-                                selectedId === reservation.id && "selected",
-                              )}
-                              onClick={() => onSelect(reservation)}
-                            >
-                              <td>
-                                {format(
-                                  parseISO(reservation.startsAt),
-                                  "EEE MMM d",
-                                )}
-                              </td>
-                              <td>
-                                {formatTimeRange(
-                                  reservation.startsAt,
-                                  reservation.endsAt,
-                                )}
-                              </td>
-                              <td>{reservation.guestName}</td>
-                              <td>
-                                {reservation.bookingType === "vip"
-                                  ? "VIP"
-                                  : "Karaoke"}
-                              </td>
-                              <td className="booking-source-cell">
-                                <span
-                                  className={cn(
-                                    "booking-source-badge",
-                                    `source-${bookingHistorySource(reservation)}`,
-                                  )}
-                                >
-                                  {bookingHistorySourceLabel(reservation)}
-                                </span>
-                                <BookingOriginNotes reservation={reservation} />
-                              </td>
-                              <td>
-                                {reservation.bookingType === "vip" ? (
-                                  isLegacyRexVipBooking(reservation) ? (
-                                    <LegacyRexVipSelection
-                                      reservation={reservation}
-                                    />
-                                  ) : reservation.vipAddon ? (
-                                    <span className="addon-badge">
-                                      {vipAddonShortLabel(reservation.vipAddon)}
-                                    </span>
-                                  ) : (
-                                    <span className="addon-badge muted">
-                                      {reservation.vipBookingKind === "event"
-                                        ? "Event booking"
-                                        : "Configured minimum"}
-                                    </span>
-                                  )
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td>
-                                {reservation.paymentStatus.replace(/_/g, " ")}
-                              </td>
-                              <td>{statusLabel(reservation.status)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </article>
-              );
-            })
-          )}
+                {expanded && (
+                  <div id={detailsId} className="booking-day-details">
+                    <BookingRoomList
+                      day={group.date}
+                      dateBasis={dateBasis}
+                      reservations={group.reservations}
+                      selectedId={selectedId}
+                      expandedRooms={visibleExpandedRooms}
+                      onToggleRoom={toggleRoom}
+                      onSelect={onSelect}
+                    />
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

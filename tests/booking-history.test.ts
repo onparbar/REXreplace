@@ -4,6 +4,7 @@ import {
   bookingHistorySourceLabel,
   filterBookingHistoryView,
   filterReservationsByHistoryRange,
+  groupReservationsByHistoryDay,
   historyDateForReservation,
   isLegacyRexVipBooking,
   legacyRexVipSelectionLabel,
@@ -89,6 +90,71 @@ describe("staff booking history", () => {
     );
     expect(sortReservationsForHistory(inRange, "created").map((row) => row.id))
       .toEqual(["new", "old"]);
+  });
+
+  it("groups a selected range into chronological days including empty days", () => {
+    const bookings = [
+      reservation({
+        id: "monday-late",
+        createdAt: "2026-09-14T22:00:00.000Z",
+      }),
+      reservation({
+        id: "monday-early",
+        createdAt: "2026-09-14T14:00:00.000Z",
+      }),
+      reservation({
+        id: "wednesday",
+        createdAt: "2026-09-16T14:00:00.000Z",
+      }),
+    ];
+
+    const groups = groupReservationsByHistoryDay(
+      bookings,
+      "2026-09-14",
+      "2026-09-16",
+      "created",
+    );
+
+    expect(groups.map((group) => group.date)).toEqual([
+      "2026-09-14",
+      "2026-09-15",
+      "2026-09-16",
+    ]);
+    expect(groups[0].reservations.map((row) => row.id)).toEqual([
+      "monday-late",
+      "monday-early",
+    ]);
+    expect(groups[1].reservations).toEqual([]);
+    expect(groups[2].reservations.map((row) => row.id)).toEqual([
+      "wednesday",
+    ]);
+  });
+
+  it("groups reservation dates by operating day and orders their start times", () => {
+    const bookings = [
+      reservation({
+        id: "late-night",
+        startsAt: "2026-09-16T05:00:00.000Z",
+        endsAt: "2026-09-16T06:00:00.000Z",
+      }),
+      reservation({
+        id: "afternoon",
+        startsAt: "2026-09-15T20:00:00.000Z",
+        endsAt: "2026-09-15T21:00:00.000Z",
+      }),
+    ];
+
+    const [group] = groupReservationsByHistoryDay(
+      bookings,
+      "2026-09-15",
+      "2026-09-15",
+      "reservation",
+    );
+
+    expect(group.reservations.map((row) => row.id)).toEqual([
+      "afternoon",
+      "late-night",
+    ]);
   });
 
   it("summarizes the latest real paid booking", () => {

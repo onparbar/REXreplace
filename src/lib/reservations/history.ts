@@ -16,6 +16,17 @@ export type BookingHistorySource =
   | "cancelled"
   | "other";
 
+export type BookingHistoryDayGroup = {
+  date: string;
+  reservations: Reservation[];
+};
+
+function nextCalendarDay(dayIso: string): string {
+  const date = new Date(`${dayIso}T12:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 export function historyDateForReservation(
   reservation: Reservation,
   basis: BookingHistoryDateBasis,
@@ -51,6 +62,42 @@ export function sortReservationsForHistory(
     }
     return a.startsAt.localeCompare(b.startsAt);
   });
+}
+
+export function groupReservationsByHistoryDay(
+  reservations: Reservation[],
+  from: string,
+  to: string,
+  basis: BookingHistoryDateBasis,
+): BookingHistoryDayGroup[] {
+  if (from > to) return [];
+
+  const reservationsByDay = new Map<string, Reservation[]>();
+  for (const reservation of reservations) {
+    const day = historyDateForReservation(reservation, basis);
+    if (day < from || day > to) continue;
+    const existing = reservationsByDay.get(day);
+    if (existing) {
+      existing.push(reservation);
+    } else {
+      reservationsByDay.set(day, [reservation]);
+    }
+  }
+
+  const groups: BookingHistoryDayGroup[] = [];
+  let day = from;
+  while (day <= to) {
+    groups.push({
+      date: day,
+      reservations: sortReservationsForHistory(
+        reservationsByDay.get(day) ?? [],
+        basis,
+      ),
+    });
+    day = nextCalendarDay(day);
+  }
+
+  return groups;
 }
 
 export function isHistoricalBooking(reservation: Reservation): boolean {
