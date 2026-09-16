@@ -2821,6 +2821,17 @@ body:has(.customer-shell) {
   gap: 0.5rem;
 }
 
+.booking-history-rollup-note {
+  margin: 0 0 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-left: 3px solid var(--staff-cyan, #0f7894);
+  background: #f4fafc;
+  color: var(--staff-muted, #66717d);
+  font-size: 0.72rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
 .booking-day-item {
   min-width: 0;
 }

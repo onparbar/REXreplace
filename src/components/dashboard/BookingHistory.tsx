@@ -32,6 +32,7 @@ import {
   bookingHistorySourceLabel,
   buildHistoryPerformanceMetrics,
   filterBookingHistoryView,
+  filterHistoricalRollupReservations,
   groupReservationsByHistoryWeekday,
   historyDateForReservation,
   historyWeekdayForDate,
@@ -648,7 +649,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     [filtered, historyView],
   );
 
-  const dayReservations = useMemo(
+  const basisReservations = useMemo(
     () =>
       dateBasis === "created"
         ? filterBookingHistoryView(filtered, historyView)
@@ -656,15 +657,23 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     [dateBasis, filtered, historyView],
   );
 
+  const rollupReservations = useMemo(
+    () => filterHistoricalRollupReservations(basisReservations),
+    [basisReservations],
+  );
+
+  const excludedStaffVipCount =
+    basisReservations.length - rollupReservations.length;
+
   const weekdayGroups = useMemo(
     () =>
       groupReservationsByHistoryWeekday(
-        dayReservations,
+        rollupReservations,
         fromIso,
         toIso,
         dateBasis,
       ),
-    [dateBasis, dayReservations, fromIso, toIso],
+    [dateBasis, fromIso, rollupReservations, toIso],
   );
 
   const weekdayMetrics = useMemo(
@@ -700,7 +709,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       ]),
     );
 
-    for (const reservation of dayReservations) {
+    for (const reservation of rollupReservations) {
       if (!rooms.has(reservation.resourceCode)) {
         rooms.set(reservation.resourceCode, {
           key: reservation.resourceCode,
@@ -711,7 +720,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
 
     return buildHistoryPerformanceMetrics(
       [...rooms.values()].map((room) => {
-        const roomReservations = dayReservations.filter(
+        const roomReservations = rollupReservations.filter(
           (reservation) => reservation.resourceCode === room.key,
         );
         return {
@@ -735,7 +744,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
         b.revenueCents - a.revenueCents ||
         a.label.localeCompare(b.label),
     );
-  }, [dayReservations, typeFilter]);
+  }, [rollupReservations, typeFilter]);
 
   const activityCounts = useMemo(() => {
     const counts: Record<BookingHistorySource, number> = {
@@ -806,7 +815,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   }
 
   function downloadHistoryCsv() {
-    const csv = buildBookingHistoryCsv(dayReservations, {
+    const csv = buildBookingHistoryCsv(basisReservations, {
       basis: dateBasis,
       from: fromIso,
       to: toIso,
@@ -1158,6 +1167,17 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
           )}
         </div>
       )}
+
+      {!loading &&
+        (dateBasis === "reservation" || createdLayout === "days") &&
+        excludedStaffVipCount > 0 && (
+          <p className="booking-history-rollup-note">
+            {excludedStaffVipCount} staff-added VIP section
+            {excludedStaffVipCount === 1 ? " is" : "s are"} excluded from
+            grouped totals. The full records remain in Activity details and CSV
+            exports.
+          </p>
+        )}
 
       {!loading &&
         (dateBasis === "reservation" || createdLayout === "days") && (

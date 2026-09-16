@@ -283,6 +283,40 @@ export function bookingHistorySourceLabel(
   return "Paid - unlinked";
 }
 
+/**
+ * Staff-added VIP sections are operational/event holds, not customer sales.
+ * Keep them available for audits and scheduling while omitting them from the
+ * historical weekday and room performance rollups.
+ */
+export function isStaffAddedVipHistoryBlock(
+  reservation: Reservation,
+): boolean {
+  if (reservation.bookingType !== "vip") return false;
+
+  const source = bookingHistorySource(reservation);
+  if (source === "gotab" || source === "rex") return false;
+
+  const syncStatus = reservation.gotabSyncStatus?.toLowerCase() ?? "";
+  const notes = reservation.notes?.toLowerCase() ?? "";
+  return (
+    source === "staff" ||
+    source === "event" ||
+    syncStatus === "staff_payment_confirmed" ||
+    syncStatus === "staff_event_booking" ||
+    notes.startsWith("walk-in (staff)") ||
+    notes.startsWith("event booking (staff)") ||
+    Boolean(reservation.enteredByEmployeeName)
+  );
+}
+
+export function filterHistoricalRollupReservations(
+  reservations: Reservation[],
+): Reservation[] {
+  return reservations.filter(
+    (reservation) => !isStaffAddedVipHistoryBlock(reservation),
+  );
+}
+
 /** VIP reservations imported from REX predate the current $500 package. */
 export function isLegacyRexVipBooking(
   reservation: Reservation,

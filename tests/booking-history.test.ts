@@ -4,6 +4,7 @@ import {
   bookingHistorySourceLabel,
   buildHistoryPerformanceMetrics,
   filterBookingHistoryView,
+  filterHistoricalRollupReservations,
   filterReservationsByHistoryRange,
   groupReservationsByHistoryDay,
   groupReservationsByHistoryWeekday,
@@ -323,6 +324,61 @@ describe("staff booking history", () => {
       }),
     ).toBe("16 mini golf tokens");
     expect(legacyRexVipSelectionLabel(legacyVip)).toBeNull();
+  });
+
+  it("excludes only staff-added VIP blocks from historical rollups", () => {
+    const rows = [
+      reservation({
+        id: "staff-vip",
+        bookingType: "vip",
+        resourceCode: "VIPS",
+        resourceName: "VIP 1",
+        gotabSyncStatus: "staff_payment_confirmed",
+        enteredByEmployeeName: "Derek Pethel",
+      }),
+      reservation({
+        id: "event-vip",
+        bookingType: "vip",
+        resourceCode: "VIPL",
+        resourceName: "VIP 2",
+        gotabSyncStatus: "staff_event_booking",
+        notes: "Event booking (staff)",
+      }),
+      reservation({
+        id: "cancelled-staff-vip",
+        bookingType: "vip",
+        resourceCode: "VIPS",
+        resourceName: "VIP 1",
+        paymentStatus: "pending",
+        status: "cancelled",
+        gotabSyncStatus: "staff_payment_confirmed",
+      }),
+      reservation({
+        id: "gotab-vip",
+        bookingType: "vip",
+        resourceCode: "VIPS",
+        resourceName: "VIP 1",
+        gotabTabUuid: "paid-tab",
+        gotabSyncStatus: "paid_matched",
+      }),
+      reservation({
+        id: "rex-vip",
+        bookingType: "vip",
+        resourceCode: "VIPL",
+        resourceName: "VIP 2",
+        gotabReference: "rex:123",
+        gotabSyncStatus: "rex_imported",
+      }),
+      reservation({
+        id: "staff-karaoke",
+        gotabSyncStatus: "staff_payment_confirmed",
+        enteredByEmployeeName: "Derek Pethel",
+      }),
+    ];
+
+    expect(
+      filterHistoricalRollupReservations(rows).map((row) => row.id),
+    ).toEqual(["gotab-vip", "rex-vip", "staff-karaoke"]);
   });
 
   it("builds DST-safe venue boundaries for date-booked ranges", () => {
