@@ -8,7 +8,7 @@ function phoneDigits(value: string | null | undefined): string {
 }
 
 export function reservationMatchesStaffSearch(
-  reservation: Reservation,
+  reservation: Pick<Reservation, "guestName" | "guestEmail" | "guestPhone" | "confirmationCode">,
   query: string,
 ): boolean {
   const normalized = query.trim().toLowerCase();

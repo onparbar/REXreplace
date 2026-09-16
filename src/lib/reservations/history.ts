@@ -1,4 +1,7 @@
-import type { Reservation } from "@/lib/types/reservation";
+import {
+  isRexHistoryReservation,
+  type BookingHistoryReservation,
+} from "@/lib/types/booking-history";
 import {
   operatingDayInVenue,
   reservationDayInVenue,
@@ -16,9 +19,9 @@ export type BookingHistorySource =
   | "cancelled"
   | "other";
 
-export type BookingHistoryDayGroup = {
+export type BookingHistoryDayGroup<R = BookingHistoryReservation> = {
   date: string;
-  reservations: Reservation[];
+  reservations: R[];
 };
 
 export type BookingHistoryWeekdayKey =
@@ -30,11 +33,11 @@ export type BookingHistoryWeekdayKey =
   | "saturday"
   | "sunday";
 
-export type BookingHistoryWeekdayGroup = {
+export type BookingHistoryWeekdayGroup<R = BookingHistoryReservation> = {
   key: BookingHistoryWeekdayKey;
   label: string;
   dates: string[];
-  reservations: Reservation[];
+  reservations: R[];
 };
 
 export type HistoryPerformanceInput = {
@@ -44,6 +47,7 @@ export type HistoryPerformanceInput = {
   opportunities: number;
   hours: number;
   revenueCents: number;
+  missingDurationCount?: number;
 };
 
 export type HistoryPerformanceMetric = HistoryPerformanceInput & {
@@ -80,30 +84,35 @@ export function historyWeekdayForDate(
 }
 
 export function historyDateForReservation(
-  reservation: Reservation,
+  reservation: BookingHistoryReservation,
   basis: BookingHistoryDateBasis,
 ): string {
+  if (isRexHistoryReservation(reservation)) {
+    return basis === "created"
+      ? reservation.rexArchive.createdDay
+      : reservation.rexArchive.reservationDay;
+  }
   return basis === "created"
     ? reservationDayInVenue(reservation.createdAt)
     : operatingDayInVenue(reservation.startsAt);
 }
 
-export function filterReservationsByHistoryRange(
-  reservations: Reservation[],
+export function filterReservationsByHistoryRange<R extends BookingHistoryReservation>(
+  reservations: R[],
   from: string,
   to: string,
   basis: BookingHistoryDateBasis,
-): Reservation[] {
+): R[] {
   return reservations.filter((reservation) => {
     const date = historyDateForReservation(reservation, basis);
     return date >= from && date <= to;
   });
 }
 
-export function sortReservationsForHistory(
-  reservations: Reservation[],
+export function sortReservationsForHistory<R extends BookingHistoryReservation>(
+  reservations: R[],
   basis: BookingHistoryDateBasis,
-): Reservation[] {
+): R[] {
   return [...reservations].sort((a, b) => {
     if (basis === "created") {
       return (
@@ -116,15 +125,15 @@ export function sortReservationsForHistory(
   });
 }
 
-export function groupReservationsByHistoryDay(
-  reservations: Reservation[],
+export function groupReservationsByHistoryDay<R extends BookingHistoryReservation>(
+  reservations: R[],
   from: string,
   to: string,
   basis: BookingHistoryDateBasis,
-): BookingHistoryDayGroup[] {
+): BookingHistoryDayGroup<R>[] {
   if (from > to) return [];
 
-  const reservationsByDay = new Map<string, Reservation[]>();
+  const reservationsByDay = new Map<string, R[]>();
   for (const reservation of reservations) {
     const day = historyDateForReservation(reservation, basis);
     if (day < from || day > to) continue;
@@ -136,7 +145,7 @@ export function groupReservationsByHistoryDay(
     }
   }
 
-  const groups: BookingHistoryDayGroup[] = [];
+  const groups: BookingHistoryDayGroup<R>[] = [];
   let day = from;
   while (day <= to) {
     groups.push({
@@ -152,16 +161,16 @@ export function groupReservationsByHistoryDay(
   return groups;
 }
 
-export function groupReservationsByHistoryWeekday(
-  reservations: Reservation[],
+export function groupReservationsByHistoryWeekday<R extends BookingHistoryReservation>(
+  reservations: R[],
   from: string,
   to: string,
   basis: BookingHistoryDateBasis,
-): BookingHistoryWeekdayGroup[] {
+): BookingHistoryWeekdayGroup<R>[] {
   const groups = HISTORY_WEEKDAYS.map((weekday) => ({
     ...weekday,
     dates: [] as string[],
-    reservations: [] as Reservation[],
+    reservations: [] as R[],
   }));
   if (from > to) return groups;
 
@@ -219,7 +228,7 @@ export function buildHistoryPerformanceMetrics(
   });
 }
 
-export function isHistoricalBooking(reservation: Reservation): boolean {
+export function isHistoricalBooking(reservation: BookingHistoryReservation): boolean {
   return (
     reservation.paymentStatus === "paid" &&
     reservation.status !== "cancelled" &&
@@ -228,7 +237,7 @@ export function isHistoricalBooking(reservation: Reservation): boolean {
 }
 
 export function bookingHistorySource(
-  reservation: Reservation,
+  reservation: BookingHistoryReservation,
 ): BookingHistorySource {
   const syncStatus = reservation.gotabSyncStatus?.toLowerCase() ?? "";
   const gotabReference = reservation.gotabReference?.toLowerCase() ?? "";
@@ -246,7 +255,7 @@ export function bookingHistorySource(
     return "cancelled";
   }
 
-  if (syncStatus === "rex_imported" || gotabReference.startsWith("rex:")) {
+  if (isRexHistoryReservation(reservation) || syncStatus === "rex_imported" || gotabReference.startsWith("rex:")) {
     return "rex";
   }
   if (
@@ -267,7 +276,7 @@ export function bookingHistorySource(
 }
 
 export function bookingHistorySourceLabel(
-  reservation: Reservation,
+  reservation: BookingHistoryReservation,
 ): string {
   const source = bookingHistorySource(reservation);
   if (source === "gotab") return "GoTab paid";
@@ -283,12 +292,13 @@ export function bookingHistorySourceLabel(
   return "Paid - unlinked";
 }
 
-export function filterSalesHistoryReservations(
-  reservations: Reservation[],
-): Reservation[] {
+export function filterSalesHistoryReservations<R extends BookingHistoryReservation>(
+  reservations: R[],
+  includeRex = false,
+): R[] {
   return reservations.filter((reservation) => {
     const source = bookingHistorySource(reservation);
-    return source === "gotab" || source === "staff";
+    return source === "gotab" || source === "staff" || (includeRex && source === "rex");
   });
 }
 
@@ -298,7 +308,7 @@ export function filterSalesHistoryReservations(
  * historical weekday and room performance rollups.
  */
 export function isStaffAddedVipHistoryBlock(
-  reservation: Reservation,
+  reservation: BookingHistoryReservation,
 ): boolean {
   if (reservation.bookingType !== "vip") return false;
 
@@ -318,9 +328,9 @@ export function isStaffAddedVipHistoryBlock(
   );
 }
 
-export function filterHistoricalRollupReservations(
-  reservations: Reservation[],
-): Reservation[] {
+export function filterHistoricalRollupReservations<R extends BookingHistoryReservation>(
+  reservations: R[],
+): R[] {
   return reservations.filter(
     (reservation) => !isStaffAddedVipHistoryBlock(reservation),
   );
@@ -328,7 +338,7 @@ export function filterHistoricalRollupReservations(
 
 /** VIP reservations imported from REX predate the current $500 package. */
 export function isLegacyRexVipBooking(
-  reservation: Reservation,
+  reservation: BookingHistoryReservation,
 ): boolean {
   return (
     reservation.bookingType === "vip" &&
@@ -337,7 +347,7 @@ export function isLegacyRexVipBooking(
 }
 
 export function legacyRexVipSelectionLabel(
-  reservation: Reservation,
+  reservation: BookingHistoryReservation,
 ): string | null {
   if (!isLegacyRexVipBooking(reservation)) return null;
   if (reservation.vipAddon === "drink_card") {
@@ -349,10 +359,10 @@ export function legacyRexVipSelectionLabel(
   return null;
 }
 
-export function filterBookingHistoryView(
-  reservations: Reservation[],
+export function filterBookingHistoryView<R extends BookingHistoryReservation>(
+  reservations: R[],
   view: BookingHistoryView,
-): Reservation[] {
+): R[] {
   if (view === "all") return reservations;
   return reservations.filter((reservation) =>
     view === "bookings"
@@ -361,9 +371,9 @@ export function filterBookingHistoryView(
   );
 }
 
-export function latestPaidBooking(
-  reservations: Reservation[],
-): Reservation | null {
+export function latestPaidBooking<R extends BookingHistoryReservation>(
+  reservations: R[],
+): R | null {
   return (
     sortReservationsForHistory(
       filterSalesHistoryReservations(reservations),

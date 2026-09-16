@@ -9,17 +9,22 @@ import {
   VENUE_TIMEZONE,
 } from "@/lib/venue-time";
 
-type Props = {
+type SearchReservation = Pick<Reservation,
+  "id" | "startsAt" | "notes" | "gotabSyncStatus" | "guestName" |
+  "guestPhone" | "guestEmail" | "resourceName"
+>;
+
+type Props<R extends SearchReservation> = {
   query: string;
   onQueryChange: (query: string) => void;
-  results: Reservation[];
+  results: R[];
   loading: boolean;
   error: string | null;
   heading: string;
   emptyMessage: string;
   placeholder: string;
   resultsId: string;
-  onSelect: (reservation: Reservation) => void;
+  onSelect: (reservation: R) => void;
   className?: string;
 };
 
@@ -46,7 +51,7 @@ function formatSearchPhone(phone: string): string {
   return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
 }
 
-export function StaffReservationSearch({
+export function StaffReservationSearch<R extends SearchReservation>({
   query,
   onQueryChange,
   results,
@@ -58,7 +63,7 @@ export function StaffReservationSearch({
   resultsId,
   onSelect,
   className,
-}: Props) {
+}: Props<R>) {
   const open = query.trim().length >= MIN_STAFF_SEARCH_LENGTH;
 
   return (

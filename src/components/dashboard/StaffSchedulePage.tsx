@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { CalendarDays, History, Plus } from "lucide-react";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
+import { RexHistoryPanel } from "@/components/dashboard/RexHistoryPanel";
+import { isRexHistoryReservation, type RexHistoryReservation } from "@/lib/types/booking-history";
 import {
   DashboardToolbar,
   type TypeFilter,
@@ -134,6 +136,7 @@ export default function StaffSchedulePage() {
   const [historySelection, setHistorySelection] = useState<Reservation | null>(
     null,
   );
+  const [rexHistorySelection, setRexHistorySelection] = useState<RexHistoryReservation | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingDefaults, setBookingDefaults] =
     useState<StaffBookingDefaults | null>(null);
@@ -526,12 +529,21 @@ export default function StaffSchedulePage() {
       {staffTab === "history" && (
         <div className="dashboard-main dashboard-main-history">
           <BookingHistory
-            selectedId={selected?.id ?? null}
+            selectedId={rexHistorySelection?.id ?? selected?.id ?? null}
             onSelect={(reservation) => {
-              setHistorySelection(reservation);
+              if (isRexHistoryReservation(reservation)) {
+                setRexHistorySelection(reservation);
+                setHistorySelection(null);
+              } else {
+                setRexHistorySelection(null);
+                setHistorySelection(reservation);
+              }
               setSelectedId(null);
             }}
           />
+          {rexHistorySelection && (
+            <RexHistoryPanel reservation={rexHistorySelection} onClose={() => setRexHistorySelection(null)} />
+          )}
           <ReservationPanel
             reservation={selected}
             onClose={() => setHistorySelection(null)}

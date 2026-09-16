@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addWeeks,
   endOfWeek,
@@ -48,10 +48,10 @@ import {
   buildBookingHistoryCsv,
 } from "@/lib/reservations/history-csv";
 import { MIN_STAFF_SEARCH_LENGTH } from "@/lib/reservations/staff-search";
-import type { Reservation } from "@/lib/types/reservation";
+import { isRexHistoryReservation, type BookingHistoryReservation as Reservation } from "@/lib/types/booking-history";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
 import { cn } from "@/lib/utils";
-import { todayInVenue, VENUE_TIMEZONE } from "@/lib/venue-time";
+import { formatVenueTime, todayInVenue, VENUE_TIMEZONE } from "@/lib/venue-time";
 
 type Props = {
   selectedId: string | null;
@@ -104,9 +104,16 @@ const bookedTimeFormatter = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
-function durationLabel(minutes: number): string {
+function durationLabel(minutes: number | null): string {
+  if (minutes === null) return "Not recorded";
   const hours = minutes / 60;
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} hr`;
+}
+
+function historyTimeLabel(reservation: Reservation): string {
+  return reservation.endsAt
+    ? formatTimeRange(reservation.startsAt, reservation.endsAt)
+    : `${formatVenueTime(reservation.startsAt)} (end not recorded)`;
 }
 
 function LegacyRexVipSelection({ reservation }: { reservation: Reservation }) {
@@ -301,10 +308,7 @@ function BookingRoomList({
                           )}
                         </td>
                         <td>
-                          {formatTimeRange(
-                            reservation.startsAt,
-                            reservation.endsAt,
-                          )}
+                          {historyTimeLabel(reservation)}
                         </td>
                         <td>{reservation.guestName}</td>
                         <td>
@@ -342,7 +346,7 @@ function BookingRoomList({
                             "—"
                           )}
                         </td>
-                        <td>{reservation.paymentStatus.replace(/_/g, " ")}</td>
+                        <td>{isRexHistoryReservation(reservation) ? "REX reported paid" : reservation.paymentStatus.replace(/_/g, " ")}</td>
                         <td>{statusLabel(reservation.status)}</td>
                       </tr>
                     ))}
@@ -406,8 +410,13 @@ function PerformanceList({
               <small>
                 {metric.count}{" "}
                 {metric.count === 1 ? recordLabel : `${recordLabel}s`} ·{" "}
-                {performanceHoursLabel(metric.hours)} ·{" "}
+                {metric.missingDurationCount === metric.count && metric.count > 0
+                  ? "Hours not recorded"
+                  : `${performanceHoursLabel(metric.hours)}${metric.missingDurationCount ? " recorded" : ""}`} ·{" "}
                 {formatMoney(metric.revenueCents)}
+                {Boolean(metric.missingDurationCount) && metric.missingDurationCount !== metric.count && (
+                  <> · {metric.missingDurationCount} unknown lengths</>
+                )}
               </small>
             </div>
             <div className="booking-performance-track" aria-hidden>
@@ -517,7 +526,9 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const historyRequest = useRef(0);
   const [typeFilter, setTypeFilter] = useState<"all" | "karaoke" | "vip">("all");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "platform" | "rex">("all");
   const [pastSearch, setPastSearch] = useState("");
   const [pastSearchState, setPastSearchState] = useState<PastSearchState>({
     query: "",
@@ -537,11 +548,13 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       : customTo || format(end, "yyyy-MM-dd");
 
   const load = useCallback(async () => {
+    const requestId = ++historyRequest.current;
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(
-        `/api/reservations?from=${fromIso}&to=${toIso}&dateBasis=${dateBasis}`,
+        `/api/booking-history?from=${fromIso}&to=${toIso}&dateBasis=${dateBasis}`,
+        { cache: "no-store" },
       );
       const body = (await res.json()) as {
         reservations?: Reservation[];
@@ -549,12 +562,14 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
         error?: string;
       };
       if (!res.ok) throw new Error(body.error ?? "Failed to load");
+      if (requestId !== historyRequest.current) return;
       setReservations(body.reservations ?? []);
       setLatestReservation(body.latestReservation ?? null);
     } catch (e) {
+      if (requestId !== historyRequest.current) return;
       setError(e instanceof Error ? e.message : "Failed to load");
     }
-    setLoading(false);
+    if (requestId === historyRequest.current) setLoading(false);
   }, [dateBasis, fromIso, toIso]);
 
   useEffect(() => {
@@ -579,7 +594,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       });
       try {
         const response = await fetch(
-          `/api/reservations?pastSearch=${encodeURIComponent(normalizedPastSearch)}`,
+          `/api/booking-history?pastSearch=${encodeURIComponent(normalizedPastSearch)}`,
           { cache: "no-store", signal: controller.signal },
         );
         const body = (await response.json()) as {
@@ -618,23 +633,29 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   const currentPastSearch = pastSearchState.query === normalizedPastSearch;
   const pastSearchResults = useMemo(() => {
     const results = currentPastSearch ? pastSearchState.reservations : [];
-    return filterSalesHistoryReservations(results).filter((reservation) => {
+    return filterSalesHistoryReservations(results, true).filter((reservation) => {
+      const source = bookingHistorySource(reservation);
+      if (sourceFilter === "rex" && source !== "rex") return false;
+      if (sourceFilter === "platform" && source === "rex") return false;
       if (typeFilter !== "all" && reservation.bookingType !== typeFilter) {
         return false;
       }
       return true;
     });
-  }, [currentPastSearch, pastSearchState.reservations, typeFilter]);
+  }, [currentPastSearch, pastSearchState.reservations, sourceFilter, typeFilter]);
   const pastSearchLoading =
     normalizedPastSearch.length >= MIN_STAFF_SEARCH_LENGTH &&
     (!currentPastSearch || pastSearchState.loading);
 
   const filtered = useMemo(() => {
-    return filterSalesHistoryReservations(reservations).filter((r) => {
+    return filterSalesHistoryReservations(reservations, true).filter((r) => {
+      const source = bookingHistorySource(r);
+      if (sourceFilter === "rex" && source !== "rex") return false;
+      if (sourceFilter === "platform" && source === "rex") return false;
       if (typeFilter !== "all" && r.bookingType !== typeFilter) return false;
       return true;
     });
-  }, [reservations, typeFilter]);
+  }, [reservations, sourceFilter, typeFilter]);
 
   const bookingActivity = useMemo(
     () => sortReservationsForHistory(filtered, "created"),
@@ -669,9 +690,10 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
           count: group.reservations.length,
           opportunities: group.dates.length,
           hours: group.reservations.reduce(
-            (sum, reservation) => sum + reservation.durationMinutes / 60,
+            (sum, reservation) => sum + (reservation.durationMinutes ?? 0) / 60,
             0,
           ),
+          missingDurationCount: group.reservations.filter((reservation) => reservation.durationMinutes === null).length,
           revenueCents: group.reservations.reduce(
             (sum, reservation) =>
               sum + (isHistoricalBooking(reservation) ? reservation.priceCents : 0),
@@ -712,9 +734,10 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
           count: roomReservations.length,
           opportunities: 1,
           hours: roomReservations.reduce(
-            (sum, reservation) => sum + reservation.durationMinutes / 60,
+            (sum, reservation) => sum + (reservation.durationMinutes ?? 0) / 60,
             0,
           ),
+          missingDurationCount: roomReservations.filter((reservation) => reservation.durationMinutes === null).length,
           revenueCents: roomReservations.reduce(
             (sum, reservation) =>
               sum + (isHistoricalBooking(reservation) ? reservation.priceCents : 0),
@@ -734,10 +757,11 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     const counts = {
       gotab: 0,
       staff: 0,
+      rex: 0,
     };
     for (const reservation of filtered) {
       const source = bookingHistorySource(reservation);
-      if (source === "gotab" || source === "staff") counts[source] += 1;
+      if (source === "gotab" || source === "staff" || source === "rex") counts[source] += 1;
     }
     return counts;
   }, [filtered]);
@@ -839,10 +863,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
               <strong>
                 {format(parseISO(latestReservation.startsAt), "EEE, MMM d")}
               </strong>
-              {formatTimeRange(
-                latestReservation.startsAt,
-                latestReservation.endsAt,
-              )}
+              {historyTimeLabel(latestReservation)}
             </span>
             <span>
               <strong>{durationLabel(latestReservation.durationMinutes)}</strong>
@@ -925,6 +946,15 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
               <option value="all">All types</option>
               <option value="karaoke">Karaoke</option>
               <option value="vip">VIP</option>
+            </select>
+            <select
+              value={sourceFilter}
+              onChange={(event) => setSourceFilter(event.target.value as typeof sourceFilter)}
+              aria-label="Booking source"
+            >
+              <option value="all">All booking sources</option>
+              <option value="platform">GoTab / staff</option>
+              <option value="rex">REX imports</option>
             </select>
             <StaffReservationSearch
               query={pastSearch}
@@ -1016,7 +1046,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             className="btn secondary booking-history-export"
             onClick={downloadHistoryCsv}
             disabled={loading}
-            title="Exports GoTab-paid and staff-entered bookings for the current date basis, range, and room filters"
+            title="Exports bookings for the current date basis, range, and source filters"
           >
             <Download size={16} aria-hidden />
             {dateBasis === "created"
@@ -1030,12 +1060,20 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
           >
             <span><strong>{activityCounts.gotab}</strong> GoTab paid</span>
             <span><strong>{activityCounts.staff}</strong> Staff entered</span>
+            <span><strong>{activityCounts.rex}</strong> REX imports</span>
           </div>
         </div>
       </div>
 
       {error && <p className="form-error">{error}</p>}
       {loading && <p className="section-note">Loading bookings…</p>}
+      {!loading && activityCounts.rex > 0 && (
+        <p className="booking-history-rollup-note">
+          REX totals use recorded payments, not new GoTab verification. Unpaid,
+          cancelled, refunded, and outstanding-balance records are excluded.
+          Unrecorded lengths are excluded from hour totals.
+        </p>
+      )}
 
       {!loading && dateBasis === "created" && createdLayout === "activity" && (
         <div className="booking-activity-table-wrap">
@@ -1079,7 +1117,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                       {format(parseISO(reservation.startsAt), "EEE, MMM d")}
                     </td>
                     <td>
-                      {formatTimeRange(reservation.startsAt, reservation.endsAt)}
+                      {historyTimeLabel(reservation)}
                     </td>
                     <td>{durationLabel(reservation.durationMinutes)}</td>
                     <td className="booking-source-cell">
@@ -1127,7 +1165,12 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             const gotabCount = group.reservations.filter(
               (reservation) => bookingHistorySource(reservation) === "gotab",
             ).length;
-            const staffCount = group.reservations.length - gotabCount;
+            const staffCount = group.reservations.filter(
+              (reservation) => bookingHistorySource(reservation) === "staff",
+            ).length;
+            const rexCount = group.reservations.filter(
+              (reservation) => bookingHistorySource(reservation) === "rex",
+            ).length;
             const karaokeCount = group.reservations.filter(
               (reservation) => reservation.bookingType === "karaoke",
             ).length;
@@ -1169,7 +1212,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                     {dateBasis === "created"
                       ? empty
                         ? "No activity"
-                        : `${gotabCount} GoTab paid · ${staffCount} staff entered`
+                        : `${gotabCount} GoTab paid · ${staffCount} staff entered${rexCount ? ` · ${rexCount} REX` : ""}`
                       : empty
                         ? "No reservations"
                         : `${karaokeCount} karaoke · ${vipCount} VIP`}

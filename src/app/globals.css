@@ -3518,6 +3518,33 @@ body:has(.customer-shell) {
   max-width: 360px;
 }
 
+.rex-history-panel {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  flex-shrink: 0;
+}
+
+.rex-history-panel h2 {
+  font-size: 1.2rem;
+}
+
+.rex-history-panel dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rex-history-original summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.rex-history-original-field {
+  display: contents;
+}
+
 .customer-details-rex {
   padding-bottom: 2rem;
 }
