@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   bookingHistorySource,
   bookingHistorySourceLabel,
+  buildHistoryPerformanceMetrics,
   filterBookingHistoryView,
   filterReservationsByHistoryRange,
   groupReservationsByHistoryDay,
+  groupReservationsByHistoryWeekday,
   historyDateForReservation,
   isLegacyRexVipBooking,
   legacyRexVipSelectionLabel,
@@ -155,6 +157,64 @@ describe("staff booking history", () => {
       "afternoon",
       "late-night",
     ]);
+  });
+
+  it("rolls multiple weeks into seven weekday buckets", () => {
+    const bookings = [
+      reservation({ id: "monday-one", createdAt: "2026-09-14T14:00:00.000Z" }),
+      reservation({ id: "monday-two", createdAt: "2026-09-21T14:00:00.000Z" }),
+      reservation({ id: "friday", createdAt: "2026-09-18T14:00:00.000Z" }),
+    ];
+
+    const groups = groupReservationsByHistoryWeekday(
+      bookings,
+      "2026-09-14",
+      "2026-09-27",
+      "created",
+    );
+
+    expect(groups).toHaveLength(7);
+    expect(groups.map((group) => group.label)).toEqual([
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ]);
+    expect(groups[0].dates).toEqual(["2026-09-14", "2026-09-21"]);
+    expect(groups[0].reservations.map((row) => row.id)).toEqual([
+      "monday-two",
+      "monday-one",
+    ]);
+    expect(groups[4].reservations.map((row) => row.id)).toEqual(["friday"]);
+  });
+
+  it("compares performance using occurrence-normalized rates", () => {
+    const metrics = buildHistoryPerformanceMetrics([
+      {
+        key: "monday",
+        label: "Monday",
+        count: 8,
+        opportunities: 4,
+        hours: 8,
+        revenueCents: 8000,
+      },
+      {
+        key: "tuesday",
+        label: "Tuesday",
+        count: 2,
+        opportunities: 2,
+        hours: 2,
+        revenueCents: 2000,
+      },
+    ]);
+
+    expect(metrics[0].rate).toBe(2);
+    expect(metrics[0].sharePercent).toBe(80);
+    expect(metrics[0].comparisonPercent).toBe(100);
+    expect(metrics[1].comparisonPercent).toBe(-50);
   });
 
   it("summarizes the latest real paid booking", () => {

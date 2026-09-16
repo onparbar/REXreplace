@@ -2806,6 +2806,16 @@ body:has(.customer-shell) {
   max-width: 390px;
 }
 
+.booking-history-export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-height: 34px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
 .booking-day-list {
   display: grid;
   gap: 0.5rem;
@@ -2929,6 +2939,153 @@ body:has(.customer-shell) {
   color: var(--staff-muted, #66717d);
   font-size: 0.8rem;
   font-weight: 700;
+  text-align: center;
+}
+
+.booking-history-insights {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--staff-line, var(--border));
+}
+
+.booking-history-insights-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.8rem;
+}
+
+.booking-history-insights-header span {
+  color: var(--staff-cyan, #0f7894);
+  font-size: 0.64rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.booking-history-insights-header h3,
+.booking-insight-heading h4 {
+  margin: 0;
+  color: var(--staff-ink, #17212b);
+}
+
+.booking-history-insights-header h3 {
+  margin-top: 0.1rem;
+  font-size: 1rem;
+}
+
+.booking-history-insights-header > p {
+  max-width: 620px;
+  margin: 0;
+  color: var(--staff-muted, #66717d);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.booking-history-insights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--staff-line, var(--border));
+  border-radius: 8px;
+  background: #fff;
+}
+
+.booking-insight-group {
+  min-width: 0;
+  padding: 0.8rem;
+}
+
+.booking-insight-group + .booking-insight-group {
+  border-left: 1px solid var(--staff-line, var(--border));
+}
+
+.booking-insight-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 30px;
+  margin-bottom: 0.55rem;
+}
+
+.booking-insight-heading h4 {
+  font-size: 0.82rem;
+}
+
+.booking-insight-heading p,
+.booking-insight-empty {
+  margin: 0;
+  color: var(--staff-muted, #66717d);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.booking-insight-heading p {
+  text-align: right;
+}
+
+.booking-performance-list {
+  display: grid;
+}
+
+.booking-performance-row {
+  display: grid;
+  grid-template-columns: minmax(125px, 1fr) minmax(80px, 0.8fr) minmax(118px, 0.9fr);
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 47px;
+  padding: 0.38rem 0;
+  border-top: 1px solid #edf1f4;
+}
+
+.booking-performance-label,
+.booking-performance-comparison {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.booking-performance-label strong,
+.booking-performance-comparison strong {
+  color: var(--staff-ink, #17212b);
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.booking-performance-label small,
+.booking-performance-comparison small {
+  color: var(--staff-muted, #66717d);
+  font-size: 0.61rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.booking-performance-track {
+  overflow: hidden;
+  height: 7px;
+  border-radius: 999px;
+  background: #e8eef2;
+}
+
+.booking-performance-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--staff-cyan, #119fc3);
+}
+
+.booking-performance-comparison {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.booking-insight-empty {
+  padding: 1rem 0;
+  border-top: 1px solid #edf1f4;
   text-align: center;
 }
 
@@ -3246,6 +3403,19 @@ body:has(.customer-shell) {
   .booking-day-breakdown {
     display: none;
   }
+
+  .booking-history-export {
+    margin-left: 0;
+  }
+
+  .booking-history-insights-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-insight-group + .booking-insight-group {
+    border-top: 1px solid var(--staff-line, var(--border));
+    border-left: 0;
+  }
 }
 
 @media (max-width: 620px) {
@@ -3306,6 +3476,26 @@ body:has(.customer-shell) {
   .booking-day-date small,
   .booking-day-summary small {
     white-space: normal;
+  }
+
+  .booking-history-insights-header,
+  .booking-insight-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .booking-history-insights-header > p,
+  .booking-insight-heading p {
+    text-align: left;
+  }
+
+  .booking-performance-row {
+    grid-template-columns: minmax(115px, 1fr) minmax(100px, 0.85fr);
+  }
+
+  .booking-performance-track {
+    display: none;
   }
 }
 

@@ -21,10 +21,62 @@ export type BookingHistoryDayGroup = {
   reservations: Reservation[];
 };
 
+export type BookingHistoryWeekdayKey =
+  | "monday"
+  | "tuesday"
+  | "wednesday"
+  | "thursday"
+  | "friday"
+  | "saturday"
+  | "sunday";
+
+export type BookingHistoryWeekdayGroup = {
+  key: BookingHistoryWeekdayKey;
+  label: string;
+  dates: string[];
+  reservations: Reservation[];
+};
+
+export type HistoryPerformanceInput = {
+  key: string;
+  label: string;
+  count: number;
+  opportunities: number;
+  hours: number;
+  revenueCents: number;
+};
+
+export type HistoryPerformanceMetric = HistoryPerformanceInput & {
+  rate: number;
+  sharePercent: number;
+  comparisonPercent: number | null;
+};
+
+const HISTORY_WEEKDAYS: Array<{
+  key: BookingHistoryWeekdayKey;
+  label: string;
+}> = [
+  { key: "monday", label: "Monday" },
+  { key: "tuesday", label: "Tuesday" },
+  { key: "wednesday", label: "Wednesday" },
+  { key: "thursday", label: "Thursday" },
+  { key: "friday", label: "Friday" },
+  { key: "saturday", label: "Saturday" },
+  { key: "sunday", label: "Sunday" },
+];
+
 function nextCalendarDay(dayIso: string): string {
   const date = new Date(`${dayIso}T12:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
+}
+
+export function historyWeekdayForDate(
+  dayIso: string,
+): { key: BookingHistoryWeekdayKey; label: string } {
+  const dayOfWeek = new Date(`${dayIso}T12:00:00.000Z`).getUTCDay();
+  const mondayFirstIndex = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+  return HISTORY_WEEKDAYS[mondayFirstIndex];
 }
 
 export function historyDateForReservation(
@@ -98,6 +150,73 @@ export function groupReservationsByHistoryDay(
   }
 
   return groups;
+}
+
+export function groupReservationsByHistoryWeekday(
+  reservations: Reservation[],
+  from: string,
+  to: string,
+  basis: BookingHistoryDateBasis,
+): BookingHistoryWeekdayGroup[] {
+  const groups = HISTORY_WEEKDAYS.map((weekday) => ({
+    ...weekday,
+    dates: [] as string[],
+    reservations: [] as Reservation[],
+  }));
+  if (from > to) return groups;
+
+  let day = from;
+  while (day <= to) {
+    const weekday = historyWeekdayForDate(day);
+    groups.find((group) => group.key === weekday.key)?.dates.push(day);
+    day = nextCalendarDay(day);
+  }
+
+  for (const reservation of reservations) {
+    const historyDay = historyDateForReservation(reservation, basis);
+    if (historyDay < from || historyDay > to) continue;
+    const weekday = historyWeekdayForDate(historyDay);
+    groups
+      .find((group) => group.key === weekday.key)
+      ?.reservations.push(reservation);
+  }
+
+  return groups.map((group) => ({
+    ...group,
+    reservations: sortReservationsForHistory(group.reservations, basis),
+  }));
+}
+
+export function buildHistoryPerformanceMetrics(
+  inputs: HistoryPerformanceInput[],
+): HistoryPerformanceMetric[] {
+  const totalCount = inputs.reduce((sum, input) => sum + input.count, 0);
+  const totalOpportunities = inputs.reduce(
+    (sum, input) => sum + input.opportunities,
+    0,
+  );
+
+  return inputs.map((input) => {
+    const rate =
+      input.opportunities > 0 ? input.count / input.opportunities : 0;
+    const otherOpportunities = totalOpportunities - input.opportunities;
+    const otherCount = totalCount - input.count;
+    const restRate =
+      otherOpportunities > 0 ? otherCount / otherOpportunities : 0;
+    const comparisonPercent =
+      restRate > 0
+        ? ((rate - restRate) / restRate) * 100
+        : rate > 0
+          ? null
+          : 0;
+
+    return {
+      ...input,
+      rate,
+      sharePercent: totalCount > 0 ? (input.count / totalCount) * 100 : 0,
+      comparisonPercent,
+    };
+  });
 }
 
 export function isHistoricalBooking(reservation: Reservation): boolean {

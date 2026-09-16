@@ -14,9 +14,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Download,
 } from "lucide-react";
 import { StaffReservationSearch } from "@/components/dashboard/StaffReservationSearch";
 import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
+import { RESOURCES } from "@/lib/constants";
 import {
   formatMoney,
   formatTimeRange,
@@ -28,9 +30,11 @@ import {
 import {
   bookingHistorySource,
   bookingHistorySourceLabel,
+  buildHistoryPerformanceMetrics,
   filterBookingHistoryView,
-  groupReservationsByHistoryDay,
+  groupReservationsByHistoryWeekday,
   historyDateForReservation,
+  historyWeekdayForDate,
   isHistoricalBooking,
   isLegacyRexVipBooking,
   legacyRexVipSelectionLabel,
@@ -38,7 +42,12 @@ import {
   type BookingHistoryDateBasis,
   type BookingHistorySource,
   type BookingHistoryView,
+  type HistoryPerformanceMetric,
 } from "@/lib/reservations/history";
+import {
+  bookingHistoryCsvFilename,
+  buildBookingHistoryCsv,
+} from "@/lib/reservations/history-csv";
 import { MIN_STAFF_SEARCH_LENGTH } from "@/lib/reservations/staff-search";
 import type { Reservation } from "@/lib/types/reservation";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
@@ -166,12 +175,12 @@ function roomGroupsForReservations(
     });
 }
 
-function roomExpansionKey(day: string, resourceCode: string): string {
-  return `${day}:${resourceCode}`;
+function roomExpansionKey(groupKey: string, resourceCode: string): string {
+  return `${groupKey}:${resourceCode}`;
 }
 
 type BookingRoomListProps = {
-  day: string;
+  groupKey: string;
   dateBasis: BookingHistoryDateBasis;
   reservations: Reservation[];
   selectedId: string | null;
@@ -181,7 +190,7 @@ type BookingRoomListProps = {
 };
 
 function BookingRoomList({
-  day,
+  groupKey,
   dateBasis,
   reservations,
   selectedId,
@@ -202,25 +211,24 @@ function BookingRoomList({
   return (
     <div className="booking-room-list booking-day-room-list">
       {roomGroups.map((group) => {
-        const roomKey = roomExpansionKey(day, group.resourceCode);
+        const roomKey = roomExpansionKey(groupKey, group.resourceCode);
         const expanded = expandedRooms.has(roomKey);
-        const first = group.reservations[0];
-        const last = group.reservations[group.reservations.length - 1];
-        const firstReservationDay = first
-          ? format(parseISO(first.startsAt), "MMM d")
-          : "";
-        const lastReservationDay = last
-          ? format(parseISO(last.startsAt), "MMM d")
-          : "";
+        const historyDates = [
+          ...new Set(
+            group.reservations.map((reservation) =>
+              historyDateForReservation(reservation, dateBasis),
+            ),
+          ),
+        ].sort();
+        const firstHistoryDate = historyDates[0];
+        const lastHistoryDate = historyDates[historyDates.length - 1];
         const roomWindow =
-          dateBasis === "created"
-            ? firstReservationDay === lastReservationDay
-              ? firstReservationDay
-              : `${firstReservationDay} - ${lastReservationDay}`
-            : first && last
-              ? formatTimeRange(first.startsAt, last.endsAt)
-              : "";
-        const detailsId = `room-bookings-${day}-${group.resourceCode}`;
+          firstHistoryDate === lastHistoryDate
+            ? firstHistoryDate
+              ? format(parseISO(firstHistoryDate), "MMM d")
+              : ""
+            : `${format(parseISO(firstHistoryDate), "MMM d")} - ${format(parseISO(lastHistoryDate), "MMM d")}`;
+        const detailsId = `room-bookings-${groupKey}-${group.resourceCode}`;
 
         return (
           <article key={group.resourceCode} className="booking-room-item">
@@ -276,10 +284,15 @@ function BookingRoomList({
                         {dateBasis === "created" && (
                           <td className="booking-created-at">
                             <strong>
-                              {bookedTimeFormatter.format(
+                              {bookedDateFormatter.format(
                                 parseISO(reservation.createdAt),
                               )}
                             </strong>
+                            <span>
+                              {bookedTimeFormatter.format(
+                                parseISO(reservation.createdAt),
+                              )}
+                            </span>
                           </td>
                         )}
                         <td>
@@ -345,6 +358,146 @@ function BookingRoomList({
   );
 }
 
+function performanceComparisonLabel(
+  metric: HistoryPerformanceMetric,
+): string {
+  if (metric.comparisonPercent === null) return "Only activity in this range";
+  const rounded = Math.round(Math.abs(metric.comparisonPercent));
+  if (rounded === 0) return "Even with the rest";
+  return `${rounded}% ${metric.comparisonPercent > 0 ? "above" : "below"} the rest`;
+}
+
+function performanceHoursLabel(hours: number): string {
+  const rounded = Math.round(hours * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} hr`;
+}
+
+function weekdayOccurrencesLabel(label: string, dates: string[]): string {
+  if (dates.length === 0) return "Outside selected range";
+  if (dates.length === 1) return format(parseISO(dates[0]), "MMMM d, yyyy");
+  return `${dates.length} ${label}s · ${format(parseISO(dates[0]), "MMM d")} - ${format(parseISO(dates[dates.length - 1]), "MMM d")}`;
+}
+
+type PerformanceListProps = {
+  metrics: HistoryPerformanceMetric[];
+  emptyMessage: string;
+  recordLabel: "booking" | "reservation";
+};
+
+function PerformanceList({
+  metrics,
+  emptyMessage,
+  recordLabel,
+}: PerformanceListProps) {
+  const maxRate = Math.max(...metrics.map((metric) => metric.rate), 0);
+  const hasActivity = metrics.some((metric) => metric.count > 0);
+
+  if (!hasActivity) {
+    return <p className="booking-insight-empty">{emptyMessage}</p>;
+  }
+
+  return (
+    <div className="booking-performance-list">
+      {metrics.map((metric) => {
+        const width = maxRate > 0 ? (metric.rate / maxRate) * 100 : 0;
+        return (
+          <div key={metric.key} className="booking-performance-row">
+            <div className="booking-performance-label">
+              <strong>{metric.label}</strong>
+              <small>
+                {metric.count}{" "}
+                {metric.count === 1 ? recordLabel : `${recordLabel}s`} ·{" "}
+                {performanceHoursLabel(metric.hours)} ·{" "}
+                {formatMoney(metric.revenueCents)}
+              </small>
+            </div>
+            <div className="booking-performance-track" aria-hidden>
+              <span style={{ width: `${width}%` }} />
+            </div>
+            <div className="booking-performance-comparison">
+              <strong>{Math.round(metric.sharePercent)}% of total</strong>
+              <small>{performanceComparisonLabel(metric)}</small>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+type BookingHistoryInsightsProps = {
+  dateBasis: BookingHistoryDateBasis;
+  weekdayMetrics: HistoryPerformanceMetric[];
+  roomMetrics: HistoryPerformanceMetric[];
+};
+
+function BookingHistoryInsights({
+  dateBasis,
+  weekdayMetrics,
+  roomMetrics,
+}: BookingHistoryInsightsProps) {
+  const weekdayLeader = [...weekdayMetrics]
+    .filter((metric) => metric.opportunities > 0)
+    .sort((a, b) => b.rate - a.rate || b.count - a.count)[0];
+  const roomLeader = [...roomMetrics].sort(
+    (a, b) => b.count - a.count || b.revenueCents - a.revenueCents,
+  )[0];
+  const basisLabel =
+    dateBasis === "created" ? "booking creation date" : "reservation date";
+  const recordLabel = dateBasis === "created" ? "booking" : "reservation";
+
+  return (
+    <section className="booking-history-insights" aria-label="Range performance">
+      <header className="booking-history-insights-header">
+        <div>
+          <span>Selected range</span>
+          <h3>Performance snapshot</h3>
+        </div>
+        <p>
+          Grouped by {basisLabel}. Weekday comparisons use records per occurrence
+          so partial weeks stay fair; recorded revenue is shown for context.
+        </p>
+      </header>
+
+      <div className="booking-history-insights-grid">
+        <div className="booking-insight-group">
+          <div className="booking-insight-heading">
+            <h4>Weekday performance</h4>
+            {weekdayLeader && weekdayLeader.count > 0 && (
+              <p>
+                <strong>{weekdayLeader.label}</strong> leads at{" "}
+                {weekdayLeader.rate.toFixed(1)} {recordLabel}s per occurrence.
+              </p>
+            )}
+          </div>
+          <PerformanceList
+            metrics={weekdayMetrics}
+            emptyMessage="No weekday activity in this range."
+            recordLabel={recordLabel}
+          />
+        </div>
+
+        <div className="booking-insight-group">
+          <div className="booking-insight-heading">
+            <h4>Room and VIP performance</h4>
+            {roomLeader && roomLeader.count > 0 && (
+              <p>
+                <strong>{roomLeader.label}</strong> leads with {roomLeader.count}{" "}
+                {roomLeader.count === 1 ? recordLabel : `${recordLabel}s`}.
+              </p>
+            )}
+          </div>
+          <PerformanceList
+            metrics={roomMetrics}
+            emptyMessage="No room activity in this range."
+            recordLabel={recordLabel}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function BookingHistory({ selectedId, onSelect }: Props) {
   const [anchor, setAnchor] = useState(() => new Date());
   const [mode, setMode] = useState<RangeMode>("week");
@@ -363,7 +516,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     () => new Set(),
   );
   const [expandedDays, setExpandedDays] = useState<Set<string>>(
-    () => new Set([todayInVenue()]),
+    () => new Set([historyWeekdayForDate(todayInVenue()).key]),
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -503,9 +656,9 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     [dateBasis, filtered, historyView],
   );
 
-  const dayGroups = useMemo(
+  const weekdayGroups = useMemo(
     () =>
-      groupReservationsByHistoryDay(
+      groupReservationsByHistoryWeekday(
         dayReservations,
         fromIso,
         toIso,
@@ -513,6 +666,76 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       ),
     [dateBasis, dayReservations, fromIso, toIso],
   );
+
+  const weekdayMetrics = useMemo(
+    () =>
+      buildHistoryPerformanceMetrics(
+        weekdayGroups.map((group) => ({
+          key: group.key,
+          label: group.label,
+          count: group.reservations.length,
+          opportunities: group.dates.length,
+          hours: group.reservations.reduce(
+            (sum, reservation) => sum + reservation.durationMinutes / 60,
+            0,
+          ),
+          revenueCents: group.reservations.reduce(
+            (sum, reservation) =>
+              sum + (isHistoricalBooking(reservation) ? reservation.priceCents : 0),
+            0,
+          ),
+        })),
+      ).filter((metric) => metric.opportunities > 0),
+    [weekdayGroups],
+  );
+
+  const roomMetrics = useMemo(() => {
+    const rooms = new Map(
+      RESOURCES.filter(
+        (resource) =>
+          typeFilter === "all" || resource.bookingType === typeFilter,
+      ).map((resource) => [
+        resource.code,
+        { key: resource.code, label: resource.name },
+      ]),
+    );
+
+    for (const reservation of dayReservations) {
+      if (!rooms.has(reservation.resourceCode)) {
+        rooms.set(reservation.resourceCode, {
+          key: reservation.resourceCode,
+          label: reservation.resourceName,
+        });
+      }
+    }
+
+    return buildHistoryPerformanceMetrics(
+      [...rooms.values()].map((room) => {
+        const roomReservations = dayReservations.filter(
+          (reservation) => reservation.resourceCode === room.key,
+        );
+        return {
+          ...room,
+          count: roomReservations.length,
+          opportunities: 1,
+          hours: roomReservations.reduce(
+            (sum, reservation) => sum + reservation.durationMinutes / 60,
+            0,
+          ),
+          revenueCents: roomReservations.reduce(
+            (sum, reservation) =>
+              sum + (isHistoricalBooking(reservation) ? reservation.priceCents : 0),
+            0,
+          ),
+        };
+      }),
+    ).sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.revenueCents - a.revenueCents ||
+        a.label.localeCompare(b.label),
+    );
+  }, [dayReservations, typeFilter]);
 
   const activityCounts = useMemo(() => {
     const counts: Record<BookingHistorySource, number> = {
@@ -532,19 +755,19 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
 
   const selectedLocation = useMemo(() => {
     if (!selectedId) return null;
-    for (const group of dayGroups) {
+    for (const group of weekdayGroups) {
       const reservation = group.reservations.find(
         (candidate) => candidate.id === selectedId,
       );
       if (reservation) {
         return {
-          day: historyDateForReservation(reservation, dateBasis),
-          roomKey: roomExpansionKey(group.date, reservation.resourceCode),
+          day: group.key,
+          roomKey: roomExpansionKey(group.key, reservation.resourceCode),
         };
       }
     }
     return null;
-  }, [dateBasis, dayGroups, selectedId]);
+  }, [selectedId, weekdayGroups]);
 
   const visibleExpandedDays = useMemo(() => {
     const next = new Set(expandedDays);
@@ -580,6 +803,25 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       }
       return next;
     });
+  }
+
+  function downloadHistoryCsv() {
+    const csv = buildBookingHistoryCsv(dayReservations, {
+      basis: dateBasis,
+      from: fromIso,
+      to: toIso,
+    });
+    const blob = new Blob(["\uFEFF", csv], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = bookingHistoryCsvFilename(dateBasis, fromIso, toIso);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   return (
@@ -813,6 +1055,19 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             </div>
           )}
 
+          <button
+            type="button"
+            className="btn secondary booking-history-export"
+            onClick={downloadHistoryCsv}
+            disabled={loading}
+            title="Exports the current date basis, range, status, and room filters"
+          >
+            <Download size={16} aria-hidden />
+            {dateBasis === "created"
+              ? "Download date-booked CSV"
+              : "Download reservation-date CSV"}
+          </button>
+
           {dateBasis === "created" && (
             <div
               className="booking-history-source-summary"
@@ -907,8 +1162,8 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       {!loading &&
         (dateBasis === "reservation" || createdLayout === "days") && (
         <div className="booking-day-list">
-          {dayGroups.map((group) => {
-            const expanded = visibleExpandedDays.has(group.date);
+          {weekdayGroups.map((group) => {
+            const expanded = visibleExpandedDays.has(group.key);
             const rooms = roomGroupsForReservations(group.reservations);
             const totalGuests = group.reservations.reduce(
               (sum, reservation) => sum + reservation.partySize,
@@ -923,12 +1178,12 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             ).length;
             const vipCount = group.reservations.length - karaokeCount;
             const empty = group.reservations.length === 0;
-            const detailsId = `booking-day-${group.date}`;
+            const detailsId = `booking-weekday-${group.key}`;
             const recordLabel = dateBasis === "created" ? "booking" : "reservation";
 
             return (
               <article
-                key={group.date}
+                key={group.key}
                 className={cn("booking-day-item", empty && "empty")}
               >
                 <button
@@ -936,11 +1191,11 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                   className="booking-day-row"
                   aria-expanded={expanded}
                   aria-controls={detailsId}
-                  onClick={() => toggleDay(group.date)}
+                  onClick={() => toggleDay(group.key)}
                 >
                   <span className="booking-day-date">
-                    <strong>{format(parseISO(group.date), "EEEE")}</strong>
-                    <small>{format(parseISO(group.date), "MMMM d, yyyy")}</small>
+                    <strong>{group.label}</strong>
+                    <small>{weekdayOccurrencesLabel(group.label, group.dates)}</small>
                   </span>
                   <span className="booking-day-summary">
                     <strong>
@@ -974,7 +1229,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                 {expanded && (
                   <div id={detailsId} className="booking-day-details">
                     <BookingRoomList
-                      day={group.date}
+                      groupKey={group.key}
                       dateBasis={dateBasis}
                       reservations={group.reservations}
                       selectedId={selectedId}
@@ -988,6 +1243,14 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             );
           })}
         </div>
+      )}
+
+      {!loading && (
+        <BookingHistoryInsights
+          dateBasis={dateBasis}
+          weekdayMetrics={weekdayMetrics}
+          roomMetrics={roomMetrics}
+        />
       )}
     </section>
   );
