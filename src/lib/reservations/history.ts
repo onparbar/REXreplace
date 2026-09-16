@@ -283,6 +283,15 @@ export function bookingHistorySourceLabel(
   return "Paid - unlinked";
 }
 
+export function filterSalesHistoryReservations(
+  reservations: Reservation[],
+): Reservation[] {
+  return reservations.filter((reservation) => {
+    const source = bookingHistorySource(reservation);
+    return source === "gotab" || source === "staff";
+  });
+}
+
 /**
  * Staff-added VIP sections are operational/event holds, not customer sales.
  * Keep them available for audits and scheduling while omitting them from the
@@ -357,9 +366,7 @@ export function latestPaidBooking(
 ): Reservation | null {
   return (
     sortReservationsForHistory(
-      reservations.filter(
-        (reservation) => isHistoricalBooking(reservation),
-      ),
+      filterSalesHistoryReservations(reservations),
       "created",
     )[0] ?? null
   );

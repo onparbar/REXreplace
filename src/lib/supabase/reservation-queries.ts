@@ -138,19 +138,28 @@ export async function fetchReservationsCreatedForVenueRange(
 
 export async function fetchLatestPaidReservation(): Promise<Reservation | null> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("reservations")
-    .select("*")
-    .eq("payment_status", "paid")
-    .neq("status", "cancelled")
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: true })
-    .limit(50);
+  const pageSize = 100;
+  let offset = 0;
 
-  if (error) throw new Error(error.message);
-  return latestPaidBooking(
-    ((data ?? []) as ReservationRow[]).map((row) => rowToReservation(row)),
-  );
+  while (true) {
+    const { data, error } = await supabase
+      .from("reservations")
+      .select("*")
+      .eq("payment_status", "paid")
+      .neq("status", "cancelled")
+      .order("created_at", { ascending: false })
+      .order("updated_at", { ascending: false })
+      .order("starts_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw new Error(error.message);
+    const page = (data ?? []) as ReservationRow[];
+    const latest = latestPaidBooking(page.map(rowToReservation));
+    if (latest) return latest;
+    if (page.length < pageSize) return null;
+    offset += pageSize;
+  }
 }
 
 export async function fetchFuturePaidReservations(

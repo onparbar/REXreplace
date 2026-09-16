@@ -5,6 +5,7 @@ import {
   buildHistoryPerformanceMetrics,
   filterBookingHistoryView,
   filterHistoricalRollupReservations,
+  filterSalesHistoryReservations,
   filterReservationsByHistoryRange,
   groupReservationsByHistoryDay,
   groupReservationsByHistoryWeekday,
@@ -220,7 +221,11 @@ describe("staff booking history", () => {
 
   it("summarizes the latest real paid booking", () => {
     const bookings = [
-      reservation({ id: "paid", createdAt: "2026-08-11T14:00:00.000Z" }),
+      reservation({
+        id: "paid",
+        gotabTabUuid: "tab-paid",
+        createdAt: "2026-08-11T14:00:00.000Z",
+      }),
       reservation({
         id: "cancelled",
         status: "cancelled",
@@ -324,6 +329,76 @@ describe("staff booking history", () => {
       }),
     ).toBe("16 mini golf tokens");
     expect(legacyRexVipSelectionLabel(legacyVip)).toBeNull();
+  });
+
+  it("limits sales history to real GoTab-paid and staff-entered bookings", () => {
+    const rows = [
+      reservation({ id: "gotab", gotabTabUuid: "paid-tab" }),
+      reservation({
+        id: "staff",
+        gotabSyncStatus: "staff_payment_confirmed",
+      }),
+      reservation({
+        id: "cancelled-gotab",
+        gotabTabUuid: "cancelled-tab",
+        status: "cancelled",
+      }),
+      reservation({
+        id: "pending",
+        gotabTabUuid: "open-tab",
+        paymentStatus: "pending",
+        status: "pending_payment",
+      }),
+      reservation({
+        id: "event",
+        gotabSyncStatus: "staff_event_booking",
+      }),
+      reservation({ id: "external-event", gotabSyncStatus: "external_schedule" }),
+      reservation({ id: "unlinked" }),
+      reservation({ id: "rex", gotabReference: "rex:123" }),
+      reservation({
+        id: "completed-extension",
+        gotabTabUuid: "extension-tab",
+        notes: completedKioskExtensionNote("gotab"),
+      }),
+      reservation({
+        id: "staff-vip",
+        bookingType: "vip",
+        gotabSyncStatus: "staff_payment_confirmed",
+      }),
+    ];
+
+    const visible = filterSalesHistoryReservations(rows);
+    expect(visible.map((row) => row.id)).toEqual(["gotab", "staff", "staff-vip"]);
+    expect(filterHistoricalRollupReservations(visible).map((row) => row.id)).toEqual([
+      "gotab",
+      "staff",
+    ]);
+    expect(rows).toHaveLength(10);
+  });
+
+  it("skips newer excluded records in the latest booking summary", () => {
+    const rows = [
+      reservation({
+        id: "event",
+        gotabSyncStatus: "staff_event_booking",
+        createdAt: "2026-09-16T18:00:00.000Z",
+      }),
+      reservation({ id: "unlinked", createdAt: "2026-09-16T17:00:00.000Z" }),
+      reservation({
+        id: "staff",
+        gotabSyncStatus: "staff_payment_confirmed",
+        createdAt: "2026-09-16T16:00:00.000Z",
+      }),
+      reservation({
+        id: "gotab",
+        gotabTabUuid: "paid-tab",
+        createdAt: "2026-09-16T15:00:00.000Z",
+      }),
+    ];
+
+    expect(latestPaidBooking(rows)?.id).toBe("staff");
+    expect(latestPaidBooking(rows.slice(0, 2))).toBeNull();
   });
 
   it("excludes only staff-added VIP blocks from historical rollups", () => {

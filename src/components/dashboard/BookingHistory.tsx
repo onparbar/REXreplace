@@ -31,8 +31,8 @@ import {
   bookingHistorySource,
   bookingHistorySourceLabel,
   buildHistoryPerformanceMetrics,
-  filterBookingHistoryView,
   filterHistoricalRollupReservations,
+  filterSalesHistoryReservations,
   groupReservationsByHistoryWeekday,
   historyDateForReservation,
   historyWeekdayForDate,
@@ -41,8 +41,6 @@ import {
   legacyRexVipSelectionLabel,
   sortReservationsForHistory,
   type BookingHistoryDateBasis,
-  type BookingHistorySource,
-  type BookingHistoryView,
   type HistoryPerformanceMetric,
 } from "@/lib/reservations/history";
 import {
@@ -504,8 +502,6 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   const [mode, setMode] = useState<RangeMode>("week");
   const [dateBasis, setDateBasis] =
     useState<BookingHistoryDateBasis>("created");
-  const [historyView, setHistoryView] =
-    useState<BookingHistoryView>("bookings");
   const [createdLayout, setCreatedLayout] =
     useState<CreatedHistoryLayout>("days");
   const [customFrom, setCustomFrom] = useState("");
@@ -622,7 +618,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   const currentPastSearch = pastSearchState.query === normalizedPastSearch;
   const pastSearchResults = useMemo(() => {
     const results = currentPastSearch ? pastSearchState.reservations : [];
-    return results.filter((reservation) => {
+    return filterSalesHistoryReservations(results).filter((reservation) => {
       if (typeFilter !== "all" && reservation.bookingType !== typeFilter) {
         return false;
       }
@@ -634,36 +630,24 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     (!currentPastSearch || pastSearchState.loading);
 
   const filtered = useMemo(() => {
-    return reservations.filter((r) => {
+    return filterSalesHistoryReservations(reservations).filter((r) => {
       if (typeFilter !== "all" && r.bookingType !== typeFilter) return false;
       return true;
     });
   }, [reservations, typeFilter]);
 
   const bookingActivity = useMemo(
-    () =>
-      sortReservationsForHistory(
-        filterBookingHistoryView(filtered, historyView),
-        "created",
-      ),
-    [filtered, historyView],
-  );
-
-  const basisReservations = useMemo(
-    () =>
-      dateBasis === "created"
-        ? filterBookingHistoryView(filtered, historyView)
-        : filtered,
-    [dateBasis, filtered, historyView],
+    () => sortReservationsForHistory(filtered, "created"),
+    [filtered],
   );
 
   const rollupReservations = useMemo(
-    () => filterHistoricalRollupReservations(basisReservations),
-    [basisReservations],
+    () => filterHistoricalRollupReservations(filtered),
+    [filtered],
   );
 
   const excludedStaffVipCount =
-    basisReservations.length - rollupReservations.length;
+    filtered.length - rollupReservations.length;
 
   const weekdayGroups = useMemo(
     () =>
@@ -747,17 +731,13 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   }, [rollupReservations, typeFilter]);
 
   const activityCounts = useMemo(() => {
-    const counts: Record<BookingHistorySource, number> = {
+    const counts = {
       gotab: 0,
-      rex: 0,
       staff: 0,
-      event: 0,
-      checkout: 0,
-      cancelled: 0,
-      other: 0,
     };
     for (const reservation of filtered) {
-      counts[bookingHistorySource(reservation)] += 1;
+      const source = bookingHistorySource(reservation);
+      if (source === "gotab" || source === "staff") counts[source] += 1;
     }
     return counts;
   }, [filtered]);
@@ -815,7 +795,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
   }
 
   function downloadHistoryCsv() {
-    const csv = buildBookingHistoryCsv(basisReservations, {
+    const csv = buildBookingHistoryCsv(filtered, {
       basis: dateBasis,
       from: fromIso,
       to: toIso,
@@ -936,39 +916,6 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             </div>
           )}
 
-          {dateBasis === "created" && (
-            <div
-              className="booking-history-view"
-              role="group"
-              aria-label="Booking history rows"
-            >
-              <button
-                type="button"
-                className={cn("chip", historyView === "bookings" && "active")}
-                aria-pressed={historyView === "bookings"}
-                onClick={() => setHistoryView("bookings")}
-              >
-                Paid
-              </button>
-              <button
-                type="button"
-                className={cn("chip", historyView === "attempts" && "active")}
-                aria-pressed={historyView === "attempts"}
-                onClick={() => setHistoryView("attempts")}
-              >
-                Unpaid / cancelled
-              </button>
-              <button
-                type="button"
-                className={cn("chip", historyView === "all" && "active")}
-                aria-pressed={historyView === "all"}
-                onClick={() => setHistoryView("all")}
-              >
-                All
-              </button>
-            </div>
-          )}
-
           <div className="booking-history-filters">
             <select
               value={typeFilter}
@@ -1069,7 +1016,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
             className="btn secondary booking-history-export"
             onClick={downloadHistoryCsv}
             disabled={loading}
-            title="Exports the current date basis, range, status, and room filters"
+            title="Exports GoTab-paid and staff-entered bookings for the current date basis, range, and room filters"
           >
             <Download size={16} aria-hidden />
             {dateBasis === "created"
@@ -1077,23 +1024,13 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
               : "Download reservation-date CSV"}
           </button>
 
-          {dateBasis === "created" && (
-            <div
-              className="booking-history-source-summary"
-              aria-label="Booking activity sources"
-            >
-              <span><strong>{activityCounts.gotab}</strong> GoTab</span>
-              <span><strong>{activityCounts.rex}</strong> REX</span>
-              <span><strong>{activityCounts.staff}</strong> Staff</span>
-              <span><strong>{activityCounts.event}</strong> Events</span>
-              <span>
-                <strong>
-                  {activityCounts.checkout + activityCounts.cancelled}
-                </strong>{" "}
-                Unpaid / cancelled
-              </span>
-            </div>
-          )}
+          <div
+            className="booking-history-source-summary"
+            aria-label="Booking activity sources"
+          >
+            <span><strong>{activityCounts.gotab}</strong> GoTab paid</span>
+            <span><strong>{activityCounts.staff}</strong> Staff entered</span>
+          </div>
         </div>
       </div>
 
@@ -1115,7 +1052,6 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                   <th>Time</th>
                   <th>Length</th>
                   <th>Source</th>
-                  <th>Payment</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -1158,7 +1094,6 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                       <BookingOriginNotes reservation={reservation} />
                       <LegacyRexVipSelection reservation={reservation} />
                     </td>
-                    <td>{reservation.paymentStatus.replace(/_/g, " ")}</td>
                     <td>{statusLabel(reservation.status)}</td>
                   </tr>
                 ))}
@@ -1189,10 +1124,10 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
               (sum, reservation) => sum + reservation.partySize,
               0,
             );
-            const paidCount = group.reservations.filter((reservation) =>
-              isHistoricalBooking(reservation),
+            const gotabCount = group.reservations.filter(
+              (reservation) => bookingHistorySource(reservation) === "gotab",
             ).length;
-            const unpaidCount = group.reservations.length - paidCount;
+            const staffCount = group.reservations.length - gotabCount;
             const karaokeCount = group.reservations.filter(
               (reservation) => reservation.bookingType === "karaoke",
             ).length;
@@ -1234,7 +1169,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                     {dateBasis === "created"
                       ? empty
                         ? "No activity"
-                        : `${paidCount} paid · ${unpaidCount} unpaid / cancelled`
+                        : `${gotabCount} GoTab paid · ${staffCount} staff entered`
                       : empty
                         ? "No reservations"
                         : `${karaokeCount} karaoke · ${vipCount} VIP`}
