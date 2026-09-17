@@ -11,6 +11,7 @@ type Props = {
   reservation: Reservation;
   targetResourceCode: string;
   targetStartsAt: string;
+  targetEndsAt?: string;
   busy: boolean;
   error: string | null;
   onCancel: () => void;
@@ -27,13 +28,14 @@ export function StaffRescheduleDialog({
   reservation,
   targetResourceCode,
   targetStartsAt,
+  targetEndsAt: editedEndsAt,
   busy,
   error,
   onCancel,
   onConfirm,
 }: Props) {
   const targetResource = resourceByCode(targetResourceCode);
-  const targetEndsAt = addMinutes(
+  const targetEndsAt = editedEndsAt ?? addMinutes(
     parseISO(targetStartsAt),
     reservation.durationMinutes,
   ).toISOString();
@@ -95,8 +97,7 @@ export function StaffRescheduleDialog({
         </div>
 
         <p className="staff-reschedule-note">
-          Booking length, payment, guest details, and VIP package selections
-          will stay the same. The 20-minute room reset is checked again when
+          {editedEndsAt ? "This changes the reservation window only. Collected payment, guest details and VIP package selections stay the same." : "Booking length, payment, guest details, and VIP package selections will stay the same."} The 20-minute room reset and current EventHost schedule are checked again when
           you confirm.
         </p>
 

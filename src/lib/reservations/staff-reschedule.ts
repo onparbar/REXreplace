@@ -4,6 +4,7 @@ import { intervalFitsVenueHours } from "@/lib/reservations/availability";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
+import { singaEarliestCheckInAt } from "@/lib/reservations/codes";
 
 export const STAFF_RESCHEDULE_STEP_MINUTES = 10;
 
@@ -12,6 +13,7 @@ const NON_LOCAL_ID_PREFIXES = ["live-singa-", "tripleseat-"];
 export type StaffRescheduleInput = {
   resourceCode: string;
   startsAt: string;
+  endsAt?: string;
 };
 
 export type StaffReschedulePlan = {
@@ -39,7 +41,7 @@ export function canStaffDragReservation(
     isLocalReservation(reservation) &&
     reservation.paymentStatus === "paid" &&
     reservation.status === "confirmed" &&
-    parseISO(reservation.startsAt) > now
+    (reservation.bookingType === "karaoke" ? singaEarliestCheckInAt(reservation.startsAt) : parseISO(reservation.startsAt)) > now
   );
 }
 
@@ -82,6 +84,9 @@ export function buildStaffReschedulePlan(
       "This reservation has already started and cannot be moved",
     );
   }
+  if (reservation.bookingType === "karaoke" && singaEarliestCheckInAt(reservation.startsAt) <= now) {
+    throw new StaffRescheduleValidationError("The guest check-in window has opened. Use the live room controls instead of moving this booking.");
+  }
 
   const resourceCode = input.resourceCode.trim();
   const resource = resourceByCode(resourceCode);
@@ -106,32 +111,38 @@ export function buildStaffReschedulePlan(
     Number.isNaN(starts.getTime()) ||
     starts.getUTCSeconds() !== 0 ||
     starts.getUTCMilliseconds() !== 0 ||
-    starts.getUTCMinutes() % STAFF_RESCHEDULE_STEP_MINUTES !== 0
+    (input.endsAt === undefined && starts.getUTCMinutes() % STAFF_RESCHEDULE_STEP_MINUTES !== 0)
   ) {
     throw new StaffRescheduleValidationError(
       "Choose a valid time in 10-minute increments",
     );
   }
-  if (starts <= now) {
+  if (starts <= now || (reservation.bookingType === "karaoke" && singaEarliestCheckInAt(starts.toISOString()) <= now)) {
     throw new StaffRescheduleValidationError(
-      "Reservations cannot be moved into the past",
+      "Choose a future time; a karaoke start must be more than 5 minutes away",
     );
   }
 
-  const operatingDay = operatingDayInVenue(reservation.startsAt);
-  if (operatingDayInVenue(starts.toISOString()) !== operatingDay) {
+  const operatingDay = operatingDayInVenue(starts.toISOString());
+  if (input.endsAt === undefined && operatingDay !== operatingDayInVenue(reservation.startsAt)) {
     throw new StaffRescheduleValidationError(
       "Drag within this calendar day; use the reservation editor to change dates",
     );
   }
 
-  const durationMinutes = reservation.durationMinutes;
+  const ends = input.endsAt === undefined ? addMinutes(starts, reservation.durationMinutes) : parseISO(input.endsAt);
+  if (Number.isNaN(ends.getTime()) || ends.getUTCSeconds() !== 0 || ends.getUTCMilliseconds() !== 0) {
+    throw new StaffRescheduleValidationError("Choose a valid end time");
+  }
+  const durationMinutes = input.endsAt === undefined ? reservation.durationMinutes : (ends.getTime() - starts.getTime()) / 60_000;
   if (!Number.isInteger(durationMinutes) || durationMinutes <= 0) {
     throw new StaffRescheduleValidationError(
       "This reservation has an invalid duration",
     );
   }
-  const ends = addMinutes(starts, durationMinutes);
+  if (input.endsAt !== undefined && (durationMinutes < 5 || durationMinutes > 360)) {
+    throw new StaffRescheduleValidationError("The edited reservation must be between 5 minutes and 6 hours");
+  }
   if (
     !intervalFitsVenueHours(
       operatingDay,

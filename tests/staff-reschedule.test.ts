@@ -184,4 +184,32 @@ describe("staff calendar rescheduling", () => {
       ),
     ).toBe(true);
   });
+
+  it("edits date and exact end time while keeping the original booking intact", () => {
+    const booking = reservation();
+    const plan = buildStaffReschedulePlan(booking, { resourceCode: "DI", startsAt: "2026-08-17T18:03:00Z", endsAt: "2026-08-17T21:13:00Z" }, NOW);
+    expect(plan).toMatchObject({ operatingDay: "2026-08-17", durationMinutes: 190, endsAt: "2026-08-17T21:13:00.000Z" });
+    expect(booking.startsAt).not.toBe(plan.startsAt);
+  });
+
+  it("supports six-hour VIP staff edits but keeps kitchen-start and venue-closing policies", () => {
+    const booking = reservation({ bookingType: "vip", resourceCode: "VIPS", partySize: 16 });
+    expect(buildStaffReschedulePlan(booking, { resourceCode: "VIPL", startsAt: "2026-08-15T19:00:00Z", endsAt: "2026-08-16T01:00:00Z" }, NOW).durationMinutes).toBe(360);
+    expect(() => buildStaffReschedulePlan(booking, { resourceCode: "VIPL", startsAt: "2026-08-17T23:00:00Z", endsAt: "2026-08-18T01:00:00Z" }, NOW)).toThrow("kitchen closes");
+  });
+
+  it("supports post-midnight Friday end times without allowing overlong or inverted edits", () => {
+    const booking = reservation();
+    expect(buildStaffReschedulePlan(booking, { resourceCode: "DI", startsAt: "2026-08-15T23:00:00Z", endsAt: "2026-08-16T05:00:00Z" }, NOW).durationMinutes).toBe(360);
+    for (const endsAt of ["invalid", "2026-08-15T22:00:00Z", "2026-08-15T23:04:00Z", "2026-08-16T05:01:00Z"]) {
+      expect(() => buildStaffReschedulePlan(booking, { resourceCode: "DI", startsAt: "2026-08-15T23:00:00Z", endsAt }, NOW)).toThrow();
+    }
+  });
+
+  it("locks both original and proposed karaoke times once the five-minute check-in window opens", () => {
+    const booking = reservation({ startsAt: "2026-08-15T16:05:00Z" });
+    expect(canStaffDragReservation(booking, NOW)).toBe(false);
+    expect(() => buildStaffReschedulePlan(booking, { resourceCode: "DI", startsAt: "2026-08-15T23:00:00Z", endsAt: "2026-08-16T00:00:00Z" }, NOW)).toThrow("check-in window");
+    expect(() => buildStaffReschedulePlan(reservation(), { resourceCode: "DI", startsAt: "2026-08-15T16:05:00Z", endsAt: "2026-08-15T17:05:00Z" }, NOW)).toThrow("5 minutes away");
+  });
 });

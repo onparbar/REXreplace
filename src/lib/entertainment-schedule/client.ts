@@ -260,11 +260,11 @@ async function getImportedScheduleChunk(
 export async function getImportedSchedule(
   from: string,
   to: string,
-  options?: { forceRefresh?: boolean },
+  options?: { forceRefresh?: boolean; requireFresh?: boolean },
 ): Promise<ImportedScheduleResult> {
   const chunks = entertainmentScheduleChunks(from, to);
   const results = await Promise.all(
-    chunks.map((chunk) => getImportedScheduleChunk(chunk.from, chunk.to, options?.forceRefresh)),
+    chunks.map((chunk) => getImportedScheduleChunk(chunk.from, chunk.to, options?.forceRefresh || options?.requireFresh)),
   );
   const byId = new Map(
     results.flatMap((result) => result.reservations).map((row) => [row.id, row]),
@@ -278,6 +278,10 @@ export async function getImportedSchedule(
     : results.every((result) => result.health === "unconfigured")
       ? "unconfigured"
       : "fresh";
+
+  if (options?.requireFresh && (health === "stale" || (health === "unconfigured" && process.env.NODE_ENV === "production"))) {
+    throw new Error("Entertainment schedule is unavailable: the current EventHost schedule could not be verified. Please refresh and try again before changing or booking a room.");
+  }
 
   return {
     reservations: sortReservations([...byId.values()]),

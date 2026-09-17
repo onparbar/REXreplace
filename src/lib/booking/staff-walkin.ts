@@ -203,7 +203,7 @@ async function persistWalkInReservation(
     : "staff_payment_confirmed";
   const imported =
     importedReservations ??
-    (await getImportedSchedule(venueDay, venueDay)).reservations;
+    (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
 
   if (!isSupabaseConfigured()) {
     const existing = mergeImportedReservations(
@@ -449,7 +449,7 @@ export async function createStaffWalkInBatch(
   }
 
   const venueDay = operatingDayInVenue(startsAt);
-  const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
+  const imported = (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
 
   return runCompensatingBatch(
     walkIns,

@@ -144,7 +144,7 @@ async function listExistingForDay(day: string): Promise<Reservation[]> {
   const local = isSupabaseConfigured()
     ? await fetchReservationsForVenueRange(day, nextDay)
     : demoListReservationsInRange(day, nextDay);
-  const imported = (await getImportedSchedule(day, day)).reservations;
+  const imported = (await getImportedSchedule(day, day, { requireFresh: true })).reservations;
   return mergeImportedReservations(local, imported).filter(
     (reservation) => operatingDayInVenue(reservation.startsAt) === day,
   );

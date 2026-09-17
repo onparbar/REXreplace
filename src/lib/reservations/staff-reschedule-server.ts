@@ -1,9 +1,17 @@
 import "server-only";
 
-import { getImportedSchedule } from "@/lib/entertainment-schedule/client";
-import { overlapsExisting } from "@/lib/reservations/availability";
+import {
+  getImportedSchedule,
+  mergeImportedReservations,
+} from "@/lib/entertainment-schedule/client";
+import {
+  overlapsExisting,
+  reservationBlocksAvailability,
+} from "@/lib/reservations/availability";
+import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 import {
   demoGetReservation,
+  demoListAllReservations,
   demoListReservations,
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
@@ -16,6 +24,7 @@ import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import {
   moveReservationAtomically,
   ReservationWriteConflictError,
+  ReservationChangedError,
 } from "@/lib/supabase/atomic-reservations";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -53,7 +62,9 @@ async function loadConflictsForDay(dayIso: string): Promise<Reservation[]> {
     : demoListReservations(dayIso);
 
   try {
-    const imported = await getImportedSchedule(dayIso, dayIso);
+    const imported = await getImportedSchedule(dayIso, dayIso, {
+      requireFresh: true,
+    });
     return [...local, ...imported.reservations];
   } catch (error) {
     throw new StaffRescheduleRequestError(
@@ -65,6 +76,31 @@ async function loadConflictsForDay(dayIso: string): Promise<Reservation[]> {
   }
 }
 
+async function hasPendingAdjustment(id: string): Promise<boolean> {
+  let rows: Reservation[];
+  if (!isSupabaseConfigured()) {
+    rows = demoListAllReservations();
+  } else {
+    const { data, error } = await createAdminClient()
+      .from("reservations")
+      .select("*")
+      .eq("status", "pending_payment")
+      .like("notes", "CUSTOMER_MODIFICATION:%");
+    if (error)
+      throw new StaffRescheduleRequestError(
+        "Could not verify payment adjustments",
+        503,
+      );
+    rows = ((data as ReservationRow[] | null) ?? []).map(rowToReservation);
+  }
+  return rows.some(
+    (row) =>
+      row.status === "pending_payment" &&
+      reservationBlocksAvailability(row) &&
+      parsePendingModification(row.notes)?.replacesReservationId === id,
+  );
+}
+
 export async function rescheduleStaffReservation(
   id: string,
   request: RescheduleRequest,
@@ -73,9 +109,18 @@ export async function rescheduleStaffReservation(
   if (!reservation) {
     throw new StaffRescheduleRequestError("Reservation not found", 404);
   }
-  if (!request.expectedUpdatedAt || request.expectedUpdatedAt !== reservation.updatedAt) {
+  if (
+    !request.expectedUpdatedAt ||
+    request.expectedUpdatedAt !== reservation.updatedAt
+  ) {
     throw new StaffRescheduleRequestError(
       "This reservation changed after you picked it. Refresh and try again.",
+      409,
+    );
+  }
+  if (await hasPendingAdjustment(id)) {
+    throw new StaffRescheduleRequestError(
+      "A guest payment adjustment is underway. Wait for it to finish before editing this booking.",
       409,
     );
   }
@@ -92,15 +137,31 @@ export async function rescheduleStaffReservation(
 
   if (
     plan.resourceCode === reservation.resourceCode &&
-    plan.startsAt === reservation.startsAt
+    Date.parse(plan.startsAt) === Date.parse(reservation.startsAt) &&
+    Date.parse(plan.endsAt) === Date.parse(reservation.endsAt)
   ) {
     return reservation;
   }
 
   const existing = await loadConflictsForDay(plan.operatingDay);
+  const proposed = {
+    ...reservation,
+    resourceCode: plan.resourceCode,
+    startsAt: plan.startsAt,
+    endsAt: plan.endsAt,
+  };
+  const reconciled = mergeImportedReservations(
+    [
+      ...existing.filter(
+        (row) => !row.id.startsWith("tripleseat-") && row.id !== reservation.id,
+      ),
+      proposed,
+    ],
+    existing.filter((row) => row.id.startsWith("tripleseat-")),
+  );
   if (
     overlapsExisting(
-      existing,
+      reconciled,
       plan.resourceCode,
       plan.startsAt,
       plan.endsAt,
@@ -114,6 +175,22 @@ export async function rescheduleStaffReservation(
   }
 
   if (!isSupabaseConfigured()) {
+    const latest = demoGetReservation(id);
+    if (!latest || latest.updatedAt !== request.expectedUpdatedAt)
+      throw new StaffRescheduleRequestError(
+        "This reservation changed. Refresh and try again.",
+        409,
+      );
+    try {
+      buildStaffReschedulePlan(latest, request);
+    } catch (error) {
+      throw new StaffRescheduleRequestError(
+        error instanceof Error
+          ? error.message
+          : "Booking can no longer be edited",
+        409,
+      );
+    }
     const updated = demoUpdateReservation(reservation.id, {
       resourceCode: plan.resourceCode,
       resourceName: plan.resource.name,
@@ -121,7 +198,7 @@ export async function rescheduleStaffReservation(
       startsAt: plan.startsAt,
       endsAt: plan.endsAt,
       durationMinutes: plan.durationMinutes,
-      gotabSyncStatus: "modified_by_staff_drag",
+      gotabSyncStatus: reservation.gotabSyncStatus ?? "modified_by_staff_drag",
     });
     if (!updated) {
       throw new StaffRescheduleRequestError("Reservation not found", 404);
@@ -139,10 +216,14 @@ export async function rescheduleStaffReservation(
       endsAt: plan.endsAt,
       durationMinutes: plan.durationMinutes,
       priceCents: reservation.priceCents,
-      gotabSyncStatus: "modified_by_staff_drag",
+      gotabSyncStatus: reservation.gotabSyncStatus ?? "modified_by_staff_drag",
+      expectedUpdatedAt: reservation.updatedAt,
+      staffEdit: true,
     });
     return rowToReservation(row);
   } catch (error) {
+    if (error instanceof ReservationChangedError)
+      throw new StaffRescheduleRequestError(error.message, 409);
     if (error instanceof ReservationWriteConflictError) {
       throw new StaffRescheduleRequestError(
         "That move conflicts with another reservation or its 20-minute room reset",

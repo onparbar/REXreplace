@@ -506,7 +506,7 @@ export async function POST(req: NextRequest) {
   );
   let imported;
   try {
-    imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
+    imported = (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
   } catch (error) {
     return NextResponse.json(
       {

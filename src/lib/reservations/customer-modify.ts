@@ -288,7 +288,7 @@ async function listExistingForDay(
     );
   }
 
-  const imported = (await getImportedSchedule(dayIso, dayIso)).reservations;
+  const imported = (await getImportedSchedule(dayIso, dayIso, { requireFresh: true })).reservations;
   return mergeImportedReservations(local, imported).filter(
     (reservation) => reservation.resourceCode === resourceCode,
   );
@@ -345,6 +345,7 @@ async function persistFreeChange(
     durationMinutes: change.durationMinutes,
     priceCents: nextTotalCents,
     gotabSyncStatus: "modified_by_guest",
+    expectedUpdatedAt: reservation.updatedAt,
   });
   return rowToReservation(data);
 }

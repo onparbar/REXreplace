@@ -43,6 +43,7 @@ export async function PATCH(
     status?: string;
     paymentStatus?: string;
     startsAt?: string;
+    endsAt?: string;
     resourceCode?: string;
     expectedUpdatedAt?: string;
   }>(req);
@@ -50,6 +51,7 @@ export async function PATCH(
 
   const isReschedule =
     body.startsAt !== undefined ||
+    body.endsAt !== undefined ||
     body.resourceCode !== undefined ||
     body.expectedUpdatedAt !== undefined;
   if (isReschedule) {
@@ -59,6 +61,8 @@ export async function PATCH(
       !body.startsAt ||
       !body.resourceCode ||
       !body.expectedUpdatedAt
+      || typeof body.startsAt !== "string" || typeof body.resourceCode !== "string" ||
+      typeof body.expectedUpdatedAt !== "string" || (body.endsAt !== undefined && typeof body.endsAt !== "string")
     ) {
       return NextResponse.json(
         { error: "Choose a valid room and time to move this reservation" },
@@ -69,6 +73,7 @@ export async function PATCH(
     try {
       const reservation = await rescheduleStaffReservation(id, {
         startsAt: body.startsAt,
+        endsAt: body.endsAt,
         resourceCode: body.resourceCode,
         expectedUpdatedAt: body.expectedUpdatedAt,
       });

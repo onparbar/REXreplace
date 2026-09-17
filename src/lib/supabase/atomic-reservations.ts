@@ -10,6 +10,12 @@ export class ReservationWriteConflictError extends Error {
   }
 }
 
+export class ReservationChangedError extends Error {
+  constructor() {
+    super("This booking changed, check-in opened, or a payment adjustment is underway. Refresh before editing it.");
+  }
+}
+
 type ReservationInsert = Record<string, unknown>;
 
 async function releaseExpiredCheckoutHolds(
@@ -38,6 +44,7 @@ function isMissingFunction(error: { code?: string; message?: string }): boolean 
 }
 
 function throwWriteError(error: { code?: string; message: string }): never {
+  if (error.message.includes("reservation_changed")) throw new ReservationChangedError();
   if (error.code === "23P01" || error.message.includes("reservation_conflict")) {
     throw new ReservationWriteConflictError();
   }
@@ -78,10 +85,12 @@ export async function moveReservationAtomically(
     durationMinutes: number;
     priceCents: number;
     gotabSyncStatus: string;
+    expectedUpdatedAt?: string;
+    staffEdit?: boolean;
   },
 ): Promise<ReservationRow> {
   await releaseExpiredCheckoutHolds(supabase);
-  const rpc = await supabase.rpc("move_reservation_if_available", {
+  const rpc = await supabase.rpc(input.expectedUpdatedAt ? "move_reservation_if_available_v2" : "move_reservation_if_available", {
     p_reservation_id: input.reservationId,
     p_confirmation_code: input.confirmationCode,
     p_resource_code: input.resourceCode,
@@ -91,8 +100,12 @@ export async function moveReservationAtomically(
     p_duration_minutes: input.durationMinutes,
     p_price_cents: input.priceCents,
     p_gotab_sync_status: input.gotabSyncStatus,
+    ...(input.expectedUpdatedAt ? { p_expected_updated_at: input.expectedUpdatedAt, p_staff_edit: input.staffEdit === true } : {}),
   });
   if (!rpc.error) return rpc.data as ReservationRow;
+  if (input.expectedUpdatedAt && isMissingFunction(rpc.error)) {
+    throw new Error("The safe reservation-edit database migration is required before editing times");
+  }
   if (!isMissingFunction(rpc.error)) throwWriteError(rpc.error);
 
   const fallback = await supabase

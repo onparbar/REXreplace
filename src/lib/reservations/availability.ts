@@ -41,6 +41,7 @@ export function overlapsExisting(
   const end = parseISO(endsAt);
   return existing.some((r) => {
     if (excludeId && r.id === excludeId) return false;
+    if (excludeId && r.id.startsWith("tripleseat-") && r.confirmationCode === `EVENT-vip-${excludeId}`) return false;
     if (r.resourceCode !== resourceCode) return false;
     if (!reservationBlocksAvailability(r)) return false;
     return areIntervalsOverlapping(

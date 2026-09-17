@@ -369,6 +369,16 @@ export default function StaffSchedulePage() {
       ? (paidScheduleReservations.find((r) => r.id === selectedId) ?? null)
       : historySelection;
 
+  function showEditedReservation(reservation: Reservation) {
+    setDay(parseISO(operatingDayInVenue(reservation.startsAt)));
+    setStaffTab("schedule");
+    setSelectedId(reservation.id);
+    setHistorySelection(null);
+    setSearch("");
+    setTypeFilter("all");
+    setMoveSuccess(`${reservation.guestName} updated to ${formatVenueTime(reservation.startsAt)}-${formatVenueTime(reservation.endsAt)}.`);
+  }
+
   return (
     <div className="dashboard-page staff-dashboard-page">
       <nav className="top-nav staff-top-nav">
@@ -522,6 +532,7 @@ export default function StaffSchedulePage() {
                 setHistorySelection(null);
               }}
               onUpdated={refetch}
+              onTimesEdited={showEditedReservation}
             />
           </div>
 
@@ -561,6 +572,7 @@ export default function StaffSchedulePage() {
             reservation={selected}
             onClose={() => setHistorySelection(null)}
             onUpdated={refetch}
+            onTimesEdited={showEditedReservation}
           />
         </div>
       )}

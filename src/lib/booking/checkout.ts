@@ -149,7 +149,7 @@ async function persistReservation(
       pricingSnapshot.config,
     );
   const venueDay = operatingDayInVenue(input.startsAt);
-  const imported = (await getImportedSchedule(venueDay, venueDay)).reservations;
+  const imported = (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
 
   const assertBookableSlot = (existing: Reservation[]) => {
     const bookable = input.allowUnalignedStart

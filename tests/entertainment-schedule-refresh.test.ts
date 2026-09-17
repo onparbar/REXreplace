@@ -60,4 +60,27 @@ describe("EventHost live refresh", () => {
     expect(result.fetchedAt).toBe(first.fetchedAt);
     expect(result.reservations).toEqual(first.reservations);
   });
+
+  it("always validates writes against a new source response, even within the cache lifetime", async () => {
+    const { getImportedSchedule, fetchMock, row, response } = await setup();
+    await getImportedSchedule("2026-09-17", "2026-09-17");
+    fetchMock.mockResolvedValue(response([{ ...row, startAt: "2026-09-17T20:00:00Z" }]));
+    expect((await getImportedSchedule("2026-09-17", "2026-09-17", { requireFresh: true })).reservations[0].startsAt).toBe("2026-09-17T20:00:00.000Z");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows stale data for display but refuses it for booking writes", async () => {
+    const { getImportedSchedule, fetchMock } = await setup();
+    await getImportedSchedule("2026-09-17", "2026-09-17");
+    fetchMock.mockRejectedValue(new Error("Source down"));
+    await expect(getImportedSchedule("2026-09-17", "2026-09-17", { requireFresh: true })).rejects.toThrow("could not be verified");
+    expect((await getImportedSchedule("2026-09-17", "2026-09-17", { forceRefresh: true })).health).toBe("stale");
+  });
+
+  it("fails closed in production when the EventHost configuration is missing", async () => {
+    const { getImportedSchedule } = await setup();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ENTERTAINMENT_SCHEDULE_API_TOKEN", "");
+    await expect(getImportedSchedule("2026-09-17", "2026-09-17", { requireFresh: true })).rejects.toThrow("could not be verified");
+  });
 });

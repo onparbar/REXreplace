@@ -51,8 +51,9 @@ describe("EventHost schedule reconciliation", () => {
     expect(mergeScheduleReservations([vip], [echo])).toEqual([vip]);
     expect(mergeScheduleReservations([vip], [{ ...echo, confirmationCode: "EVENT-vip-different-id" }])).toHaveLength(2);
     const changed = { ...echo, endsAt: "2026-09-18T01:00:00Z" };
-    expect(mergeScheduleReservations([vip], [changed])).toHaveLength(2);
-    expect(scheduleIssues([vip, changed])[0].kind).toBe("timing_difference");
+    expect(mergeScheduleReservations([vip], [changed])).toEqual([vip]);
+    expect(scheduleIssues(mergeScheduleReservations([vip], [changed]))).toEqual([]);
+    expect(mergeScheduleReservations([vip], [{ ...changed, resourceCode: "VIPL" }])).toEqual([vip]);
   });
 
   it("retains deletions and room changes without fabricating database updates", () => {

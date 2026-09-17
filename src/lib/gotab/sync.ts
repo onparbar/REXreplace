@@ -154,7 +154,7 @@ async function cancelledCheckoutCanRecover(
 ): Promise<boolean> {
   const day = operatingDayInVenue(reservation.startsAt);
   const local = await loadReservationsForDay(day);
-  const imported = (await getImportedSchedule(day, day)).reservations;
+  const imported = (await getImportedSchedule(day, day, { requireFresh: true })).reservations;
   const kioskExtension = parsePendingKioskExtension(reservation.notes);
   const modification = parsePendingModification(reservation.notes);
   const relatedReservationId =

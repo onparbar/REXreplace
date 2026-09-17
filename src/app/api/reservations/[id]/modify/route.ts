@@ -8,6 +8,7 @@ import type { VipPackageRequest } from "@/lib/vip-package";
 import { ON_PAR_KARAOKE_FAQ_URL } from "@/lib/reservations/customer-links";
 import { readJsonBody } from "@/lib/http-input";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { ReservationChangedError, ReservationWriteConflictError } from "@/lib/supabase/atomic-reservations";
 
 export async function GET(
   req: NextRequest,
@@ -93,7 +94,9 @@ export async function PATCH(
       { error: e instanceof Error ? e.message : "Could not modify reservation" },
       {
         status:
-          e instanceof Error && e.message.includes("schedule is unavailable")
+          e instanceof ReservationChangedError || e instanceof ReservationWriteConflictError
+            ? 409
+            : e instanceof Error && e.message.includes("schedule is unavailable")
             ? 503
             : 400,
       },

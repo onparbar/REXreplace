@@ -7,7 +7,8 @@ import {
   SINGA_EARLY_CHECKIN_MINUTES,
   singaRemainingMinutes,
 } from "@/lib/reservations/codes";
-import { overlapsExisting } from "@/lib/reservations/availability";
+import { intervalFitsVenueHours, overlapsExisting } from "@/lib/reservations/availability";
+import { getImportedSchedule, mergeImportedReservations } from "@/lib/entertainment-schedule/client";
 import {
   demoGetReservation,
   demoListReservations,
@@ -25,7 +26,7 @@ import {
 } from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
 import type { Reservation } from "@/lib/types/reservation";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue } from "@/lib/venue-time";
 import { isValidManagerOverrideCode } from "@/lib/staff-auth";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
@@ -60,7 +61,10 @@ async function ensureReservationCanEndAt(
   if (parseISO(endsAt) <= parseISO(reservation.endsAt)) return;
   if (managerOverride) return;
 
-  const dayIso = reservationDayInVenue(reservation.startsAt);
+  const dayIso = operatingDayInVenue(reservation.startsAt);
+  if (!intervalFitsVenueHours(dayIso, reservation.startsAt, endsAt)) {
+    throw new Error("The extra time must fit within venue hours");
+  }
   const { start, end } = venueDayQueryBounds(dayIso);
   let existing: Reservation[];
 
@@ -80,6 +84,8 @@ async function ensureReservationCanEndAt(
     );
   }
 
+  const imported = await getImportedSchedule(dayIso, dayIso, { requireFresh: true });
+  existing = mergeImportedReservations(existing, imported.reservations);
   if (
     overlapsExisting(
       existing,

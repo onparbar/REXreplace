@@ -32,10 +32,8 @@ function isBookingEcho(local: Reservation, imported: Reservation): boolean {
 export function mergeScheduleReservations(local: Reservation[], imported: Reservation[]): Reservation[] {
   return [...local, ...imported.filter((external) => !local.some((row) =>
     row.paymentStatus === "paid" && reservationBlocksAvailability(row) &&
-    sameWindow(row, external) && (
-      isBookingEcho(row, external) ||
-      (isStaffEventReservation(row) && eventName(row) !== "" && eventName(row) === eventName(external))
-    ),
+    (isBookingEcho(row, external) ||
+      (sameWindow(row, external) && isStaffEventReservation(row) && eventName(row) !== "" && eventName(row) === eventName(external))),
   ))].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id));
 }
 

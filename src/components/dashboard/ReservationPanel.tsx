@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { differenceInMinutes, format, parseISO } from "date-fns";
-import { Minus, Plus, Power, ShieldCheck, Trash2, X } from "lucide-react";
+import { CalendarClock, Minus, Plus, Power, ShieldCheck, Trash2, X } from "lucide-react";
+import { StaffTimeEditor } from "./StaffTimeEditor";
+import { canStaffDragReservation } from "@/lib/reservations/staff-reschedule";
 import {
   SINGA_EARLY_CHECKIN_MINUTES,
   singaEarliestCheckInAt,
@@ -34,6 +36,7 @@ type Props = {
   reservation: Reservation | null;
   onClose: () => void;
   onUpdated: () => void;
+  onTimesEdited?: (reservation: Reservation) => void;
 };
 
 function isStaffSessionCode(code?: string | null): boolean {
@@ -44,6 +47,7 @@ export function ReservationPanel({
   reservation,
   onClose,
   onUpdated,
+  onTimesEdited,
 }: Props) {
   const [sessions, setSessions] = useState<SingaSession[]>([]);
   const [busy, setBusy] = useState(false);
@@ -51,6 +55,7 @@ export function ReservationPanel({
   const [adjustMinutesValue, setAdjustMinutesValue] = useState("");
   const [managerCode, setManagerCode] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [editingTime, setEditingTime] = useState<Reservation | null>(null);
 
   const loadSinga = useCallback(async () => {
     if (!reservation) return;
@@ -197,6 +202,7 @@ export function ReservationPanel({
 
   return (
     <aside className={cn("reservation-panel", reservation && "open")}>
+      {editingTime?.id === reservation.id && <StaffTimeEditor reservation={editingTime} onClose={() => setEditingTime(null)} onSaved={(updated) => { onUpdated(); onTimesEdited?.(updated); }} />}
       <div className="panel-header">
         <div>
           <p className="panel-kicker">{reservation.resourceName}</p>
@@ -316,6 +322,8 @@ export function ReservationPanel({
 
       <section className="singa-section">
         <h3>Calendar block</h3>
+        {canStaffDragReservation(reservation, now) && <button type="button" className="btn secondary full staff-edit-time-button"
+          disabled={busy} onClick={() => setEditingTime(reservation)}><CalendarClock size={18} /> Edit reservation times</button>}
         <button
           type="button"
           className="btn danger full delete-block-button"

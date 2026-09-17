@@ -10281,6 +10281,53 @@ body:has(.staff-dashboard-page) {
   text-transform: uppercase;
 }
 
+.staff-reschedule-dialog .staff-modal-header > .icon-btn {
+  align-self: flex-start;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+
+.staff-time-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.staff-time-editor-fields > .branded-calendar,
+.staff-time-editor-resource {
+  grid-column: 1 / -1;
+}
+
+.staff-time-editor-fields label {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.staff-time-editor-fields input,
+.staff-time-editor-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--staff-line);
+  border-radius: 6px;
+  padding: 0.5rem;
+  background: #fbfdfe;
+  color: var(--staff-ink);
+  font: inherit;
+}
+
+.staff-edit-time-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
 .staff-reschedule-comparison {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
