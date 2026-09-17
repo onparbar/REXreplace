@@ -175,20 +175,24 @@ export async function GET(req: NextRequest) {
       }
 
       try {
-        const schedule = await getImportedSchedule(from, to);
+        const schedule = await getImportedSchedule(from, to, {
+          forceRefresh: req.nextUrl.searchParams.get("refreshSchedule") === "1",
+        });
         return NextResponse.json({
           demo,
           reservations: mergeImportedReservations(local, schedule.reservations),
           latestReservation,
           scheduleHealth: schedule.health,
-        });
+          scheduleFetchedAt: schedule.fetchedAt,
+        }, { headers: { "Cache-Control": "no-store" } });
       } catch {
         return NextResponse.json({
           demo,
           reservations: local,
           latestReservation,
           scheduleHealth: "unavailable",
-        });
+          scheduleFetchedAt: null,
+        }, { headers: { "Cache-Control": "no-store" } });
       }
     } catch (error) {
       return NextResponse.json(
@@ -203,18 +207,22 @@ export async function GET(req: NextRequest) {
       ? demoListReservations(dayIso)
       : await fetchReservationsForVenueDay(dayIso);
     try {
-      const schedule = await getImportedSchedule(dayIso, dayIso);
+      const schedule = await getImportedSchedule(dayIso, dayIso, {
+        forceRefresh: req.nextUrl.searchParams.get("refreshSchedule") === "1",
+      });
       return NextResponse.json({
         demo: !isSupabaseConfigured(),
         reservations: mergeImportedReservations(local, schedule.reservations),
         scheduleHealth: schedule.health,
-      });
+        scheduleFetchedAt: schedule.fetchedAt,
+      }, { headers: { "Cache-Control": "no-store" } });
     } catch {
       return NextResponse.json({
         demo: !isSupabaseConfigured(),
         reservations: local,
         scheduleHealth: "unavailable",
-      });
+        scheduleFetchedAt: null,
+      }, { headers: { "Cache-Control": "no-store" } });
     }
   } catch (error) {
     return NextResponse.json(

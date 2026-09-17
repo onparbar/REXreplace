@@ -21,6 +21,7 @@ import { RoomCleaningBanner } from "@/components/dashboard/RoomCleaningBanner";
 import { armStaffAlertSound } from "@/components/dashboard/staff-alert-sound";
 import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
 import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
+import { ScheduleSyncNotice } from "@/components/dashboard/ScheduleSyncNotice";
 import { StaffRescheduleDialog } from "@/components/dashboard/StaffRescheduleDialog";
 import {
   StaffBookingModal,
@@ -145,7 +146,7 @@ export default function StaffSchedulePage() {
   const [moveBusy, setMoveBusy] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveSuccess, setMoveSuccess] = useState<string | null>(null);
-  const { reservations, loading, error, demoMode, refetch } =
+  const { reservations, loading, error, demoMode, refetch, scheduleHealth, scheduleFetchedAt } =
     useReservations(dayIso);
 
   const loadLiveRooms = useCallback(async () => {
@@ -254,7 +255,7 @@ export default function StaffSchedulePage() {
     () =>
       reservations.filter(
         (r) =>
-          r.paymentStatus === "paid" && !isCompletedKioskExtension(r.notes),
+          r.paymentStatus === "paid" && r.status !== "cancelled" && r.status !== "no_show" && !isCompletedKioskExtension(r.notes),
       ),
     [reservations],
   );
@@ -263,7 +264,7 @@ export default function StaffSchedulePage() {
     () =>
       filtered.filter(
         (r) =>
-          r.paymentStatus === "paid" && !isCompletedKioskExtension(r.notes),
+          r.paymentStatus === "paid" && r.status !== "cancelled" && r.status !== "no_show" && !isCompletedKioskExtension(r.notes),
       ),
     [filtered],
   );
@@ -471,6 +472,18 @@ export default function StaffSchedulePage() {
           />
 
           {error && <p className="form-error">{formatDbError(error)}</p>}
+
+          <ScheduleSyncNotice
+            reservations={paidReservations}
+            health={scheduleHealth}
+            fetchedAt={scheduleFetchedAt}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setHistorySelection(null);
+              setSearch("");
+              setTypeFilter("all");
+            }}
+          />
 
           {moveSuccess && (
             <p className="staff-reschedule-success" role="status">

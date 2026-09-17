@@ -25,6 +25,7 @@ import { legacyRexVipSelectionLabel } from "@/lib/reservations/history";
 import { vipAddonShortLabel } from "@/lib/vip-addons";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
+import { isStaffEventReservation, scheduleIssues, timelineLanes } from "@/lib/entertainment-schedule/reconcile";
 import {
   formatVenueTime,
   reservationDayInVenue,
@@ -305,6 +306,7 @@ export function HostTimeline({
   }
 
   const byResource = new Map<string, Reservation[]>();
+  const conflictIds = new Set(scheduleIssues(reservations).flatMap((issue) => [issue.first.id, issue.second.id]));
   for (const r of RESOURCES) byResource.set(r.code, []);
   for (const res of reservations) {
     if (reservationDayInVenue(res.startsAt) !== dayIso) continue;
@@ -350,6 +352,7 @@ export function HostTimeline({
       <div className="timeline-body">
         {RESOURCES.map((resource) => {
           const events = byResource.get(resource.code) ?? [];
+          const { lanes, count: laneCount } = timelineLanes(events);
           return (
             <div
               key={resource.code}
@@ -391,6 +394,7 @@ export function HostTimeline({
                     "drop-target",
                 )}
                 data-resource-code={resource.code}
+                style={{ height: `${laneCount * 44}px` }}
                 title={`Click an open hour to add a paid booking for ${resource.name}`}
                 onClick={(event) => createSlotFromClick(event, resource.code)}
               >
@@ -414,6 +418,7 @@ export function HostTimeline({
                   const isVip = ev.bookingType === "vip";
                   const isExternalLive = ev.id.startsWith("live-singa-");
                   const isExternalSchedule = ev.id.startsWith("tripleseat-");
+                  const isStaffEvent = isStaffEventReservation(ev);
                   const starts = parseISO(ev.startsAt);
                   const ends = parseISO(ev.endsAt);
                   const minsUntilStart = differenceInMinutes(starts, now);
@@ -427,7 +432,9 @@ export function HostTimeline({
                     isExternalLive
                       ? "Singa"
                       : isExternalSchedule
-                        ? "Event"
+                        ? "EventHost"
+                      : isStaffEvent
+                        ? "Staff event"
                       : isCurrentlyLive
                       ? "Live"
                       : isEnded
@@ -450,9 +457,10 @@ export function HostTimeline({
                         status === "Ended" && "ended",
                         selectedId === ev.id && "selected",
                         canDrag && "movable",
+                        conflictIds.has(ev.id) && "schedule-conflict",
                         draggingId === ev.id && "dragging",
                       )}
-                      style={{ left: `${left}%`, width: `${width}%` }}
+                      style={{ left: `${left}%`, width: `${width}%`, top: `${5 + (lanes.get(ev.id) ?? 0) * 44}px` }}
                       disabled={isExternalLive || isExternalSchedule}
                       onClick={(event) => {
                         event.stopPropagation();

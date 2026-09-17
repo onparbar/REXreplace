@@ -10060,6 +10060,69 @@ body:has(.staff-dashboard-page) {
   outline-offset: 1px;
 }
 
+.staff-dashboard-page .booking-block.schedule-conflict {
+  outline: 1px dashed #b45309;
+  outline-offset: 1px;
+}
+
+.staff-schedule-notice {
+  margin: 0 0.9rem 0.65rem;
+  color: var(--staff-muted);
+  font-size: 0.75rem;
+}
+
+.staff-schedule-notice > p {
+  margin: 0 0 0.35rem;
+}
+
+.staff-schedule-notice .schedule-source-warning {
+  color: #9a3412;
+  font-weight: 700;
+}
+
+.staff-schedule-issues {
+  border-left: 3px solid #d97706;
+  padding: 0.45rem 0.65rem;
+  background: #fff8e8;
+  color: #713f12;
+}
+
+.staff-schedule-issues summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.staff-schedule-issues ul {
+  margin: 0.45rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff-schedule-issues li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.3rem 0;
+}
+
+.staff-schedule-issues li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.staff-schedule-issues button {
+  flex-shrink: 0;
+  min-height: 32px;
+  border: 1px solid #e6c993;
+  border-radius: 4px;
+  background: white;
+  padding: 0.2rem 0.55rem;
+  color: #713f12;
+  font: inherit;
+  cursor: pointer;
+}
+
 .staff-dashboard-page .booking-block.movable {
   cursor: grab;
   touch-action: none;
@@ -10277,6 +10340,16 @@ body:has(.staff-dashboard-page) {
 }
 
 @media (max-width: 560px) {
+  .staff-dashboard-page .date-nav {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .staff-dashboard-page .date-label {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
   .staff-reschedule-comparison {
     grid-template-columns: 1fr;
   }

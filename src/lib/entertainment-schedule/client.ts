@@ -4,6 +4,7 @@ import { differenceInMinutes, parseISO } from "date-fns";
 import { resourceByCode } from "@/lib/constants";
 import { sortReservations } from "@/lib/reservations/map";
 import type { Reservation } from "@/lib/types/reservation";
+import { mergeScheduleReservations } from "./reconcile";
 
 const DEFAULT_TIMEOUT_MS = 4_000;
 const FRESH_FOR_MS = 60_000;
@@ -183,21 +184,13 @@ export function mergeImportedReservations(
   local: Reservation[],
   imported: Reservation[],
 ): Reservation[] {
-  const localWindows = new Set(
-    local.map((row) => `${row.resourceCode}|${row.startsAt}|${row.endsAt}`),
-  );
-  return sortReservations([
-    ...local,
-    ...imported.filter(
-      (row) =>
-        !localWindows.has(`${row.resourceCode}|${row.startsAt}|${row.endsAt}`),
-    ),
-  ]);
+  return mergeScheduleReservations(local, imported);
 }
 
 async function getImportedScheduleChunk(
   from: string,
   to: string,
+  forceRefresh = false,
 ): Promise<ImportedScheduleResult> {
   const endpoint = process.env.ENTERTAINMENT_SCHEDULE_API_URL?.trim();
   const token = process.env.ENTERTAINMENT_SCHEDULE_API_TOKEN?.trim();
@@ -207,16 +200,15 @@ async function getImportedScheduleChunk(
 
   const key = `${endpoint}|${from}:${to}`;
   const cached = scheduleCache.get(key);
-  if (cached && Date.now() - cached.fetchedAt < FRESH_FOR_MS) {
+  const pending = scheduleRequests.get(key);
+  if (pending) return pending;
+  if (!forceRefresh && cached && Date.now() - cached.fetchedAt < FRESH_FOR_MS) {
     return {
       reservations: cached.reservations,
       health: "fresh",
       fetchedAt: new Date(cached.fetchedAt).toISOString(),
     };
   }
-
-  const pending = scheduleRequests.get(key);
-  if (pending) return pending;
 
   const request = (async (): Promise<ImportedScheduleResult> => {
     const controller = new AbortController();
@@ -268,10 +260,11 @@ async function getImportedScheduleChunk(
 export async function getImportedSchedule(
   from: string,
   to: string,
+  options?: { forceRefresh?: boolean },
 ): Promise<ImportedScheduleResult> {
   const chunks = entertainmentScheduleChunks(from, to);
   const results = await Promise.all(
-    chunks.map((chunk) => getImportedScheduleChunk(chunk.from, chunk.to)),
+    chunks.map((chunk) => getImportedScheduleChunk(chunk.from, chunk.to, options?.forceRefresh)),
   );
   const byId = new Map(
     results.flatMap((result) => result.reservations).map((row) => [row.id, row]),
@@ -289,6 +282,6 @@ export async function getImportedSchedule(
   return {
     reservations: sortReservations([...byId.values()]),
     health,
-    fetchedAt: fetchedTimes.at(-1) ?? null,
+    fetchedAt: fetchedTimes[0] ?? null,
   };
 }
