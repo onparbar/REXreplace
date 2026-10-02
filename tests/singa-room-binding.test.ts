@@ -68,12 +68,14 @@ describe("Singa reserved-room starting", () => {
     expect(session.expires_at).toBe(exactEnd);
   });
 
-  it("prefers a configured device id and fails if it is stale", async () => {
+  it("falls back to the room name when a configured legacy device id is stale", async () => {
     process.env.SINGA_DEVICE_ID_P = "missing-device";
 
-    await expect(startSingaDeviceForRoom("P", 61)).rejects.toThrow(
-      "Singa device missing-device was not found",
+    await startSingaDeviceForRoom("P", 61);
+
+    expect(singaMocks.createSingaDeviceSession).toHaveBeenCalledWith(
+      "prime-device",
+      61,
     );
-    expect(singaMocks.createSingaDeviceSession).not.toHaveBeenCalled();
   });
 });

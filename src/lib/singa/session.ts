@@ -151,10 +151,7 @@ async function resolveSingaDeviceForRoom(
   const configured = configuredDeviceId(resourceCode);
   if (configured) {
     const match = devices.find((device) => device.id === configured);
-    if (!match) {
-      throw new Error(`Singa device ${configured} was not found`);
-    }
-    return match;
+    if (match) return match;
   }
 
   const aliases = ROOM_DEVICE_ALIASES[resourceCode] ?? [resourceCode];

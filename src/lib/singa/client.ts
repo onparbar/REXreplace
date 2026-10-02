@@ -60,31 +60,35 @@ function parseTokens(
 
 async function performLogin(): Promise<SingaTokens> {
   const cfg = getSingaConfig();
-  const currentAdminLogin = isCurrentAdminLogin(cfg.authUrl);
+  const legacy = cfg.legacy;
+  if (!legacy) {
+    throw new Error("Singa legacy credentials are not configured");
+  }
+  const currentAdminLogin = isCurrentAdminLogin(legacy.authUrl);
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
     "User-Agent": "OnParKaraoke/1.0",
   };
   if (currentAdminLogin) {
-    headers.Origin = cfg.authOrigin;
-    headers.Referer = `${cfg.authOrigin}/auth/login`;
+    headers.Origin = legacy.authOrigin;
+    headers.Referer = `${legacy.authOrigin}/auth/login`;
   }
 
-  const res = await fetch(cfg.authUrl, {
+  const res = await fetch(legacy.authUrl, {
     method: "POST",
     headers,
     body: JSON.stringify(
       currentAdminLogin
-        ? {
-            username: cfg.username,
-            password: cfg.password,
+          ? {
+            username: legacy.username,
+            password: legacy.password,
           }
         : {
             grant_type: "password",
-            username: cfg.username,
-            password: cfg.password,
-            scope: cfg.oauthScope,
+            username: legacy.username,
+            password: legacy.password,
+            scope: legacy.oauthScope,
           },
     ),
   });
@@ -112,7 +116,12 @@ async function login(): Promise<SingaTokens> {
 
 async function refreshTokens(tokens: SingaTokens): Promise<SingaTokens> {
   const cfg = getSingaConfig();
-  const res = await fetch(cfg.authUrl, {
+  const legacy = cfg.legacy;
+  if (!legacy) {
+    cachedTokens = null;
+    return login();
+  }
+  const res = await fetch(legacy.authUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -169,12 +178,73 @@ type SingaListResponse<T> = {
   data?: T[];
 };
 
+type SingaCursorResponse<T> = {
+  items?: T[];
+  next_cursor?: string | null;
+};
+
+type SingaBusinessTimerDevice = Omit<SingaTimerDevice, "session"> & {
+  active_session?: Pick<SingaTimerSession, "id" | "expires_at"> | null;
+};
+
+function businessApiConfig() {
+  return getSingaConfig().businessApi;
+}
+
+function withOrganizationId(
+  path: string,
+  organizationId: string,
+  extra: Record<string, string> = {},
+): string {
+  const params = new URLSearchParams({ organization_id: organizationId, ...extra });
+  return `${path}?${params.toString()}`;
+}
+
+async function singaBusinessRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const cfg = businessApiConfig();
+  if (!cfg) {
+    throw new Error("Singa Business API credentials are not configured");
+  }
+  const headers = new Headers(init.headers);
+  headers.set("X-API-Key", cfg.apiKey);
+  headers.set("Accept", "application/json");
+  headers.set("User-Agent", "OnParKaraoke/1.0");
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`${cfg.baseUrl.replace(/\/+$/, "")}/v1${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(
+      `Singa request failed (${res.status} ${path}): ${text.slice(0, 200)}`,
+    );
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  return (await res.json()) as T;
+}
+
 async function singaRequest<T>(
   path: string,
   init: RequestInit = {},
   retry = true,
 ): Promise<T> {
   const cfg = getSingaConfig();
+  const legacy = cfg.legacy;
+  if (!legacy) {
+    throw new Error("Singa legacy credentials are not configured");
+  }
   const tokens = await getTokens();
   const headers = new Headers(init.headers);
   headers.set("Authorization", `${tokens.token_type} ${tokens.access_token}`);
@@ -184,7 +254,7 @@ async function singaRequest<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`https://${cfg.apiHost}/v1.4${path}`, {
+  const res = await fetch(`https://${legacy.apiHost}/v1.4${path}`, {
     ...init,
     headers,
   });
@@ -219,12 +289,22 @@ export async function createSingaCodes(
   const duration = Math.min(1440, Math.max(1, Math.round(durationMinutes)));
   const batchCount = Math.min(100, Math.max(1, count));
 
-  const data = await singaRequest<
-    SingaCodeRecord[] | SingaListResponse<SingaCodeRecord>
-  >("/pro/timer/codes/batch/", {
-    method: "POST",
-    body: JSON.stringify({ duration, count: batchCount }),
-  });
+  const business = businessApiConfig();
+  const data = business
+    ? await singaBusinessRequest<SingaCodeRecord[]>("/timer/codes/batch", {
+        method: "POST",
+        body: JSON.stringify({
+          organization_id: business.organizationId,
+          duration,
+          count: batchCount,
+        }),
+      })
+    : await singaRequest<
+        SingaCodeRecord[] | SingaListResponse<SingaCodeRecord>
+      >("/pro/timer/codes/batch/", {
+        method: "POST",
+        body: JSON.stringify({ duration, count: batchCount }),
+      });
   const records: SingaCodeRecord[] = Array.isArray(data)
     ? data
     : Array.isArray(data?.results)
@@ -241,6 +321,23 @@ export async function createSingaCodes(
 }
 
 export async function listSingaTimerDevices(): Promise<SingaTimerDevice[]> {
+  const business = businessApiConfig();
+  if (business) {
+    const data = await singaBusinessRequest<
+      SingaCursorResponse<SingaBusinessTimerDevice>
+    >(
+      withOrganizationId("/timer/devices", business.organizationId, {
+        limit: "100",
+      }),
+    );
+    return (data.items ?? []).map(({ active_session, ...device }) => ({
+      ...device,
+      session: active_session
+        ? { ...active_session, is_active: true }
+        : null,
+    }));
+  }
+
   const data = await singaRequest<SingaListResponse<SingaTimerDevice>>(
     "/pro/timer/devices/?page_size=100",
   );
@@ -252,6 +349,34 @@ export async function createSingaDeviceSession(
   durationMinutes: number,
 ): Promise<SingaTimerSession> {
   const duration = Math.min(1440, Math.max(1, Math.round(durationMinutes)));
+  const business = businessApiConfig();
+  if (business) {
+    const records = await singaBusinessRequest<SingaCodeRecord[]>(
+      "/timer/codes/batch",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          organization_id: business.organizationId,
+          duration,
+          count: 1,
+        }),
+      },
+    );
+    const code = records[0]?.code;
+    if (!code) {
+      throw new Error("Singa returned no device activation code");
+    }
+
+    return singaBusinessRequest<SingaTimerSession>("/timer/sessions", {
+      method: "POST",
+      body: JSON.stringify({
+        organization_id: business.organizationId,
+        code,
+        device_id: deviceId,
+      }),
+    });
+  }
+
   const data = await singaRequest<
     SingaCodeRecord[] | SingaListResponse<SingaCodeRecord>
   >("/pro/timer/codes/batch/", {
@@ -278,6 +403,20 @@ export async function updateSingaTimerSession(
   sessionId: number | string,
   expiresAt: string,
 ): Promise<SingaTimerSession> {
+  const business = businessApiConfig();
+  if (business) {
+    return singaBusinessRequest<SingaTimerSession>(
+      withOrganizationId(
+        `/timer/sessions/${encodeURIComponent(String(sessionId))}`,
+        business.organizationId,
+      ),
+      {
+        method: "PUT",
+        body: JSON.stringify({ expires_at: expiresAt }),
+      },
+    );
+  }
+
   return singaRequest<SingaTimerSession>(
     `/pro/timer/sessions/${sessionId}/`,
     {
@@ -290,6 +429,18 @@ export async function updateSingaTimerSession(
 export async function deleteSingaTimerSession(
   sessionId: number | string,
 ): Promise<void> {
+  const business = businessApiConfig();
+  if (business) {
+    await singaBusinessRequest<void>(
+      withOrganizationId(
+        `/timer/sessions/${encodeURIComponent(String(sessionId))}`,
+        business.organizationId,
+      ),
+      { method: "DELETE" },
+    );
+    return;
+  }
+
   await singaRequest<void>(`/pro/timer/sessions/${sessionId}/`, {
     method: "DELETE",
   });

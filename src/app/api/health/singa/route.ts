@@ -7,7 +7,7 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 function providerReason(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  const status = message.match(/\((\d{3})\s/)?.[1];
+  const status = message.match(/\((\d{3})(?:\s|:)/)?.[1];
   return status ? `provider_http_${status}` : "provider_request_failed";
 }
 
