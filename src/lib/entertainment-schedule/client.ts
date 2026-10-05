@@ -1,7 +1,7 @@
 import "server-only";
 
 import { differenceInMinutes, parseISO } from "date-fns";
-import { resourceByCode } from "@/lib/constants";
+import { RESOURCES, resourceByCode } from "@/lib/constants";
 import { sortReservations } from "@/lib/reservations/map";
 import type { Reservation } from "@/lib/types/reservation";
 import { mergeScheduleReservations } from "./reconcile";
@@ -11,6 +11,10 @@ const FRESH_FOR_MS = 60_000;
 const MAX_CHUNK_DAYS = 31;
 const MAX_TOTAL_RANGE_DAYS = 366;
 const IMPORTED_ID_PREFIX = "tripleseat-";
+const BIG_SHOW_RESOURCE_ID = "private-room-big-show";
+const BIG_SHOW_KARAOKE_RESOURCES = RESOURCES.filter(
+  (resource) => resource.bookingType === "karaoke",
+);
 
 const RESOURCE_CODE_BY_SCHEDULE_ID: Record<string, string> = {
   "private-room-disco-inferno": "DI",
@@ -108,10 +112,30 @@ export function entertainmentScheduleChunks(
   return chunks;
 }
 
-function mapScheduleReservation(row: ScheduleReservation): Reservation | null {
+function normalizedScheduleLabel(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function isBigShowReservation(row: ScheduleReservation): boolean {
+  if (row.resourceId === BIG_SHOW_RESOURCE_ID) return true;
+  const resourceName = normalizedScheduleLabel(row.resourceName ?? "");
+  const category = normalizedScheduleLabel(row.resourceCategory ?? "");
+  return (
+    (resourceName === "big show" || resourceName === "the big show") &&
+    category.includes("private room")
+  );
+}
+
+function scheduleResources(row: ScheduleReservation) {
+  if (isBigShowReservation(row)) return BIG_SHOW_KARAOKE_RESOURCES;
   const resourceCode = RESOURCE_CODE_BY_SCHEDULE_ID[row.resourceId];
   const resource = resourceCode ? resourceByCode(resourceCode) : undefined;
-  if (!resource) return null;
+  return resource ? [resource] : [];
+}
+
+function mapScheduleReservation(row: ScheduleReservation): Reservation[] {
+  const resources = scheduleResources(row);
+  if (resources.length === 0) return [];
 
   const startsAt = parseISO(row.startAt);
   const endsAt = parseISO(row.endAt);
@@ -122,14 +146,15 @@ function mapScheduleReservation(row: ScheduleReservation): Reservation | null {
     Number.isNaN(endsAt.getTime()) ||
     durationMinutes <= 0
   ) {
-    return null;
+    return [];
   }
 
   const updatedAt = row.updatedAt || new Date().toISOString();
-  const reviewNote = row.needsReview ? " Source marked for staff review." : "";
+  const bigShow = isBigShowReservation(row);
+  const bigShowNote = bigShow ? " Big Show reserves all karaoke rooms." : "";
 
-  return {
-    id: `${IMPORTED_ID_PREFIX}${row.id}`,
+  return resources.map((resource) => ({
+    id: `${IMPORTED_ID_PREFIX}${row.id}${bigShow ? `-${resource.code}` : ""}`,
     confirmationCode: `EVENT-${row.eventId}`,
     reservationToken: null,
     resourceCode: resource.code,
@@ -145,7 +170,7 @@ function mapScheduleReservation(row: ScheduleReservation): Reservation | null {
     priceCents: 0,
     paymentStatus: "paid",
     status: "confirmed",
-    notes: `Tripleseat / Event Host reservation.${reviewNote}`,
+    notes: `Tripleseat / Event Host reservation.${bigShowNote}`,
     enteredByEmployeeName: null,
     gotabReference: null,
     gotabTabUuid: null,
@@ -156,7 +181,7 @@ function mapScheduleReservation(row: ScheduleReservation): Reservation | null {
     vipBookingKind: resource.bookingType === "vip" ? "event" : null,
     createdAt: updatedAt,
     updatedAt,
-  };
+  }));
 }
 
 function parsePayload(value: unknown): Reservation[] {
@@ -170,8 +195,7 @@ function parsePayload(value: unknown): Reservation[] {
   }
 
   const mapped = payload.reservations
-    .map((row) => mapScheduleReservation(row))
-    .filter((row): row is Reservation => row !== null);
+    .flatMap((row) => mapScheduleReservation(row));
   const byId = new Map(mapped.map((row) => [row.id, row]));
   return sortReservations([...byId.values()]);
 }

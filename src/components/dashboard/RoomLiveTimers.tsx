@@ -244,40 +244,47 @@ export function RoomLiveTimers({
               className={cn("room-live-card", active && "active")}
             >
               <div className="room-live-card-top">
-                <div>
+                <div className="room-live-title">
                   <p className="room-live-code">{room.resourceCode}</p>
                   <h3>{room.resourceName}</h3>
                 </div>
                 {active ? (
-                  <p className="room-live-countdown" aria-live="polite">
-                    {formatCountdown(liveRemaining)}
-                  </p>
+                  <span className="room-live-state live">Live</span>
                 ) : (
-                  <p className="room-live-idle">Off</p>
+                  <span className="room-live-state">Off</span>
                 )}
               </div>
 
               {active ? (
                 <>
-                  <button
-                    type="button"
-                    className="room-live-guest"
-                    disabled={!active.reservationId}
-                    onClick={() => {
-                      if (active.reservationId) {
-                        onSelectReservation?.(active.reservationId);
-                      }
-                    }}
-                  >
-                    {active.guestName}
-                  </button>
-                  <p className="room-live-pin">
-                    {active.source === "singa_device"
-                      ? "Live in Singa"
-                      : "Room timer running"}
-                  </p>
+                  <div className="room-live-timer-block">
+                    <p className="room-live-countdown" aria-live="polite">
+                      {formatCountdown(liveRemaining)}
+                    </p>
+                    <span>remaining</span>
+                  </div>
+                  <div className="room-live-session-summary">
+                    <button
+                      type="button"
+                      className="room-live-guest"
+                      disabled={!active.reservationId}
+                      onClick={() => {
+                        if (active.reservationId) {
+                          onSelectReservation?.(active.reservationId);
+                        }
+                      }}
+                    >
+                      {active.guestName}
+                    </button>
+                  </div>
                   {active.reservationId ? (
-                    <div className="room-live-actions">
+                    <div className="room-live-actions room-live-active-actions">
+                      <label
+                        className="room-live-control-label"
+                        htmlFor={`room-${room.resourceCode}-adjust-minutes`}
+                      >
+                        Override room
+                      </label>
                       <div className="room-live-adjust-custom">
                         <button
                           type="button"
@@ -302,6 +309,7 @@ export function RoomLiveTimers({
                           step={5}
                           inputMode="numeric"
                           value={adjustValue}
+                          id={`room-${room.resourceCode}-adjust-minutes`}
                           disabled={busyKey !== null}
                           placeholder="Min"
                           aria-label={`Adjust minutes for ${room.resourceName}`}
@@ -329,53 +337,55 @@ export function RoomLiveTimers({
                           <Plus size={14} />
                         </button>
                       </div>
-                      <div className="manager-override-row">
-                        <input
-                          type="password"
-                          inputMode="numeric"
-                          maxLength={4}
-                          value={managerCode}
-                          disabled={busyKey !== null}
-                          placeholder="Manager PIN"
-                          aria-label={`Manager override PIN for ${room.resourceName}`}
-                          onChange={(event) =>
-                            setManagerCodeByRoom((current) => ({
-                              ...current,
-                              [room.resourceCode]: event.target.value,
-                            }))
-                          }
-                        />
+                      <div className="room-live-control-footer">
+                        <div className="manager-override-row">
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={managerCode}
+                            disabled={busyKey !== null}
+                            placeholder="PIN"
+                            aria-label={`Manager override PIN for ${room.resourceName}`}
+                            onChange={(event) =>
+                              setManagerCodeByRoom((current) => ({
+                                ...current,
+                                [room.resourceCode]: event.target.value,
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="btn secondary compact"
+                            disabled={!canAdjust || managerCode.length !== 4}
+                            onClick={() =>
+                              sessionAction(
+                                active.reservationId!,
+                                active.sessionId,
+                                { adjustMinutes, managerCode },
+                                `${room.resourceCode}-override-${adjustMinutes}`,
+                              )
+                            }
+                          >
+                            <ShieldCheck size={13} /> Add
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          className="btn secondary compact"
-                          disabled={!canAdjust || managerCode.length !== 4}
+                          className="btn danger compact room-live-off-button"
+                          disabled={busyKey !== null}
                           onClick={() =>
                             sessionAction(
                               active.reservationId!,
                               active.sessionId,
-                              { adjustMinutes, managerCode },
-                              `${room.resourceCode}-override-${adjustMinutes}`,
+                              { endSession: true },
+                              `${room.resourceCode}-end`,
                             )
                           }
                         >
-                          <ShieldCheck size={14} /> Override +{hasAdjustMinutes ? adjustMinutes : 0}
+                          <Power size={14} /> Off
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        className="btn danger compact"
-                        disabled={busyKey !== null}
-                        onClick={() =>
-                          sessionAction(
-                            active.reservationId!,
-                            active.sessionId,
-                            { endSession: true },
-                            `${room.resourceCode}-end`,
-                          )
-                        }
-                      >
-                        <Power size={14} /> Off
-                      </button>
                     </div>
                   ) : (
                     <div className="room-live-actions">

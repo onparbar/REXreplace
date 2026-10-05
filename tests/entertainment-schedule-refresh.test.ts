@@ -51,6 +51,49 @@ describe("EventHost live refresh", () => {
     expect((await getImportedSchedule("2026-09-17", "2026-09-17", { forceRefresh: true })).reservations).toEqual([]);
   });
 
+  it("does not expose EventHost review flags in staff-facing reservation notes", async () => {
+    const { getImportedSchedule, fetchMock, response, row } = await setup();
+    fetchMock.mockResolvedValue(response([{ ...row, needsReview: true }]));
+
+    const result = await getImportedSchedule("2026-09-17", "2026-09-17");
+
+    expect(result.reservations[0].notes).toBe(
+      "Tripleseat / Event Host reservation.",
+    );
+    expect(result.reservations[0].notes?.toLowerCase()).not.toContain("review");
+  });
+
+  it("expands The Big Show into every karaoke room without blocking either VIP section", async () => {
+    const { getImportedSchedule, fetchMock, response, row } = await setup();
+    fetchMock.mockResolvedValue(response([{
+      ...row,
+      id: "big-show",
+      eventName: "Lexis Nexis",
+      resourceId: "private-room-big-show",
+      resourceName: "The Big Show",
+      resourceCategory: "private-rooms",
+      startAt: "2026-12-16T20:00:00Z",
+      endAt: "2026-12-16T23:00:00Z",
+    }]));
+
+    const result = await getImportedSchedule("2026-12-16", "2026-12-16");
+    expect(result.reservations.map((reservation) => reservation.resourceCode)).toEqual([
+      "DI",
+      "GR",
+      "OR",
+      "P",
+      "RR",
+    ]);
+    expect(new Set(result.reservations.map((reservation) => reservation.id)).size).toBe(5);
+    expect(result.reservations.every((reservation) =>
+      reservation.bookingType === "karaoke" &&
+      reservation.notes?.includes("Big Show reserves all karaoke rooms") === true
+    )).toBe(true);
+    expect(result.reservations.some((reservation) =>
+      reservation.resourceCode === "VIPL" || reservation.resourceCode === "VIPS"
+    )).toBe(false);
+  });
+
   it("reports failures as stale instead of calling cached data current", async () => {
     const { getImportedSchedule, fetchMock } = await setup();
     const first = await getImportedSchedule("2026-09-17", "2026-09-17");

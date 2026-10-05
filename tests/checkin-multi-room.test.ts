@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
+  kioskWaitingLabel,
   readyKioskMatches,
   type KioskReservationMatch,
 } from "@/lib/booking/checkin-shared";
@@ -193,5 +194,35 @@ describe("kiosk multi-room check-in", () => {
     expect(response.status).toBe(400);
     expect(body.error).toBe("At least two rooms must be ready to start together");
     expect(mocks.checkIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("kiosk early check-in messaging", () => {
+  const earlyMatch = match("early", "DI", {
+    startsAt: "2026-10-03T00:00:00.000Z",
+    canCheckIn: false,
+    reason: "Check in from 7:55 PM",
+  });
+
+  it("shows the opening time when check-in is more than five minutes away", () => {
+    expect(
+      kioskWaitingLabel(earlyMatch, Date.parse("2026-10-02T23:40:00.000Z")),
+    ).toBe("You can check in at 7:55 PM");
+  });
+
+  it("counts down the final minutes before check-in", () => {
+    expect(
+      kioskWaitingLabel(earlyMatch, Date.parse("2026-10-02T23:51:30.000Z")),
+    ).toBe("You have 4 more minutes until you can check in");
+  });
+
+  it("preserves non-time reasons such as payment status", () => {
+    const unpaid = match("unpaid", "DI", {
+      canCheckIn: false,
+      reason: "Payment is not complete yet",
+    });
+    expect(kioskWaitingLabel(unpaid, Date.now())).toBe(
+      "Payment is not complete yet",
+    );
   });
 });

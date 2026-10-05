@@ -17,7 +17,7 @@ import {
 } from "@/components/dashboard/HostTimeline";
 import { KaraokeHelpBanner } from "@/components/dashboard/KaraokeHelpBanner";
 import { ReservationPanel } from "@/components/dashboard/ReservationPanel";
-import { RoomCleaningBanner } from "@/components/dashboard/RoomCleaningBanner";
+import { useRoomCleaningAlerts } from "@/components/dashboard/RoomCleaningBanner";
 import { armStaffAlertSound } from "@/components/dashboard/staff-alert-sound";
 import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
 import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
@@ -36,7 +36,11 @@ import {
 import type { RoomLiveSession } from "@/lib/singa/session";
 import type { Reservation } from "@/lib/types/reservation";
 import { cn } from "@/lib/utils";
-import { formatVenueTime, operatingDayInVenue } from "@/lib/venue-time";
+import {
+  formatVenueTime,
+  operatingDayInVenue,
+  todayInVenue,
+} from "@/lib/venue-time";
 
 function matchesFilters(
   r: Reservation,
@@ -146,6 +150,7 @@ export default function StaffSchedulePage() {
   const [moveBusy, setMoveBusy] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveSuccess, setMoveSuccess] = useState<string | null>(null);
+  const roomCleaning = useRoomCleaningAlerts();
   const { reservations, loading, error, demoMode, refetch, scheduleHealth, scheduleFetchedAt } =
     useReservations(dayIso);
 
@@ -427,7 +432,6 @@ export default function StaffSchedulePage() {
         </button>
       </nav>
 
-      <RoomCleaningBanner />
       <KaraokeHelpBanner />
 
       <StaffBookingModal
@@ -524,6 +528,11 @@ export default function StaffSchedulePage() {
                 setHistorySelection(null);
               }}
               onMoveReservation={requestReservationMove}
+              cleaningAlerts={
+                dayIso === todayInVenue() ? roomCleaning.alerts : []
+              }
+              cleaningBusyId={roomCleaning.busyId}
+              onRoomCleaned={roomCleaning.markCleaned}
             />
             <ReservationPanel
               reservation={selected}

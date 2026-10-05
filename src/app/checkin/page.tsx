@@ -28,6 +28,7 @@ import { buildKioskReservationHref } from "@/lib/booking/kiosk-links";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { formatVenueTime, todayInVenue } from "@/lib/venue-time";
 import {
+  kioskWaitingLabel,
   readyKioskMatches,
   type KioskReservationMatch,
 } from "@/lib/booking/checkin-shared";
@@ -91,6 +92,7 @@ export default function KaraokeCheckInPage() {
   const [paymentNotice, setPaymentNotice] = useState<
     "complete" | "processing" | null
   >(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const lookupStageRef = useRef<HTMLElement | null>(null);
   const resultStageRef = useRef<HTMLElement | null>(null);
   const extensionStageRef = useRef<HTMLElement | null>(null);
@@ -114,8 +116,8 @@ export default function KaraokeCheckInPage() {
     return () => window.clearTimeout(timer);
   }, [router]);
 
-  const cleaningWaitActive = Boolean(
-    lookup?.matches.some((match) => match.needsCleaning),
+  const lookupWaitActive = Boolean(
+    lookup?.matches.some((match) => !match.canCheckIn),
   );
   const lookupStageOpen = lookup !== null;
   const resultStageOpen = result !== null;
@@ -150,7 +152,7 @@ export default function KaraokeCheckInPage() {
   }, [extensionAvailabilityChecked, extensionOpen, reservationAction]);
 
   useEffect(() => {
-    if (!lookup?.contact || !cleaningWaitActive) return;
+    if (!lookup?.contact || !lookupWaitActive) return;
     const lookupContact = lookup.contact;
     let active = true;
     const refresh = async () => {
@@ -192,7 +194,13 @@ export default function KaraokeCheckInPage() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [cleaningWaitActive, lookup?.contact]);
+  }, [lookup?.contact, lookupWaitActive]);
+
+  useEffect(() => {
+    if (!lookupWaitActive) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [lookupWaitActive]);
 
   function bookNowHref() {
     const nextContact = lookup?.contact ?? contact.trim();
@@ -250,6 +258,7 @@ export default function KaraokeCheckInPage() {
       return;
     }
 
+    setNowMs(Date.now());
     setLookup({
       contact: body.contact ?? contact.trim(),
       matches: body.matches ?? [],
@@ -615,9 +624,11 @@ export default function KaraokeCheckInPage() {
                             {formatTimeRange(match.startsAt, match.endsAt)}
                           </p>
                         </div>
-                        <p className="checkin-match-status">
-                          {match.reason}
-                        </p>
+                        {(match.canCheckIn || match.needsCleaning) && (
+                          <p className="checkin-match-status">
+                            {match.reason}
+                          </p>
+                        )}
                         {match.needsCleaning ? (
                           <button
                             type="button"
@@ -635,7 +646,7 @@ export default function KaraokeCheckInPage() {
                                 ? "Alerting staff..."
                                 : "Room needs cleaned - alert staff"}
                           </button>
-                        ) : (
+                        ) : match.canCheckIn ? (
                           <button
                             type="button"
                             className="customer-cta"
@@ -648,9 +659,17 @@ export default function KaraokeCheckInPage() {
                           >
                             {startingId === match.id
                               ? "Starting my room..."
-                              : match.canCheckIn
-                                ? "Start my room"
-                                : "Not ready yet"}
+                              : "Start my room"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="checkin-waiting-cta"
+                            disabled
+                            aria-live="polite"
+                          >
+                            <Clock3 size={28} aria-hidden />
+                            <span>{kioskWaitingLabel(match, nowMs)}</span>
                           </button>
                         )}
                       </article>
@@ -668,12 +687,6 @@ export default function KaraokeCheckInPage() {
               )}
 
               <div className="checkin-actions">
-                <a
-                  className="customer-cta checkin-link-button"
-                  href={bookNowHref()}
-                >
-                  Book a karaoke room
-                </a>
                 <button
                   type="button"
                   className="checkin-secondary"

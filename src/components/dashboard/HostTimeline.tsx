@@ -14,8 +14,13 @@ import {
   format,
   parseISO,
 } from "date-fns";
-import { Monitor, Users } from "lucide-react";
+import { BellRing, Check, Monitor, Users } from "lucide-react";
 import { RESOURCES } from "@/lib/constants";
+import { formatCountdown } from "@/lib/format";
+import {
+  cleaningCountdownSeconds,
+  type RoomCleaningAlert,
+} from "@/lib/room-cleaning-shared";
 import {
   canStaffDragReservation,
   canStaffDropReservationInResource,
@@ -49,6 +54,9 @@ type Props = {
     durationHours: number;
   }) => void;
   onMoveReservation?: (move: TimelineMoveRequest) => void;
+  cleaningAlerts?: RoomCleaningAlert[];
+  cleaningBusyId?: string | null;
+  onRoomCleaned?: (alertId: string) => Promise<void>;
 };
 
 export type TimelineMoveRequest = {
@@ -106,6 +114,9 @@ export function HostTimeline({
   onSelect,
   onCreateSlot,
   onMoveReservation,
+  cleaningAlerts = [],
+  cleaningBusyId = null,
+  onRoomCleaned,
 }: Props) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -136,9 +147,17 @@ export function HostTimeline({
     : null;
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    const timer = window.setInterval(
+      () => setNowMs(Date.now()),
+      cleaningAlerts.length > 0 ? 1_000 : 60_000,
+    );
     return () => window.clearInterval(timer);
-  }, []);
+  }, [cleaningAlerts.length]);
+
+  const cleaningByResource = new Map(
+    cleaningAlerts.map((alert) => [alert.resourceCode, alert]),
+  );
+  const cleaningResourceCodes = new Set(cleaningByResource.keys());
 
   const draggingReservation = draggingId
     ? (reservations.find((reservation) => reservation.id === draggingId) ?? null)
@@ -160,6 +179,7 @@ export function HostTimeline({
       !onMoveReservation ||
       event.button !== 0 ||
       !event.isPrimary ||
+      cleaningResourceCodes.has(reservation.resourceCode) ||
       !canStaffDragReservation(reservation, now)
     ) {
       return;
@@ -209,6 +229,7 @@ export function HostTimeline({
       !reservation ||
       !track ||
       !targetResourceCode ||
+      cleaningResourceCodes.has(targetResourceCode) ||
       !canStaffDropReservationInResource(reservation, targetResourceCode)
     ) {
       dropPreviewRef.current = null;
@@ -286,7 +307,7 @@ export function HostTimeline({
     event: MouseEvent<HTMLDivElement>,
     resourceCode: string,
   ) {
-    if (!onCreateSlot) return;
+    if (!onCreateSlot || cleaningResourceCodes.has(resourceCode)) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(".booking-block")) return;
 
@@ -353,16 +374,30 @@ export function HostTimeline({
         {RESOURCES.map((resource) => {
           const events = byResource.get(resource.code) ?? [];
           const { lanes, count: laneCount } = timelineLanes(events);
+          const cleaningAlert = cleaningByResource.get(resource.code) ?? null;
+          const cleaningSeconds = cleaningAlert
+            ? cleaningCountdownSeconds(cleaningAlert, nowMs)
+            : 0;
+          const cleaningTimer = formatCountdown(Math.abs(cleaningSeconds));
           return (
             <div
               key={resource.code}
-              className={cn("timeline-row", events.length > 0 && "has-events")}
+              className={cn(
+                "timeline-row",
+                events.length > 0 && "has-events",
+                cleaningAlert && "needs-cleaning",
+                cleaningAlert?.guestReadyAt && "guest-ready",
+              )}
             >
               <div className="timeline-room-col">
                 <div className="room-title-line">
                   <span className="room-code">{resource.code}</span>
                   <span className="room-count">
-                    {events.length > 0 ? events.length : "open"}
+                    {cleaningAlert
+                      ? "cleaning"
+                      : events.length > 0
+                        ? events.length
+                        : "open"}
                   </span>
                 </div>
                 <span className="room-name">{resource.name}</span>
@@ -376,18 +411,20 @@ export function HostTimeline({
               <div
                 className={cn(
                   "timeline-track",
-                  onCreateSlot && "clickable",
+                  onCreateSlot && !cleaningAlert && "clickable",
                   draggingReservation &&
+                    !cleaningAlert &&
                     canStaffDropReservationInResource(
                       draggingReservation,
                       resource.code,
                     ) &&
                     "drop-eligible",
                   draggingReservation &&
-                    !canStaffDropReservationInResource(
-                      draggingReservation,
-                      resource.code,
-                    ) &&
+                    (Boolean(cleaningAlert) ||
+                      !canStaffDropReservationInResource(
+                        draggingReservation,
+                        resource.code,
+                      )) &&
                     "drop-locked",
                   hoveredResourceCode === resource.code &&
                     dropPreview?.resourceCode === resource.code &&
@@ -395,7 +432,11 @@ export function HostTimeline({
                 )}
                 data-resource-code={resource.code}
                 style={{ height: `${laneCount * 44}px` }}
-                title={`Click an open hour to add a paid booking for ${resource.name}`}
+                title={
+                  cleaningAlert
+                    ? `${resource.name} is locked until staff confirms it is clean`
+                    : `Click an open hour to add a paid booking for ${resource.name}`
+                }
                 onClick={(event) => createSlotFromClick(event, resource.code)}
               >
                 {nowLeft !== null && (
@@ -427,6 +468,7 @@ export function HostTimeline({
                   const isEnded = ends <= now;
                   const canDrag =
                     Boolean(onMoveReservation) &&
+                    !cleaningResourceCodes.has(ev.resourceCode) &&
                     canStaffDragReservation(ev, now);
                   const status =
                     isExternalLive
@@ -502,6 +544,40 @@ export function HostTimeline({
                     </button>
                   );
                 })}
+                {cleaningAlert && (
+                  <div
+                    className="timeline-cleaning-lock"
+                    role="alert"
+                    aria-label={`${resource.name} needs cleaning`}
+                  >
+                    <BellRing size={20} aria-hidden />
+                    <div className="timeline-cleaning-copy">
+                      <strong>
+                        {cleaningAlert.guestReadyAt
+                          ? "Guest waiting - room needs cleaned"
+                          : "Room needs cleaned"}
+                      </strong>
+                      <span>
+                        {cleaningSeconds <= 0
+                          ? `${cleaningTimer} overdue`
+                          : `${cleaningTimer} remaining`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={cleaningBusyId !== null}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void onRoomCleaned?.(cleaningAlert.id);
+                      }}
+                    >
+                      <Check size={16} aria-hidden />
+                      {cleaningBusyId === cleaningAlert.id
+                        ? "Saving..."
+                        : "Room cleaned"}
+                    </button>
+                  </div>
+                )}
                 {draggingReservation &&
                   dropPreview?.resourceCode === resource.code && (
                     <div
@@ -551,10 +627,6 @@ export function HostTimeline({
         })}
       </div>
 
-      <p className="timeline-hint">
-        Paid board - {formatVenueTime(anchor)}-{formatVenueTime(addMinutes(anchor, totalMinutes))}.
-        Drag upcoming bookings to change time; VIP bookings can also move between VIP 1 and VIP 2.
-      </p>
     </div>
   );
 }

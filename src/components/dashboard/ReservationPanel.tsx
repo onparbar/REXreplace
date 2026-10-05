@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { differenceInMinutes, format, parseISO } from "date-fns";
 import { CalendarClock, Minus, Plus, Power, ShieldCheck, Trash2, X } from "lucide-react";
 import { StaffTimeEditor } from "./StaffTimeEditor";
@@ -56,6 +56,7 @@ export function ReservationPanel({
   const [managerCode, setManagerCode] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [editingTime, setEditingTime] = useState<Reservation | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
 
   const loadSinga = useCallback(async () => {
     if (!reservation) return;
@@ -78,6 +79,17 @@ export function ReservationPanel({
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!reservation) return;
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || panelRef.current?.contains(target)) return;
+      onClose();
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
+  }, [onClose, reservation]);
 
   if (!reservation) return null;
 
@@ -201,7 +213,10 @@ export function ReservationPanel({
   }
 
   return (
-    <aside className={cn("reservation-panel", reservation && "open")}>
+    <aside
+      ref={panelRef}
+      className={cn("reservation-panel", reservation && "open")}
+    >
       {editingTime?.id === reservation.id && <StaffTimeEditor reservation={editingTime} onClose={() => setEditingTime(null)} onSaved={(updated) => { onUpdated(); onTimesEdited?.(updated); }} />}
       <div className="panel-header">
         <div>
