@@ -511,7 +511,7 @@ export default function StaffSchedulePage() {
             roomsInUse={roomsInUse}
           />
 
-          <div className="dashboard-main">
+          <div className="dashboard-main dashboard-main-schedule">
             <HostTimeline
               day={day}
               reservations={timelineReservations}
