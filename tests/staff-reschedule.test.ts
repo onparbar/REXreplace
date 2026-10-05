@@ -76,7 +76,7 @@ describe("staff calendar rescheduling", () => {
     });
   });
 
-  it("locks imported, active, ended, unpaid, and already-started blocks", () => {
+  it("locks imported, ended, unpaid, and unstarted past blocks but allows live karaoke transfers", () => {
     const upcoming = reservation();
     expect(canStaffDragReservation(upcoming, NOW)).toBe(true);
     expect(
@@ -90,7 +90,7 @@ describe("staff calendar rescheduling", () => {
         reservation({ status: "checked_in" }),
         NOW,
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       canStaffDragReservation(
         reservation({ paymentStatus: "pending" }),
@@ -103,6 +103,20 @@ describe("staff calendar rescheduling", () => {
         NOW,
       ),
     ).toBe(false);
+  });
+
+  it("moves live karaoke across rooms without changing original times, duration, or allowing a VIP", () => {
+    const now = new Date("2026-08-15T22:15:00Z");
+    const booking = reservation({ resourceCode: "P", status: "checked_in" });
+    expect(canStaffDragReservation(booking, now)).toBe(true);
+    expect(canStaffDropReservationInResource(booking, "GR")).toBe(true);
+    const plan = buildStaffReschedulePlan(booking, { resourceCode: "GR", startsAt: booking.startsAt }, now);
+    expect(plan).toMatchObject({ resourceCode: "GR", startsAt: booking.startsAt, endsAt: booking.endsAt, durationMinutes: 60 });
+    expect(() => buildStaffReschedulePlan(booking, { resourceCode: "GR", startsAt: "2026-08-15T22:30:00Z" }, now)).toThrow("original reservation times");
+    expect(() => buildStaffReschedulePlan(booking, { resourceCode: "VIPS", startsAt: booking.startsAt }, now)).toThrow("another karaoke room");
+    expect(() => buildStaffReschedulePlan({ ...booking, partySize: 14 }, { resourceCode: "RR", startsAt: booking.startsAt }, now)).toThrow("party size");
+    expect(canStaffDragReservation({ ...booking, endsAt: now.toISOString() }, now)).toBe(false);
+    expect(canStaffDragReservation({ ...booking, bookingType: "vip" }, now)).toBe(false);
   });
 
   it("rejects off-grid, cross-day, after-hours, and late-kitchen moves", () => {

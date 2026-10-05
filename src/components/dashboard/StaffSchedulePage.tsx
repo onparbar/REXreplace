@@ -352,6 +352,7 @@ export default function StaffSchedulePage() {
         `${body.reservation.guestName} moved to ${body.reservation.resourceName}, ${formatVenueTime(body.reservation.startsAt)}-${formatVenueTime(body.reservation.endsAt)}.`,
       );
       await refetch();
+      await loadLiveRooms();
     } catch (moveFailure) {
       setMoveError(
         moveFailure instanceof Error
@@ -361,7 +362,7 @@ export default function StaffSchedulePage() {
     } finally {
       setMoveBusy(false);
     }
-  }, [pendingMove, refetch]);
+  }, [pendingMove, refetch, loadLiveRooms]);
 
   useEffect(() => {
     if (!moveSuccess) return;

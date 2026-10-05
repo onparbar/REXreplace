@@ -17,6 +17,7 @@ import {
 } from "@/lib/reservations/demo-store";
 import {
   buildStaffReschedulePlan,
+  isLiveKaraokeTransfer,
   StaffRescheduleValidationError,
   type StaffRescheduleInput,
 } from "@/lib/reservations/staff-reschedule";
@@ -30,6 +31,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { fetchReservationsForVenueDay } from "@/lib/supabase/reservation-queries";
 import type { Reservation } from "@/lib/types/reservation";
+import { transferLiveSingaReservation } from "@/lib/singa/live-transfer";
+import { listRoomCleaningAlerts } from "@/lib/room-cleaning";
 
 export class StaffRescheduleRequestError extends Error {
   constructor(
@@ -144,6 +147,10 @@ export async function rescheduleStaffReservation(
   }
 
   const existing = await loadConflictsForDay(plan.operatingDay);
+  const liveTransfer = isLiveKaraokeTransfer(reservation);
+  if (liveTransfer && (await listRoomCleaningAlerts()).some((alert) => alert.resourceCode === plan.resourceCode)) {
+    throw new StaffRescheduleRequestError("The destination room needs cleaning. Mark it cleaned before transferring this guest.", 409);
+  }
   const proposed = {
     ...reservation,
     resourceCode: plan.resourceCode,
@@ -163,7 +170,7 @@ export async function rescheduleStaffReservation(
     overlapsExisting(
       reconciled,
       plan.resourceCode,
-      plan.startsAt,
+      liveTransfer ? new Date().toISOString() : plan.startsAt,
       plan.endsAt,
       reservation.id,
     )
@@ -172,6 +179,14 @@ export async function rescheduleStaffReservation(
       "That move conflicts with another reservation or its 20-minute room reset",
       409,
     );
+  }
+
+  if (liveTransfer) {
+    try {
+      return await transferLiveSingaReservation(reservation, plan.resourceCode);
+    } catch (error) {
+      throw new StaffRescheduleRequestError(error instanceof Error ? error.message : "Could not transfer the live room", 409);
+    }
   }
 
   if (!isSupabaseConfigured()) {

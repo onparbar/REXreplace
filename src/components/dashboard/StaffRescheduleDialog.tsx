@@ -6,6 +6,7 @@ import { ArrowRight, X } from "lucide-react";
 import { resourceByCode } from "@/lib/constants";
 import type { Reservation } from "@/lib/types/reservation";
 import { formatVenueTime } from "@/lib/venue-time";
+import { isLiveKaraokeTransfer } from "@/lib/reservations/staff-reschedule";
 
 type Props = {
   reservation: Reservation;
@@ -34,6 +35,7 @@ export function StaffRescheduleDialog({
   onCancel,
   onConfirm,
 }: Props) {
+  const liveTransfer = isLiveKaraokeTransfer(reservation);
   const targetResource = resourceByCode(targetResourceCode);
   const targetEndsAt = editedEndsAt ?? addMinutes(
     parseISO(targetStartsAt),
@@ -65,7 +67,7 @@ export function StaffRescheduleDialog({
         <div className="staff-modal-header">
           <div>
             <p className="panel-kicker">Schedule edit</p>
-            <h2 id="staff-reschedule-title">Confirm new time</h2>
+            <h2 id="staff-reschedule-title">{liveTransfer ? "Confirm room transfer" : "Confirm new time"}</h2>
             <p>
               Move <strong>{reservation.guestName}</strong> before updating the
               staff calendar.
@@ -97,7 +99,7 @@ export function StaffRescheduleDialog({
         </div>
 
         <p className="staff-reschedule-note">
-          {editedEndsAt ? "This changes the reservation window only. Collected payment, guest details and VIP package selections stay the same." : "Booking length, payment, guest details, and VIP package selections will stay the same."} The 20-minute room reset and current EventHost schedule are checked again when
+          {liveTransfer ? "The old room will stop and the new room will start with only the time remaining, ending at the original reservation end time. Payment stays unchanged. The old room will need cleaning." : editedEndsAt ? "This changes the reservation window only. Collected payment, guest details and VIP package selections stay the same." : "Booking length, payment, guest details, and VIP package selections will stay the same."} The 20-minute room reset and current EventHost schedule are checked again when
           you confirm.
         </p>
 
@@ -110,7 +112,7 @@ export function StaffRescheduleDialog({
             onClick={onCancel}
             disabled={busy}
           >
-            Keep current time
+            {liveTransfer ? "Keep current room" : "Keep current time"}
           </button>
           <button
             type="button"
@@ -118,7 +120,7 @@ export function StaffRescheduleDialog({
             onClick={onConfirm}
             disabled={busy}
           >
-            {busy ? "Checking availability..." : "Confirm change"}
+            {busy ? (liveTransfer ? "Transferring room..." : "Checking availability...") : liveTransfer ? "Transfer room" : "Confirm change"}
           </button>
         </div>
       </div>

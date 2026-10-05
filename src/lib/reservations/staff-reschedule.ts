@@ -33,10 +33,17 @@ function isLocalReservation(reservation: Reservation): boolean {
   );
 }
 
+export function isLiveKaraokeTransfer(reservation: Reservation, now = new Date()): boolean {
+  return isLocalReservation(reservation) && reservation.bookingType === "karaoke" &&
+    reservation.paymentStatus === "paid" && reservation.status === "checked_in" &&
+    parseISO(reservation.endsAt) > now;
+}
+
 export function canStaffDragReservation(
   reservation: Reservation,
   now = new Date(),
 ): boolean {
+  if (isLiveKaraokeTransfer(reservation, now)) return true;
   return (
     isLocalReservation(reservation) &&
     reservation.paymentStatus === "paid" &&
@@ -52,7 +59,7 @@ export function canStaffDropReservationInResource(
   const target = resourceByCode(resourceCode);
   if (!target || target.bookingType !== reservation.bookingType) return false;
   if (reservation.bookingType === "karaoke") {
-    return target.code === reservation.resourceCode;
+    return target.code === reservation.resourceCode || reservation.status === "checked_in";
   }
   return target.bookingType === "vip";
 }
@@ -71,6 +78,22 @@ export function buildStaffReschedulePlan(
     throw new StaffRescheduleValidationError(
       "Only paid reservations can be moved",
     );
+  }
+  if (isLiveKaraokeTransfer(reservation, now)) {
+    const resource = resourceByCode(input.resourceCode.trim());
+    if (!resource || resource.bookingType !== "karaoke") {
+      throw new StaffRescheduleValidationError("A running karaoke booking can only move to another karaoke room");
+    }
+    if (Date.parse(input.startsAt) !== Date.parse(reservation.startsAt) ||
+      (input.endsAt !== undefined && Date.parse(input.endsAt) !== Date.parse(reservation.endsAt))) {
+      throw new StaffRescheduleValidationError("A running room transfer keeps the original reservation times");
+    }
+    if (reservation.partySize > resource.capacityMax || reservation.partySize < resource.capacityMin) {
+      throw new StaffRescheduleValidationError(`${resource.name} does not fit this party size`);
+    }
+    return { resource, resourceCode: resource.code, startsAt: reservation.startsAt,
+      endsAt: reservation.endsAt, durationMinutes: reservation.durationMinutes,
+      operatingDay: operatingDayInVenue(reservation.startsAt) };
   }
   if (reservation.status !== "confirmed") {
     throw new StaffRescheduleValidationError(

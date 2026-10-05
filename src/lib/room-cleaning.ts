@@ -216,6 +216,7 @@ async function ensureStoredCleaningAlerts(now: Date): Promise<void> {
   if (activeError) throw new Error(activeError.message);
 
   for (const row of (activeRows ?? []) as CleaningEventRow[]) {
+    if (row.payload && typeof row.payload === "object" && "roomTransferId" in row.payload) continue;
     const alert = parseAlert(row);
     if (!alert) continue;
     const current = currentById.get(alert.sourceReservationId);

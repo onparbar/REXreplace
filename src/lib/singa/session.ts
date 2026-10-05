@@ -31,6 +31,7 @@ import {
 import { isSingaConfigured } from "./config";
 import { isSessionLive } from "./session-utils";
 import { reservationDayInVenue } from "@/lib/venue-time";
+import { assertRoomNotTransferring } from "./live-transfer";
 
 export type RoomLiveSession = {
   resourceCode: string;
@@ -144,9 +145,11 @@ function activeDeviceSession(
     : null;
 }
 
-async function resolveSingaDeviceForRoom(
+export async function resolveSingaDeviceForRoom(
   resourceCode: string,
+  options?: { transfer: boolean },
 ): Promise<SingaTimerDevice> {
+  if (!options?.transfer) await assertRoomNotTransferring(resourceCode);
   const devices = await listSingaTimerDevices();
   const configured = configuredDeviceId(resourceCode);
   if (configured) {

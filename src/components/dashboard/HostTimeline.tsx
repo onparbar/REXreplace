@@ -24,6 +24,7 @@ import {
 import {
   canStaffDragReservation,
   canStaffDropReservationInResource,
+  isLiveKaraokeTransfer,
   STAFF_RESCHEDULE_STEP_MINUTES,
 } from "@/lib/reservations/staff-reschedule";
 import { legacyRexVipSelectionLabel } from "@/lib/reservations/history";
@@ -252,7 +253,7 @@ export function HostTimeline({
     const snappedMinutes = Math.round(
       rawMinutes / STAFF_RESCHEDULE_STEP_MINUTES,
     ) * STAFF_RESCHEDULE_STEP_MINUTES;
-    const startsAt = addMinutes(
+    const startsAt = isLiveKaraokeTransfer(reservation, new Date()) ? reservation.startsAt : addMinutes(
       anchor,
       Math.max(0, Math.min(maxStartMinutes, snappedMinutes)),
     ).toISOString();
