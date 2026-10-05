@@ -7969,27 +7969,48 @@ body:has(.customer-shell-room-rr) {
   gap: 0.85rem;
   width: 100%;
   min-height: 104px;
-  margin-top: 0.9rem;
   padding: 1.2rem 1.4rem;
-  border: 2px solid #f7d34b;
+  border: 2px solid #a18f45;
   border-radius: 8px;
-  background: #f7d34b;
-  color: #17130a;
-  box-shadow: 0 10px 28px rgb(247 211 75 / 0.22);
-  font: inherit;
+  background: #c6b25b;
+  color: #211d0f;
+  box-shadow: 0 6px 18px rgb(198 178 91 / 0.12);
   font-size: 1.15rem;
   font-weight: 900;
   line-height: 1.25;
   text-align: center;
 }
 
-.checkin-waiting-cta:disabled {
-  cursor: default;
-  opacity: 1;
+.checkin-waiting-state {
+  margin-top: 1rem;
+}
+
+.checkin-waiting-label {
+  margin: 0 0 0.65rem;
+  color: #f4f4f4;
+  font-size: 1.05rem;
+  font-weight: 850;
+  text-align: center;
 }
 
 .checkin-waiting-cta svg {
   flex: 0 0 auto;
+}
+
+.checkin-page.checkin-page-stage-active.checkin-page-waiting {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: clamp(1.5rem, 3vh, 3rem);
+}
+
+.checkin-page-waiting .checkin-help {
+  margin-top: auto;
+  padding-top: clamp(5rem, 14vh, 12rem);
+}
+
+.checkin-page-waiting .checkin-extension {
+  margin-top: 0.75rem;
 }
 
 .checkin-note {
@@ -8732,6 +8753,11 @@ body:has(.customer-shell-room-rr) {
     min-height: clamp(108px, 9vh, 140px);
     padding: 1.4rem 1.75rem;
     font-size: clamp(1.35rem, 2.1vw, 1.7rem);
+  }
+
+  .checkin-waiting-label {
+    margin-bottom: 0.85rem;
+    font-size: clamp(1.2rem, 1.9vw, 1.5rem);
   }
 
   .checkin-waiting-cta svg {

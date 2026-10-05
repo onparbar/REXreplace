@@ -485,10 +485,17 @@ export default function KaraokeCheckInPage() {
   const readyMatches = readyKioskMatches(lookup?.matches ?? []);
   const initialKioskView = !lookup && !primaryResult && !extensionOpen;
   const focusedKioskStage = Boolean(lookup || primaryResult || extensionOpen);
+  const waitingForCheckIn = Boolean(
+    lookup?.matches.length &&
+      readyMatches.length === 0 &&
+      lookup.matches.some(
+        (match) => !match.canCheckIn && !match.needsCleaning,
+      ),
+  );
 
   return (
     <div
-      className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}${focusedKioskStage ? " checkin-page-stage-active" : ""}`}
+      className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}${focusedKioskStage ? " checkin-page-stage-active" : ""}${waitingForCheckIn ? " checkin-page-waiting" : ""}`}
     >
       {!initialKioskView && (
         <button
@@ -662,15 +669,19 @@ export default function KaraokeCheckInPage() {
                               : "Start my room"}
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            className="checkin-waiting-cta"
-                            disabled
-                            aria-live="polite"
-                          >
-                            <Clock3 size={28} aria-hidden />
-                            <span>{kioskWaitingLabel(match, nowMs)}</span>
-                          </button>
+                          <div className="checkin-waiting-state">
+                            <p className="checkin-waiting-label">
+                              Room not ready yet
+                            </p>
+                            <div
+                              className="checkin-waiting-cta"
+                              role="status"
+                              aria-live="polite"
+                            >
+                              <Clock3 size={28} aria-hidden />
+                              <span>{kioskWaitingLabel(match, nowMs)}</span>
+                            </div>
+                          </div>
                         )}
                       </article>
                     ))}
