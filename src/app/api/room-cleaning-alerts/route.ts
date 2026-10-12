@@ -12,6 +12,7 @@ import {
 } from "@/lib/room-cleaning";
 import { requireStaffApi } from "@/lib/staff-request";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { readStaffSession, STAFF_AUTH_COOKIE } from "@/lib/staff-auth";
 
 export async function GET(request: NextRequest) {
   const unauthorized = await requireStaffApi(request);
@@ -100,13 +101,15 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const unauthorized = await requireStaffApi(request);
   if (unauthorized) return unauthorized;
+  const employee = await readStaffSession(request.cookies.get(STAFF_AUTH_COOKIE)?.value);
+  if (!employee) return NextResponse.json({ error: "Employee sign-in required" }, { status: 401 });
   const id = request.nextUrl.searchParams.get("id")?.trim();
   if (!id) {
     return NextResponse.json({ error: "Cleaning alert id required" }, { status: 400 });
   }
 
   try {
-    await markRoomCleaned(id);
+    await markRoomCleaned(id, employee.name);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return NextResponse.json(

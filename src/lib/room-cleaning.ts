@@ -22,6 +22,7 @@ import {
   ROOM_CLEANING_MINUTES,
   type RoomCleaningAlert,
 } from "@/lib/room-cleaning-shared";
+import type { CleaningLogEntry } from "@/lib/cleaning-history";
 
 export type { RoomCleaningAlert } from "@/lib/room-cleaning-shared";
 
@@ -42,6 +43,7 @@ type DemoCleaningEvent = {
 };
 
 const demoCleaningEvents = new Map<string, DemoCleaningEvent>();
+const demoCleaningLog: CleaningLogEntry[] = [];
 
 function previousDay(dayIso: string): string {
   const date = new Date(`${dayIso}T12:00:00Z`);
@@ -367,11 +369,15 @@ export async function activeCleaningAlertForReservation(
     : null;
 }
 
-export async function markRoomCleaned(alertId: string): Promise<void> {
+export async function markRoomCleaned(alertId: string, employeeName: string): Promise<void> {
+  if (employeeName.trim().length < 2) throw new Error("Employee sign-in required");
   const cleanedAt = new Date().toISOString();
   if (!isSupabaseConfigured()) {
     const event = demoCleaningEvents.get(alertId);
-    if (!event) return;
+    if (!event || event.processedAt) return;
+    const latest = latestCleaningAlertsByRoom([...demoCleaningEvents.values()].filter((row) => !row.processedAt).map((row) => row.alert)).get(event.alert.resourceCode);
+    if (latest?.endedAt !== event.alert.endedAt) throw new Error("Room cleaning alert changed. Refresh and try again.");
+    demoCleaningLog.push({ id: crypto.randomUUID(), resourceCode: event.alert.resourceCode, employeeName, endedAt: event.alert.endedAt, guestReadyAt: event.alert.guestReadyAt, cleanedAt });
     for (const candidate of demoCleaningEvents.values()) {
       if (candidate.alert.resourceCode === event.alert.resourceCode) {
         candidate.processedAt = cleanedAt;
@@ -380,23 +386,22 @@ export async function markRoomCleaned(alertId: string): Promise<void> {
     return;
   }
 
-  const supabase = createAdminClient();
-  const { data, error: loadError } = await supabase
-    .from("gotab_webhook_events")
-    .select("target_id")
-    .eq("id", alertId)
-    .eq("event_type", EVENT_TYPE)
-    .maybeSingle();
-  if (loadError) throw new Error(loadError.message);
-  if (!data?.target_id) return;
-
-  const { error } = await supabase
-    .from("gotab_webhook_events")
-    .update({ processed_at: cleanedAt, processing_error: null })
-    .eq("event_type", EVENT_TYPE)
-    .eq("target_id", data.target_id)
-    .is("processed_at", null);
+  const { error } = await createAdminClient().rpc("complete_room_cleaning", { p_alert_id: alertId, p_employee_name: employeeName });
   if (error) throw new Error(error.message);
+}
+
+export async function cleaningLogForRange(start: string, endExclusive: string): Promise<CleaningLogEntry[]> {
+  if (!isSupabaseConfigured()) return demoCleaningLog.filter((entry) => entry.cleanedAt >= start && entry.cleanedAt < endExclusive);
+  const rows: CleaningLogEntry[] = [];
+  const db = createAdminClient();
+  for (let offset = 0; offset < 50_000; offset += 1000) {
+    const { data, error } = await db.from("room_cleaning_log").select("*").gte("cleaned_at", start).lt("cleaned_at", endExclusive)
+      .order("cleaned_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + 999);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []).map((row) => ({ id: row.id, resourceCode: row.resource_code, employeeName: row.employee_name, endedAt: row.ended_at, guestReadyAt: row.guest_ready_at, cleanedAt: row.cleaned_at })));
+    if ((data?.length ?? 0) < 1000) return rows;
+  }
+  throw new Error("Choose a shorter date range to load the full cleaning log");
 }
 
 export async function markGuestReadyForCleaning(
@@ -418,12 +423,19 @@ export async function markGuestReadyForCleaning(
     return next;
   }
 
-  const { error } = await createAdminClient()
+  const db = createAdminClient();
+  const { data: current, error: loadError } = await db.from("gotab_webhook_events").select("payload, processed_at").eq("id", alert.id).maybeSingle();
+  if (loadError) throw new Error(loadError.message);
+  const payload = current?.payload && typeof current.payload === "object" ? current.payload : {};
+  if (!current || current.processed_at || payload.endedAt !== alert.endedAt) throw new Error("This room no longer needs a cleaning alert");
+  const { data: updated, error } = await db
     .from("gotab_webhook_events")
-    .update({ payload: eventPayload(next) })
+    .update({ payload: { ...payload, ...eventPayload(next) } })
     .eq("id", alert.id)
     .eq("event_type", EVENT_TYPE)
-    .is("processed_at", null);
+    .is("processed_at", null)
+    .select("id").maybeSingle();
   if (error) throw new Error(error.message);
+  if (!updated) throw new Error("This room no longer needs a cleaning alert");
   return next;
 }

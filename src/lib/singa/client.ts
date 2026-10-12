@@ -1,4 +1,23 @@
 import { getSingaConfig } from "./config";
+import { queueSingaIncident, singaFailureNeedsAlert, type SingaIncident } from "./incident-alert";
+
+async function singaFetch(url: string, init: RequestInit, area: SingaIncident["area"]): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    queueSingaIncident({ area, issue: "network request failed" });
+    throw error;
+  }
+}
+
+async function singaJson<T>(response: Response, area: SingaIncident["area"]): Promise<T> {
+  try {
+    return await response.json() as T;
+  } catch (error) {
+    queueSingaIncident({ area, issue: "unexpected API response" });
+    throw error;
+  }
+}
 
 type SingaTokens = {
   access_token: string;
@@ -34,6 +53,7 @@ function parseTokens(
     | null;
   const payload = envelope?.data ?? envelope;
   if (!payload || typeof payload.access_token !== "string") {
+    queueSingaIncident({ area: "login", issue: "login response changed" });
     throw new Error("Singa login returned no access token");
   }
 
@@ -75,7 +95,7 @@ async function performLogin(): Promise<SingaTokens> {
     headers.Referer = `${legacy.authOrigin}/auth/login`;
   }
 
-  const res = await fetch(legacy.authUrl, {
+  const res = await singaFetch(legacy.authUrl, {
     method: "POST",
     headers,
     body: JSON.stringify(
@@ -91,14 +111,15 @@ async function performLogin(): Promise<SingaTokens> {
             scope: legacy.oauthScope,
           },
     ),
-  });
+  }, "login");
 
   if (!res.ok) {
+    if (singaFailureNeedsAlert(res.status, "/auth/login")) queueSingaIncident({ area: "login", issue: `HTTP ${res.status}` });
     const text = await res.text();
     throw new Error(`Singa login failed (${res.status}): ${text.slice(0, 200)}`);
   }
 
-  cachedTokens = parseTokens(await res.json());
+  cachedTokens = parseTokens(await singaJson(res, "login"));
   return cachedTokens;
 }
 
@@ -121,21 +142,21 @@ async function refreshTokens(tokens: SingaTokens): Promise<SingaTokens> {
     cachedTokens = null;
     return login();
   }
-  const res = await fetch(legacy.authUrl, {
+  const res = await singaFetch(legacy.authUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       grant_type: "refresh_token",
       refresh_token: tokens.refresh_token,
     }),
-  });
+  }, "login");
 
   if (!res.ok) {
     cachedTokens = null;
     return login();
   }
 
-  cachedTokens = parseTokens(await res.json(), tokens.token_type);
+  cachedTokens = parseTokens(await singaJson(res, "login"), tokens.token_type);
   return cachedTokens;
 }
 
@@ -216,12 +237,13 @@ async function singaBusinessRequest<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${cfg.baseUrl.replace(/\/+$/, "")}/v1${path}`, {
+  const res = await singaFetch(`${cfg.baseUrl.replace(/\/+$/, "")}/v1${path}`, {
     ...init,
     headers,
-  });
+  }, "room timers");
 
   if (!res.ok) {
+    if (singaFailureNeedsAlert(res.status, path)) queueSingaIncident({ area: "room timers", issue: `HTTP ${res.status}` });
     const text = await res.text();
     throw new Error(
       `Singa request failed (${res.status} ${path}): ${text.slice(0, 200)}`,
@@ -232,7 +254,7 @@ async function singaBusinessRequest<T>(
     return undefined as T;
   }
 
-  return (await res.json()) as T;
+  return singaJson<T>(res, "room timers");
 }
 
 async function singaRequest<T>(
@@ -254,10 +276,10 @@ async function singaRequest<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`https://${legacy.apiHost}/v1.4${path}`, {
+  const res = await singaFetch(`https://${legacy.apiHost}/v1.4${path}`, {
     ...init,
     headers,
-  });
+  }, "room timers");
 
   if (res.status === 401 && retry) {
     cachedTokens = null;
@@ -265,6 +287,7 @@ async function singaRequest<T>(
   }
 
   if (!res.ok) {
+    if (singaFailureNeedsAlert(res.status, path)) queueSingaIncident({ area: "room timers", issue: `HTTP ${res.status}` });
     const text = await res.text();
     throw new Error(
       `Singa request failed (${res.status} ${path}): ${text.slice(0, 200)}`,
@@ -275,7 +298,7 @@ async function singaRequest<T>(
     return undefined as T;
   }
 
-  return (await res.json()) as T;
+  return singaJson<T>(res, "room timers");
 }
 
 /**
@@ -314,6 +337,7 @@ export async function createSingaCodes(
         : [];
 
   if (!records.length || !records[0]?.code) {
+    queueSingaIncident({ area: "room timers", issue: "code response changed" });
     throw new Error("Singa returned no codes");
   }
 
@@ -330,6 +354,10 @@ export async function listSingaTimerDevices(): Promise<SingaTimerDevice[]> {
         limit: "100",
       }),
     );
+    if (!Array.isArray(data?.items)) {
+      queueSingaIncident({ area: "room timers", issue: "device response changed" });
+      throw new Error("Singa device response format changed");
+    }
     return (data.items ?? []).map(({ active_session, ...device }) => ({
       ...device,
       session: active_session
@@ -341,6 +369,10 @@ export async function listSingaTimerDevices(): Promise<SingaTimerDevice[]> {
   const data = await singaRequest<SingaListResponse<SingaTimerDevice>>(
     "/pro/timer/devices/?page_size=100",
   );
+  if (!Array.isArray(data?.results)) {
+    queueSingaIncident({ area: "room timers", issue: "device response changed" });
+    throw new Error("Singa device response format changed");
+  }
   return data.results ?? [];
 }
 
@@ -364,6 +396,7 @@ export async function createSingaDeviceSession(
     );
     const code = records[0]?.code;
     if (!code) {
+      queueSingaIncident({ area: "room timers", issue: "activation response changed" });
       throw new Error("Singa returned no device activation code");
     }
 
@@ -390,6 +423,7 @@ export async function createSingaDeviceSession(
       : data.data ?? [];
   const code = records[0]?.code;
   if (!code) {
+    queueSingaIncident({ area: "room timers", issue: "activation response changed" });
     throw new Error("Singa returned no device activation code");
   }
 

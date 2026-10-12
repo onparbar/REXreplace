@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { CalendarDays, History, LogOut, Plus } from "lucide-react";
+import { Brush, CalendarDays, History, LogOut, Plus } from "lucide-react";
+import { CleaningHistory } from "@/components/dashboard/CleaningHistory";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
 import { RexHistoryPanel } from "@/components/dashboard/RexHistoryPanel";
 import { isRexHistoryReservation, type RexHistoryReservation } from "@/lib/types/booking-history";
@@ -145,7 +146,7 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
       setSigningOut(false);
     }
   }
-  const [staffTab, setStaffTab] = useState<"schedule" | "history">("schedule");
+  const [staffTab, setStaffTab] = useState<"schedule" | "history" | "cleaning">("schedule");
   const [day, setDay] = useState(() => new Date());
   const dayIso = format(day, "yyyy-MM-dd");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -450,6 +451,9 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
             <History size={16} />
             Bookings
           </button>
+          <button type="button" className={cn("staff-nav-tab", staffTab === "cleaning" && "active")} onClick={() => setStaffTab("cleaning")}>
+            <Brush size={16} /> Cleaning
+          </button>
         </div>
         <button
           type="button"
@@ -469,8 +473,10 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
         </div>
       </nav>
       {signOutError && <p className="form-error" role="alert">{signOutError}</p>}
+      {roomCleaning.error && <p className="form-error" role="alert">{roomCleaning.error}</p>}
 
       <KaraokeHelpBanner />
+      {staffTab === "cleaning" && <CleaningHistory />}
 
       <StaffBookingModal
         open={bookingOpen}

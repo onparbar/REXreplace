@@ -7,6 +7,7 @@ import type { RoomCleaningAlert } from "@/lib/room-cleaning-shared";
 export function useRoomCleaningAlerts() {
   const [alerts, setAlerts] = useState<RoomCleaningAlert[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const seenAlertStates = useRef(new Map<string, string | null>());
 
   const load = useCallback(async () => {
@@ -51,13 +52,16 @@ export function useRoomCleaningAlerts() {
   const markCleaned = useCallback(
     async (alertId: string) => {
       setBusyId(alertId);
+      setError(null);
       try {
         const response = await fetch(
           `/api/room-cleaning-alerts?id=${encodeURIComponent(alertId)}`,
           { method: "DELETE" },
         );
-        if (response.ok) await load();
+        if (!response.ok) throw new Error("Could not record room cleaning. Refresh and try again.");
+        await load();
       } catch {
+        setError("Could not record room cleaning. Refresh and try again.");
         // Keep the calendar row locked so staff can safely retry.
       } finally {
         setBusyId(null);
@@ -66,5 +70,5 @@ export function useRoomCleaningAlerts() {
     [load],
   );
 
-  return { alerts, busyId, markCleaned };
+  return { alerts, busyId, markCleaned, error };
 }
