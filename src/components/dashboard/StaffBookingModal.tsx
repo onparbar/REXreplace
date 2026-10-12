@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { format, setHours, setMinutes } from "date-fns";
 import { X } from "lucide-react";
 import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
@@ -241,6 +242,11 @@ export function StaffBookingModal({
       ? "Create block + start room"
       : "Add paid booking";
 
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useStaffDetailSheet(modalRef, open, () => {
+    if (!submitting) closeModal();
+  }, submitting);
+
   if (!open) return null;
 
   function setResourceSelection(codes: string[]) {
@@ -370,6 +376,7 @@ export function StaffBookingModal({
   }
 
   function closeModal() {
+    if (submitting) return;
     setGuestName("");
     setGuestPhone("");
     setSingaAction("none");
@@ -383,9 +390,11 @@ export function StaffBookingModal({
   return (
     <div className="staff-modal-backdrop" onClick={closeModal}>
       <div
+        ref={modalRef}
         className="staff-modal staff-booking-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
+        aria-modal="true"
         aria-labelledby="staff-booking-title"
       >
         <div className="staff-modal-header">

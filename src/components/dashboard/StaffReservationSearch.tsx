@@ -2,6 +2,7 @@
 
 import { MIN_STAFF_SEARCH_LENGTH } from "@/lib/reservations/staff-search";
 import { bookingHistoryOriginNotes } from "@/lib/reservations/booking-origin";
+import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
 import type { Reservation } from "@/lib/types/reservation";
 import {
   formatVenueTime,
@@ -11,7 +12,7 @@ import {
 
 type SearchReservation = Pick<Reservation,
   "id" | "startsAt" | "notes" | "gotabSyncStatus" | "guestName" |
-  "guestPhone" | "guestEmail" | "resourceName"
+  "guestPhone" | "guestEmail" | "resourceName" | "createdAt"
 >;
 
 type Props<R extends SearchReservation> = {
@@ -130,10 +131,14 @@ export function StaffReservationSearch<R extends SearchReservation>({
                     </span>
                     <span className="staff-search-result-booking">
                       <strong>{reservation.resourceName}</strong>
-                      <span>
+                      <span className="staff-search-date">
+                        <b>Reservation for</b>{" "}
                         {formatResultDate(reservation.startsAt)}
                         {" | "}
                         {formatVenueTime(reservation.startsAt)}
+                      </span>
+                      <span className="staff-search-date">
+                        <b>Booked on</b> {staffBookingDateTime(reservation.createdAt)}
                       </span>
                     </span>
                   </button>

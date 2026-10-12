@@ -267,7 +267,7 @@ function BookingRoomList({
                 <table className="booking-room-table">
                   <thead>
                     <tr>
-                      {dateBasis === "created" && <th>Booked</th>}
+                      <th>Booked on</th>
                       <th>Reservation</th>
                       <th>Time</th>
                       <th>Guest</th>
@@ -287,36 +287,27 @@ function BookingRoomList({
                         )}
                         onClick={() => onSelect(reservation)}
                       >
-                        {dateBasis === "created" && (
-                          <td className="booking-created-at">
-                            <strong>
-                              {bookedDateFormatter.format(
-                                parseISO(reservation.createdAt),
-                              )}
-                            </strong>
-                            <span>
-                              {bookedTimeFormatter.format(
-                                parseISO(reservation.createdAt),
-                              )}
-                            </span>
-                          </td>
-                        )}
-                        <td>
-                          {format(
-                            parseISO(reservation.startsAt),
-                            "EEE MMM d",
-                          )}
+                        <td className="booking-created-at" data-label="Booked on">
+                          <strong>
+                            {bookedDateFormatter.format(parseISO(reservation.createdAt))}
+                          </strong>
+                          <span>
+                            {bookedTimeFormatter.format(parseISO(reservation.createdAt))}
+                          </span>
                         </td>
-                        <td>
+                        <td data-label="Reservation for">
+                          {bookedDateFormatter.format(parseISO(reservation.startsAt))}
+                        </td>
+                        <td data-label="Time">
                           {historyTimeLabel(reservation)}
                         </td>
-                        <td>{reservation.guestName}</td>
-                        <td>
+                        <td data-label="Guest">{reservation.guestName}</td>
+                        <td data-label="Type">
                           {reservation.bookingType === "vip"
                             ? "VIP"
                             : "Karaoke"}
                         </td>
-                        <td className="booking-source-cell">
+                        <td className="booking-source-cell" data-label="Source">
                           <span
                             className={cn(
                               "booking-source-badge",
@@ -327,7 +318,7 @@ function BookingRoomList({
                           </span>
                           <BookingOriginNotes reservation={reservation} />
                         </td>
-                        <td>
+                        <td data-label="VIP add-on">
                           {reservation.bookingType === "vip" ? (
                             isLegacyRexVipBooking(reservation) ? (
                               <LegacyRexVipSelection reservation={reservation} />
@@ -346,8 +337,8 @@ function BookingRoomList({
                             "—"
                           )}
                         </td>
-                        <td>{isRexHistoryReservation(reservation) ? "REX reported paid" : reservation.paymentStatus.replace(/_/g, " ")}</td>
-                        <td>{statusLabel(reservation.status)}</td>
+                        <td data-label="Payment">{isRexHistoryReservation(reservation) ? "REX reported paid" : reservation.paymentStatus.replace(/_/g, " ")}</td>
+                        <td data-label="Status">{statusLabel(reservation.status)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -525,6 +516,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
     () => new Set([historyWeekdayForDate(todayInVenue()).key]),
   );
   const [loading, setLoading] = useState(true);
+  const [showMobileInsights, setShowMobileInsights] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const historyRequest = useRef(0);
   const [typeFilter, setTypeFilter] = useState<"all" | "karaoke" | "vip">("all");
@@ -1103,7 +1095,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                     )}
                     onClick={() => onSelect(reservation)}
                   >
-                    <td className="booking-created-at">
+                    <td className="booking-created-at" data-label="Booked on">
                       <strong>
                         {bookedDateFormatter.format(parseISO(reservation.createdAt))}
                       </strong>
@@ -1111,16 +1103,16 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                         {bookedTimeFormatter.format(parseISO(reservation.createdAt))}
                       </span>
                     </td>
-                    <td>{reservation.guestName}</td>
-                    <td>{reservation.resourceName}</td>
-                    <td>
-                      {format(parseISO(reservation.startsAt), "EEE, MMM d")}
+                    <td data-label="Guest">{reservation.guestName}</td>
+                    <td data-label="Room">{reservation.resourceName}</td>
+                    <td data-label="Reservation for">
+                      {bookedDateFormatter.format(parseISO(reservation.startsAt))}
                     </td>
-                    <td>
+                    <td data-label="Time">
                       {historyTimeLabel(reservation)}
                     </td>
-                    <td>{durationLabel(reservation.durationMinutes)}</td>
-                    <td className="booking-source-cell">
+                    <td data-label="Length">{durationLabel(reservation.durationMinutes)}</td>
+                    <td className="booking-source-cell" data-label="Source">
                       <span
                         className={cn(
                           "booking-source-badge",
@@ -1132,7 +1124,7 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
                       <BookingOriginNotes reservation={reservation} />
                       <LegacyRexVipSelection reservation={reservation} />
                     </td>
-                    <td>{statusLabel(reservation.status)}</td>
+                    <td data-label="Status">{statusLabel(reservation.status)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1244,11 +1236,16 @@ export function BookingHistory({ selectedId, onSelect }: Props) {
       )}
 
       {!loading && (
+        <div className={cn("staff-history-insights-wrap", showMobileInsights && "mobile-insights-open")}>
+        <button type="button" className="staff-mobile-insights-toggle" aria-expanded={showMobileInsights} aria-controls="staff-history-performance" onClick={() => setShowMobileInsights((current) => !current)}>Performance snapshot <ChevronDown size={18} /></button>
+        <div id="staff-history-performance">
         <BookingHistoryInsights
           dateBasis={dateBasis}
           weekdayMetrics={weekdayMetrics}
           roomMetrics={roomMetrics}
         />
+        </div>
+        </div>
       )}
     </section>
   );

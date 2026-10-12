@@ -1,6 +1,8 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useRef } from "react";
+import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { formatMoney } from "@/lib/format";
 import type { RexHistoryReservation } from "@/lib/types/booking-history";
 import { formatVenueTime } from "@/lib/venue-time";
@@ -9,11 +11,15 @@ export function RexHistoryPanel({ reservation, onClose }: {
   reservation: RexHistoryReservation;
   onClose: () => void;
 }) {
+  const panelRef = useRef<HTMLElement | null>(null);
+  const mobileSheet = useStaffDetailSheet(panelRef, true, onClose);
   const archive = reservation.rexArchive;
   const original = archive.sourceRecords[0];
   const money = (cents: number | null) => cents === null ? "Not recorded" : formatMoney(cents);
   return (
-    <aside className="reservation-panel open rex-history-panel" aria-label="REX reservation details">
+    <>
+    <div className="staff-detail-scrim" aria-hidden="true" />
+    <aside ref={panelRef} className="reservation-panel open rex-history-panel" role={mobileSheet ? "dialog" : undefined} aria-modal={mobileSheet ? true : undefined} aria-label="REX reservation details">
       <div className="panel-header">
         <div>
           <p className="panel-kicker">REX archive - {reservation.resourceName}</p>
@@ -23,8 +29,8 @@ export function RexHistoryPanel({ reservation, onClose }: {
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close REX details"><X size={20} /></button>
       </div>
       <dl className="detail-grid">
-        <dt>Reservation</dt><dd>{archive.reservationDay} at {formatVenueTime(reservation.startsAt)}</dd>
-        <dt>Booked</dt><dd>{archive.createdDay} at {formatVenueTime(reservation.createdAt)}</dd>
+        <dt>Reservation for</dt><dd>{archive.reservationDay} at {formatVenueTime(reservation.startsAt)}</dd>
+        <dt>Booked on</dt><dd>{archive.createdDay} at {formatVenueTime(reservation.createdAt)}</dd>
         <dt>Length</dt><dd>{reservation.durationMinutes === null ? "Not recorded by REX" : `${reservation.durationMinutes} min`}</dd>
         <dt>End</dt><dd>{reservation.endsAt ? formatVenueTime(reservation.endsAt) : "Not recorded by REX"}</dd>
         <dt>Guests</dt><dd>{reservation.partySize}</dd>
@@ -51,5 +57,6 @@ export function RexHistoryPanel({ reservation, onClose }: {
         ))}
       </details>
     </aside>
+    </>
   );
 }

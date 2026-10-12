@@ -31,6 +31,8 @@ import {
 import { cn } from "@/lib/utils";
 import { formatVenueTime, reservationDayInVenue } from "@/lib/venue-time";
 import { checkoutStateFromSyncStatus } from "@/lib/gotab/checkout-state";
+import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
+import { useStaffDetailSheet } from "./useStaffDetailSheet";
 
 type Props = {
   reservation: Reservation | null;
@@ -57,6 +59,7 @@ export function ReservationPanel({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [editingTime, setEditingTime] = useState<Reservation | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
+  const mobileSheet = useStaffDetailSheet(panelRef, Boolean(reservation), onClose, busy || Boolean(editingTime));
 
   const loadSinga = useCallback(async () => {
     if (!reservation) return;
@@ -79,17 +82,6 @@ export function ReservationPanel({
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (!reservation) return;
-    const closeOnOutsidePress = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node) || panelRef.current?.contains(target)) return;
-      onClose();
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePress);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
-  }, [onClose, reservation]);
 
   if (!reservation) return null;
 
@@ -213,9 +205,14 @@ export function ReservationPanel({
   }
 
   return (
+    <>
+    <div className="staff-detail-scrim" aria-hidden="true" />
     <aside
       ref={panelRef}
       className={cn("reservation-panel", reservation && "open")}
+      role={mobileSheet ? "dialog" : undefined}
+      aria-modal={mobileSheet ? true : undefined}
+      aria-label="Reservation details"
     >
       {editingTime?.id === reservation.id && <StaffTimeEditor reservation={editingTime} onClose={() => setEditingTime(null)} onSaved={(updated) => { onUpdated(); onTimesEdited?.(updated); }} />}
       <div className="panel-header">
@@ -224,15 +221,17 @@ export function ReservationPanel({
           <h2>{reservation.guestName}</h2>
           <p className="panel-code">{reservation.confirmationCode}</p>
         </div>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+        <button type="button" className="icon-btn" disabled={busy || Boolean(editingTime)} onClick={onClose} aria-label="Close reservation details">
           <X size={20} />
         </button>
       </div>
 
       <dl className="detail-grid">
-        <dt>When</dt>
+        <dt>Booked on</dt>
+        <dd>{staffBookingDateTime(reservation.createdAt)}</dd>
+        <dt>Reservation for</dt>
         <dd>
-          {format(parseISO(reservation.startsAt), "EEE MMM d")} -{" "}
+          {format(parseISO(reservation.startsAt), "EEE MMM d, yyyy")} -{" "}
           {formatTimeRange(reservation.startsAt, reservation.endsAt)}
         </dd>
         <dt>Guests</dt>
@@ -520,5 +519,6 @@ export function ReservationPanel({
 
       {message && <p className="panel-message">{message}</p>}
     </aside>
+    </>
   );
 }

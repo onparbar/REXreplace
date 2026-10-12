@@ -14,7 +14,7 @@ import {
   format,
   parseISO,
 } from "date-fns";
-import { BellRing, Check, Monitor, Users } from "lucide-react";
+import { BellRing, Check, Monitor, Plus, Users } from "lucide-react";
 import { RESOURCES } from "@/lib/constants";
 import { formatCountdown } from "@/lib/format";
 import {
@@ -119,6 +119,7 @@ export function HostTimeline({
   cleaningBusyId = null,
   onRoomCleaned,
 }: Props) {
+  const [mobileView, setMobileView] = useState<"agenda" | "calendar">("agenda");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [hoveredResourceCode, setHoveredResourceCode] = useState<string | null>(
@@ -337,9 +338,76 @@ export function HostTimeline({
     byResource.set(res.resourceCode, list);
   }
 
+  function createAgendaSlot(resourceCode: string) {
+    if (!onCreateSlot || cleaningResourceCodes.has(resourceCode)) return;
+    const startsAt = todayInVenue() === dayIso && now > anchor
+      ? addMinutes(now, 10 - (now.getMinutes() % 10))
+      : new Date(anchor);
+    startsAt.setSeconds(0, 0);
+    onCreateSlot({ resourceCode, startsAt: startsAt.toISOString(), durationHours: 1 });
+  }
+
   return (
+    <>
+    <div className="staff-mobile-schedule-switch" role="group" aria-label="Mobile schedule view">
+      <button type="button" aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}>Agenda</button>
+      <button type="button" aria-pressed={mobileView === "calendar"} onClick={() => setMobileView("calendar")}>Calendar</button>
+    </div>
+    <section className={cn("staff-mobile-agenda", mobileView === "calendar" && "hidden-mobile-view")} aria-label="Room agenda">
+      {RESOURCES.map((resource) => {
+        const events = [...(byResource.get(resource.code) ?? [])].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+        const cleaning = cleaningByResource.get(resource.code);
+        const seconds = cleaning ? cleaningCountdownSeconds(cleaning, nowMs) : 0;
+        return (
+          <section key={resource.code} className={cn("staff-agenda-room", cleaning && "needs-cleaning")}>
+            <header>
+              <div><strong>{resource.name}</strong><span>{events.length ? `${events.length} booked` : "Open"}</span></div>
+              {onCreateSlot && (
+                <button type="button" className="icon-btn"
+                  aria-label={`Create block for ${resource.name}`}
+                  title={`Create block for ${resource.name}`}
+                  disabled={Boolean(cleaning)}
+                  onClick={() => createAgendaSlot(resource.code)}>
+                  <Plus size={18} />
+                </button>
+              )}
+            </header>
+            {cleaning && <div className="staff-agenda-cleaning" role="alert">
+              <strong>{cleaning.guestReadyAt ? "Guest waiting - needs cleaning" : "Room needs cleaning"}</strong>
+              <span>{formatCountdown(Math.abs(seconds))} {seconds <= 0 ? "overdue" : "remaining"}</span>
+              <button type="button" className="btn secondary" disabled={cleaningBusyId !== null} onClick={() => void onRoomCleaned?.(cleaning.id)}>{cleaningBusyId === cleaning.id ? "Saving..." : "Room cleaned"}</button>
+            </div>}
+            {events.map((event) => {
+              const external = event.id.startsWith("tripleseat-") || event.id.startsWith("live-singa-");
+              const ended = parseISO(event.endsAt) <= now;
+              const live = event.status === "checked_in" && parseISO(event.startsAt) <= now && !ended;
+              const status = external
+                ? event.id.startsWith("tripleseat-") ? "EventHost" : "Singa"
+                : live ? "Live" : ended ? "Ended" : isStaffEventReservation(event) ? "Event booking" : "Paid";
+              return (
+                <button key={event.id} type="button"
+                  className={cn("staff-agenda-booking", `room-${resource.code.toLowerCase()}`, selectedId === event.id && "selected", ended && "ended")}
+                  disabled={external} onClick={() => onSelect(event.id)}>
+                  <span className="staff-agenda-time">
+                    {formatVenueTime(event.startsAt)}
+                    <small>{formatVenueTime(event.endsAt)}</small>
+                  </span>
+                  <span className="staff-agenda-person">
+                    <strong>{event.guestName}</strong>
+                    <small>
+                      {status}
+                      {event.vipAddon ? ` · ${legacyRexVipSelectionLabel(event) ?? vipAddonShortLabel(event.vipAddon)}` : ""}
+                    </small>
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+        );
+      })}
+    </section>
     <div
-      className="timeline-wrap"
+      className={cn("timeline-wrap", mobileView === "calendar" && "mobile-calendar-visible")}
       style={
         { "--timeline-columns": totalMinutes / 15 } as CSSProperties
       }
@@ -629,5 +697,6 @@ export function HostTimeline({
       </div>
 
     </div>
+    </>
   );
 }

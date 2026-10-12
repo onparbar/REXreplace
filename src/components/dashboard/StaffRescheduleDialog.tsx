@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useRef } from "react";
+import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { addMinutes, format, parseISO } from "date-fns";
 import { ArrowRight, X } from "lucide-react";
 import { resourceByCode } from "@/lib/constants";
@@ -42,13 +43,8 @@ export function StaffRescheduleDialog({
     reservation.durationMinutes,
   ).toISOString();
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !busy) onCancel();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [busy, onCancel]);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useStaffDetailSheet(modalRef, true, onCancel, busy);
 
   return (
     <div
@@ -58,6 +54,7 @@ export function StaffRescheduleDialog({
       }}
     >
       <div
+        ref={modalRef}
         className="staff-reschedule-dialog"
         role="dialog"
         aria-modal="true"

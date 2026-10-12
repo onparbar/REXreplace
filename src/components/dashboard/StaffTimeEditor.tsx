@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { X } from "lucide-react";
 import { RESOURCES } from "@/lib/constants";
 import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
@@ -47,13 +48,8 @@ export function StaffTimeEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [busy, onClose]);
+  const modalRef = useRef<HTMLFormElement | null>(null);
+  useStaffDetailSheet(modalRef, !plan, onClose, busy);
 
   function review() {
     setError(null);
@@ -153,6 +149,7 @@ export function StaffTimeEditor({
       onClick={onClose}
     >
       <form
+        ref={modalRef}
         className="staff-reschedule-dialog staff-time-editor"
         role="dialog"
         aria-modal="true"

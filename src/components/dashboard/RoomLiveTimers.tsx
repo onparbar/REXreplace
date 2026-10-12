@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Minus, Play, Plus, Power, ShieldCheck } from "lucide-react";
+import { ChevronDown, Minus, Play, Plus, Power, ShieldCheck } from "lucide-react";
 import { resourceByCode } from "@/lib/constants";
 import { formatCountdown } from "@/lib/format";
 import type { RoomLiveSession } from "@/lib/singa/session";
@@ -31,6 +31,7 @@ export function RoomLiveTimers({
   onSelectReservation,
   onUpdated,
 }: Props) {
+  const [showIdleRooms, setShowIdleRooms] = useState(false);
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -196,13 +197,14 @@ export function RoomLiveTimers({
   if (!karaokeRooms.length) return null;
 
   return (
-    <section className="room-live-panel">
+    <section className={cn("room-live-panel", showIdleRooms && "mobile-show-idle-rooms")}>
       <div className="room-live-header">
         <h2>Room Deck</h2>
         <p>{activeCount} live - {karaokeRooms.length - activeCount} standing by</p>
+        <button type="button" className="staff-mobile-room-toggle" aria-expanded={showIdleRooms} aria-controls="staff-room-deck-grid" onClick={() => setShowIdleRooms((current) => !current)}>{showIdleRooms ? "Live rooms only" : "All room controls"}<ChevronDown size={16} /></button>
       </div>
 
-      <div className="room-live-grid">
+      <div className="room-live-grid" id="staff-room-deck-grid">
         {karaokeRooms.map((room) => {
           const active = room.active;
           const customValue = customMinutesByRoom[room.resourceCode] ?? "";
