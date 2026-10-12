@@ -10790,6 +10790,8 @@ body:has(.staff-dashboard-page) {
   .staff-dashboard-page .staff-jump-calendar { flex: 1; min-width: 0; }
   .staff-dashboard-page .staff-jump-calendar .branded-calendar-trigger { width: 100%; min-height: 40px; gap: 0.25rem; padding: 0.35rem; }
   .staff-jump-calendar .branded-calendar-trigger span { display: none; }
+  .staff-dashboard-page .branded-calendar-popover,
+  .staff-dashboard-page .branded-calendar-popover.align-end { position: fixed; top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%); width: min(330px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; z-index: 120; }
   .staff-dashboard-page .toolbar-filters { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0.4rem; }
   .staff-dashboard-page .toolbar-filters select { width: 100%; font-size: 0.75rem; padding: 0.35rem; }
   .staff-dashboard-page .search-input { min-height: 40px; font-size: 16px; width: 100%; }
