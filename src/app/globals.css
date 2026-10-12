@@ -9320,6 +9320,11 @@ body:has(.staff-dashboard-page) {
 .cleaning-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .cleaning-table th, .cleaning-table td { padding: 0.7rem 0.75rem; border-bottom: 1px solid var(--staff-line); text-align: left; white-space: nowrap; }
 .cleaning-table thead { background: #f4f8fb; color: var(--staff-muted); }
+.cleaning-weekday-employees summary { cursor: pointer; padding-block: 0.2rem; }
+.cleaning-weekday-employees ul { list-style: none; padding: 0; margin: 0.5rem 0 0; display: grid; gap: 0.5rem; }
+.cleaning-weekday-employees li { display: grid; gap: 0.15rem; }
+.cleaning-weekday-employees li span { color: var(--staff-muted); font-size: 0.75rem; }
+.cleaning-log-pagination { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding-block: 0.75rem; font-size: 0.8rem; }
 @media (max-width: 768px) { .cleaning-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .staff-account-name {

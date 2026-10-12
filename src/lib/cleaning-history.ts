@@ -1,3 +1,5 @@
+import { VENUE_TIMEZONE } from "@/lib/venue-time";
+
 export type CleaningLogEntry = {
   id: string;
   resourceCode: string;
@@ -28,6 +30,25 @@ export function cleaningSummary(entries: CleaningLogEntry[]) {
 
 export function cleaningEmployeeSummaries(entries: CleaningLogEntry[]) {
   const groups = new Map<string, CleaningLogEntry[]>();
-  for (const entry of entries) groups.set(entry.employeeName, [...(groups.get(entry.employeeName) ?? []), entry]);
+  for (const entry of entries) {
+    let rows = groups.get(entry.employeeName);
+    if (!rows) { rows = []; groups.set(entry.employeeName, rows); }
+    rows.push(entry);
+  }
   return [...groups].map(([name, rows]) => ({ name, ...cleaningSummary(rows) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+const CLEANING_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const weekdayFormatter = new Intl.DateTimeFormat("en-US", { timeZone: VENUE_TIMEZONE, weekday: "long" });
+
+export function cleaningWeekdaySummaries(entries: CleaningLogEntry[]) {
+  const groups = new Map(CLEANING_WEEKDAYS.map((day) => [day, [] as CleaningLogEntry[]]));
+  for (const entry of entries) {
+    const date = new Date(entry.cleanedAt);
+    if (!Number.isNaN(date.getTime())) groups.get(weekdayFormatter.format(date))?.push(entry);
+  }
+  return CLEANING_WEEKDAYS.map((day) => {
+    const rows = groups.get(day)!;
+    return { day, ...cleaningSummary(rows), employees: cleaningEmployeeSummaries(rows) };
+  });
 }

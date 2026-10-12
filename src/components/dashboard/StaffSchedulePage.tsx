@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { Brush, CalendarDays, History, LogOut, Plus } from "lucide-react";
-import { CleaningHistory } from "@/components/dashboard/CleaningHistory";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
 import { RexHistoryPanel } from "@/components/dashboard/RexHistoryPanel";
 import { isRexHistoryReservation, type RexHistoryReservation } from "@/lib/types/booking-history";
@@ -42,6 +42,10 @@ import {
   operatingDayInVenue,
   todayInVenue,
 } from "@/lib/venue-time";
+
+const CleaningHistory = dynamic(() => import("@/components/dashboard/CleaningHistory").then((module) => module.CleaningHistory), {
+  loading: () => <p role="status">Loading cleaning report...</p>,
+});
 
 function matchesFilters(
   r: Reservation,

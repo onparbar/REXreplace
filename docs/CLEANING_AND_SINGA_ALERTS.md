@@ -7,7 +7,12 @@ service role can read the cleaning log or claim incident notifications.
 ## Cleaning
 
 The staff Cleaning tab filters completed cleaning actions by completion date in
-America/New_York and optionally by employee. Each action records the signed-in
+America/New_York and optionally by employee or karaoke room. Weekday averages
+combine matching local completion weekdays across the selected range, include
+all seven days, and expand to show each responsible employee's count and average.
+The room and weekday calculations reuse the existing response without another
+network request. The completion log displays 50 rows per page; all loaded records
+remain included in the averages. Each action records the signed-in
 employee, room, reservation-end time, optional first guest-ready alert, and the
 time staff clicked Room cleaned. Identity cannot be supplied by the browser.
 
