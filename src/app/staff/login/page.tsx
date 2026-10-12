@@ -13,19 +13,27 @@ export default function StaffLoginPage() {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const response = await fetch("/api/staff/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
-    });
-    const body = (await response.json()) as { error?: string };
-    setBusy(false);
-    if (!response.ok) {
-      setError(body.error ?? "Could not sign in");
-      return;
+    try {
+      const response = await fetch("/api/staff/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(body.error ?? "Could not sign in");
+        return;
+      }
+      try {
+        window.localStorage.setItem("onpar-staff-session-change", String(Date.now()));
+      } catch { /* Storage can be unavailable on locked-down kiosks. */ }
+      const next = new URLSearchParams(window.location.search).get("next");
+      window.location.href = next?.startsWith("/staff") ? next : "/staff";
+    } catch {
+      setError("Could not sign in. Check the connection and try again.");
+    } finally {
+      setBusy(false);
     }
-    const next = new URLSearchParams(window.location.search).get("next");
-    window.location.href = next?.startsWith("/staff") ? next : "/staff";
   }
 
   return (
@@ -40,16 +48,16 @@ export default function StaffLoginPage() {
         />
         <LockKeyhole size={28} aria-hidden />
         <h1>Staff dashboard</h1>
-        <p>Enter the staff access code.</p>
+        <p>Enter your individual employee PIN.</p>
         <label>
-          Staff code
+          Employee PIN
           <input
             type="password"
             inputMode="numeric"
             autoComplete="current-password"
             maxLength={4}
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 4))}
             autoFocus
           />
         </label>

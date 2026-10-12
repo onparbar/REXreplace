@@ -95,3 +95,8 @@ export function verifyStaffEmployeePin(
   }
   return employee;
 }
+
+export function findStaffEmployee(name: string): StaffEmployeeIdentity | null {
+  const entry = employeeRoster().find((employee) => employee.name === name);
+  return entry ? { name: entry.name } : null;
+}

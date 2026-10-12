@@ -58,6 +58,7 @@ describe("external integration boundaries", () => {
 
   it("requires the signed staff cookie for protected APIs", async () => {
     process.env.STAFF_AUTH_SECRET = "test-secret";
+    process.env.STAFF_EMPLOYEE_PIN_ROSTER_JSON = JSON.stringify([{ name: "Test Employee", pin: "1234" }]);
     const denied = await requireStaffApi(
       new NextRequest("https://example.com/api/reservations"),
     );
@@ -65,7 +66,7 @@ describe("external integration boundaries", () => {
 
     const request = new NextRequest("https://example.com/api/reservations", {
       headers: {
-        cookie: `${STAFF_AUTH_COOKIE}=${await staffSessionToken()}`,
+        cookie: `${STAFF_AUTH_COOKIE}=${await staffSessionToken({ name: "Test Employee" })}`,
       },
     });
     expect(await requireStaffApi(request)).toBeNull();

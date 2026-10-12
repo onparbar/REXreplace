@@ -105,5 +105,5 @@ curl -X POST \
 |------|-----------------|
 | **Supabase** | URL + anon + service role keys; run all migrations through `005` |
 | **Deploy URL** | `https://onparbookings.com` |
-| **Staff login** | `STAFF_ACCESS_CODE` and `STAFF_AUTH_SECRET` |
+| **Staff login** | Individual PINs in `STAFF_EMPLOYEE_PIN_ROSTER_JSON` and `STAFF_AUTH_SECRET`; signed employee sessions, with sign-out on the staff dashboard |
 | **Guest phone** | Recommended on booking — GoTab tabs need phone |

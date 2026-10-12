@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { CalendarDays, History, Plus } from "lucide-react";
+import { CalendarDays, History, LogOut, Plus } from "lucide-react";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
 import { RexHistoryPanel } from "@/components/dashboard/RexHistoryPanel";
 import { isRexHistoryReservation, type RexHistoryReservation } from "@/lib/types/booking-history";
@@ -114,7 +114,37 @@ function liveSessionToReservation(room: RoomLiveSession): Reservation {
   };
 }
 
-export default function StaffSchedulePage() {
+export default function StaffSchedulePage({ employeeName }: { employeeName: string }) {
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key === "onpar-staff-session-change") window.location.reload();
+    };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, []);
+
+  async function signOut() {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const response = await fetch("/api/staff/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Sign-out failed");
+      try { window.localStorage.setItem("onpar-staff-session-change", String(Date.now())); } catch { /* Storage can be unavailable on locked-down kiosks. */ }
+      window.location.replace("/staff/login");
+    } catch {
+      setSignOutError("Could not sign out. Check the connection and try again.");
+      setSigningOut(false);
+    }
+  }
   const [staffTab, setStaffTab] = useState<"schedule" | "history">("schedule");
   const [day, setDay] = useState(() => new Date());
   const dayIso = format(day, "yyyy-MM-dd");
@@ -431,7 +461,14 @@ export default function StaffSchedulePage() {
         >
           <Plus size={18} /> Create block
         </button>
+        <div className="staff-account">
+          <span className="staff-account-name"><small>Signed in as</small><strong>{employeeName}</strong></span>
+          <button type="button" className="btn secondary staff-sign-out" onClick={() => void signOut()} disabled={signingOut}>
+            <LogOut size={16} aria-hidden /> {signingOut ? "Signing out..." : "Sign out"}
+          </button>
+        </div>
       </nav>
+      {signOutError && <p className="form-error" role="alert">{signOutError}</p>}
 
       <KaraokeHelpBanner />
 
