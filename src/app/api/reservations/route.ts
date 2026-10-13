@@ -184,6 +184,7 @@ export async function GET(req: NextRequest) {
           latestReservation,
           scheduleHealth: schedule.health,
           scheduleFetchedAt: schedule.fetchedAt,
+          scheduleSourceSnapshots: schedule.sourceSnapshots ?? [],
         }, { headers: { "Cache-Control": "no-store" } });
       } catch {
         return NextResponse.json({
@@ -215,6 +216,7 @@ export async function GET(req: NextRequest) {
         reservations: mergeImportedReservations(local, schedule.reservations),
         scheduleHealth: schedule.health,
         scheduleFetchedAt: schedule.fetchedAt,
+        scheduleSourceSnapshots: schedule.sourceSnapshots ?? [],
       }, { headers: { "Cache-Control": "no-store" } });
     } catch {
       return NextResponse.json({

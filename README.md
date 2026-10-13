@@ -83,3 +83,24 @@ in `supabase/migrations` in filename order. New installs may start from
 
 - [GoTab setup](docs/GOTAB_SETUP.md)
 - [VIP prep API](docs/VIP_PREP_API.md)
+## Event Host interval evidence
+
+The imported schedule now retains `sourceSnapshots` separately from its display
+reservations. `/api/reservations` exposes these as `scheduleSourceSnapshots`.
+Each source snapshot keeps the original requested dates, complete allocation
+projection and evidence envelope, including upstream timestamps and receipt ID.
+Cache hits and failed refreshes keep those original values. A recently fetched
+mirror is not proof of a recent successful Tripleseat read. Missing or malformed
+envelopes yield no source snapshot.
+
+Leave `ENTERTAINMENT_INTERVAL_EVIDENCE=false` until Event Host's version 2
+interval migration and authenticated responses are verified. Setting it to
+`true` requests `coverage=interval`; it does not activate shared claims or change
+the existing booking policy. Consumers must validate the original envelope's
+coverage, issues and clocks before making any availability decision. Multiple
+date chunks retain separate snapshots; do not substitute the filtered room list
+for the complete source allocation list.
+
+Verification: `npm run check`. The focused evidence tests are
+`tests/entertainment-source-evidence.test.ts` and
+`tests/entertainment-schedule-refresh.test.ts`.
