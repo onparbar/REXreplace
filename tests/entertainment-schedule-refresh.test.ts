@@ -16,6 +16,17 @@ async function setup() {
 }
 
 describe("EventHost live refresh", () => {
+  it("preserves original source evidence through cache hits and failed refreshes", async () => {
+    const { getImportedSchedule, fetchMock, row } = await setup();
+    const evidence = { version: 2, sourceReadCompletedAt: "2026-09-17T10:00:00Z", receiptId: "original-receipt" };
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ from: "2026-09-17", to: "2026-09-17",
+      timeZone: "America/New_York", reservationCount: 1, reservations: [row], evidence }) });
+    const first = await getImportedSchedule("2026-09-17", "2026-09-17");
+    expect(first.sourceSnapshots?.[0].evidence).toEqual(evidence);
+    expect((await getImportedSchedule("2026-09-17", "2026-09-17")).sourceSnapshots).toEqual(first.sourceSnapshots);
+    fetchMock.mockRejectedValue(new Error("offline"));
+    expect((await getImportedSchedule("2026-09-17", "2026-09-17", { forceRefresh: true })).sourceSnapshots).toEqual(first.sourceSnapshots);
+  });
   it("bypasses a fresh cache for staff refresh and then serves the changed source times", async () => {
     const { getImportedSchedule, fetchMock, response, row } = await setup();
     await getImportedSchedule("2026-09-17", "2026-09-17");

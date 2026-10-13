@@ -1,4 +1,5 @@
 import "server-only";
+import { captureScheduleEvidence, type ScheduleSourceSnapshot } from "./evidence";
 
 import { differenceInMinutes, parseISO } from "date-fns";
 import { RESOURCES, resourceByCode } from "@/lib/constants";
@@ -50,11 +51,13 @@ type SchedulePayload = {
 };
 
 type CachedSchedule = {
+  sourceSnapshots: ScheduleSourceSnapshot[];
   fetchedAt: number;
   reservations: Reservation[];
 };
 
 export type ImportedScheduleResult = {
+  sourceSnapshots?: ScheduleSourceSnapshot[];
   reservations: Reservation[];
   health: "fresh" | "stale" | "unconfigured";
   fetchedAt: string | null;
@@ -229,6 +232,7 @@ async function getImportedScheduleChunk(
   if (!forceRefresh && cached && Date.now() - cached.fetchedAt < FRESH_FOR_MS) {
     return {
       reservations: cached.reservations,
+      sourceSnapshots: cached.sourceSnapshots,
       health: "fresh",
       fetchedAt: new Date(cached.fetchedAt).toISOString(),
     };
@@ -241,6 +245,7 @@ async function getImportedScheduleChunk(
       const url = new URL(endpoint);
       url.searchParams.set("from", from);
       url.searchParams.set("to", to);
+      if (process.env.ENTERTAINMENT_INTERVAL_EVIDENCE === "true") url.searchParams.set("coverage", "interval");
       const response = await fetch(url, {
         cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
@@ -251,11 +256,15 @@ async function getImportedScheduleChunk(
         throw new Error(`Entertainment schedule request failed (${response.status})`);
       }
 
-      const reservations = parsePayload(await response.json());
+      const payload: unknown = await response.json();
+      const reservations = parsePayload(payload);
+      const evidence = captureScheduleEvidence(payload);
+      const sourceSnapshots = evidence ? [evidence] : [];
       const fetchedAt = Date.now();
-      scheduleCache.set(key, { fetchedAt, reservations });
+      scheduleCache.set(key, { fetchedAt, reservations, sourceSnapshots });
       return {
         reservations,
+        sourceSnapshots,
         health: "fresh",
         fetchedAt: new Date(fetchedAt).toISOString(),
       };
@@ -263,6 +272,7 @@ async function getImportedScheduleChunk(
       if (cached) {
         return {
           reservations: cached.reservations,
+          sourceSnapshots: cached.sourceSnapshots,
           health: "stale",
           fetchedAt: new Date(cached.fetchedAt).toISOString(),
         };
@@ -309,6 +319,7 @@ export async function getImportedSchedule(
 
   return {
     reservations: sortReservations([...byId.values()]),
+    sourceSnapshots: results.flatMap((result) => result.sourceSnapshots ?? []),
     health,
     fetchedAt: fetchedTimes[0] ?? null,
   };
