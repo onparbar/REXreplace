@@ -4,6 +4,8 @@ import {
   moveReservationAtomically,
   ReservationChangedError,
   ReservationWriteConflictError,
+  insertReservationAtomically,
+  finalizePaidReplacementAtomically,
 } from "@/lib/supabase/atomic-reservations";
 
 const input = {
@@ -94,5 +96,39 @@ describe("versioned atomic reservation edits", () => {
         p_expected_updated_at: input.expectedUpdatedAt,
       }),
     );
+  });
+});
+
+describe("all atomic reservation writes fail closed", () => {
+  it.each([
+    { code: "PGRST202", message: "Could not find the function" },
+    { code: "42883", message: "function does not exist" },
+    { code: "schema-cache", message: "Could not find the function in the schema cache" },
+  ])("never inserts, moves or deletes directly when the RPC is missing: $code", async (error) => {
+    const create = database(error);
+    await expect(insertReservationAtomically(create.supabase, { id: "new-booking" })).rejects.toThrow(/migration is required/);
+    // Only the pre-existing expired-hold cleanup is allowed.
+    expect(create.from).toHaveBeenCalledTimes(1);
+    expect(create.update).toHaveBeenCalledWith({ status: "cancelled" });
+
+    const move = database(error);
+    await expect(moveReservationAtomically(move.supabase, { ...input, expectedUpdatedAt: undefined })).rejects.toThrow(/migration is required/);
+    expect(move.from).toHaveBeenCalledTimes(1);
+    expect(move.update).toHaveBeenCalledWith({ status: "cancelled" });
+
+    const replacement = database(error);
+    await expect(finalizePaidReplacementAtomically(replacement.supabase, "new", "old", "payment confirmed")).rejects.toThrow(/migration is required/);
+    expect(replacement.from).not.toHaveBeenCalled();
+  });
+  it("preserves successful RPC results and surfaces ordinary failures without fallback", async () => {
+    const success = database();
+    expect(await insertReservationAtomically(success.supabase, {})).toEqual({ id: input.reservationId });
+    expect(await finalizePaidReplacementAtomically(success.supabase, "new", "old", "paid")).toEqual({ id: input.reservationId });
+    expect(success.rpc).toHaveBeenCalledWith("finalize_paid_reservation_replacement", {
+      p_replacement_id: "new", p_previous_id: "old", p_note: "paid",
+    });
+    const failure = database({ code: "57014", message: "statement cancelled" });
+    await expect(finalizePaidReplacementAtomically(failure.supabase, "new", "old", "paid")).rejects.toThrow("statement cancelled");
+    expect(failure.from).not.toHaveBeenCalled();
   });
 });
