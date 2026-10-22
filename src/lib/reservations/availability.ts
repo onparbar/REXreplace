@@ -14,7 +14,7 @@ import { isWeekendRateDate } from "@/lib/pricing";
 import { resourceByCode } from "@/lib/constants";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
 
-export const CLEANING_BUFFER_MINUTES = 20;
+// Entertainment uses actual intervals; setup/cleanup buffers apply to seating only.
 export const CHECKOUT_HOLD_MINUTES = 10;
 
 export function reservationBlocksAvailability(
@@ -47,8 +47,8 @@ export function overlapsExisting(
     return areIntervalsOverlapping(
       { start, end },
       {
-        start: addMinutes(parseISO(r.startsAt), -CLEANING_BUFFER_MINUTES),
-        end: addMinutes(parseISO(r.endsAt), CLEANING_BUFFER_MINUTES),
+        start: parseISO(r.startsAt),
+        end: parseISO(r.endsAt),
       },
     );
   });

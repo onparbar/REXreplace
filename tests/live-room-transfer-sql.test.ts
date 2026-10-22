@@ -14,6 +14,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/001_reservations.sql", "utf8").replace("alter publication supabase_realtime add table public.reservations;", ""));
   await db.exec(readFileSync("supabase/migrations/002_gotab.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/010_live_room_transfers.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261022171618_entertainment_seating_only_buffers.sql", "utf8"));
 });
 beforeEach(async () => {
   await db.exec("delete from live_room_transfers; delete from gotab_webhook_events; delete from singa_sessions; delete from reservations;");
@@ -54,12 +55,24 @@ describe("durable live room transfer migration", () => {
     await expect(insert()).resolves.toBeDefined();
   });
 
-  it("rejects destination reservations inside the 20-minute reset and accepts exact boundaries", async () => {
+  it("rejects destination reservations with actual overlap and accepts exact boundaries", async () => {
     await db.exec(`insert into reservations(confirmation_code,resource_code,booking_type,guest_name,party_size,starts_at,ends_at,duration_minutes,status,payment_status)
-      values('NEXT','GR','karaoke','Next QA',4,now()+interval '64 minutes',now()+interval '124 minutes',60,'confirmed','paid')`);
+      values('NEXT','GR','karaoke','Next QA',4,now()+interval '44 minutes',now()+interval '104 minutes',60,'confirmed','paid')`);
     await expect(claim()).rejects.toThrow("reservation_conflict");
-    await db.exec("update reservations set starts_at=now()+interval '66 minutes',ends_at=now()+interval '126 minutes' where confirmation_code='NEXT'");
+    await db.exec("update reservations set starts_at=now()+interval '46 minutes',ends_at=now()+interval '106 minutes' where confirmation_code='NEXT'");
     await expect(claim()).resolves.toBeDefined();
+  });
+
+  it("does not impose a fixed booking gap after a completed room transfer", async () => {
+    const transfer = await claim();
+    await db.query("update live_room_transfers set target_session_code='STAFF:destination' where id=$1", [transfer.id]);
+    await db.query("select finish_live_room_transfer($1)", [transfer.id]);
+    await expect(db.exec(`insert into reservations(confirmation_code,resource_code,booking_type,guest_name,party_size,
+      starts_at,ends_at,duration_minutes,status,payment_status)
+      values('AFTER-TRANSFER','P','karaoke','Adjacent QA',4,now(),now()+interval '1 hour',60,'confirmed','paid')`)).resolves.toBeDefined();
+    // Booking adjacency does not acknowledge the physical cleaning task.
+    expect((await db.query("select target_id from gotab_webhook_events where processed_at is null")).rows)
+      .toEqual([{ target_id: "P" }]);
   });
 
   it("rejects stale versions, inactive timers, VIPs, and undersized destination rooms", async () => {

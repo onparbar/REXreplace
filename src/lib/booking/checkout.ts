@@ -190,7 +190,7 @@ async function persistReservation(
       )
     ) {
       throw new BookingCheckoutConflictError(
-        "That time is no longer available, including the 20-minute room reset",
+        "That time is no longer available",
       );
     }
     assertBookableSlot(dayReservations);
@@ -237,7 +237,7 @@ async function persistReservation(
     )
   ) {
     throw new BookingCheckoutConflictError(
-      "That time is no longer available, including the 20-minute room reset",
+      "That time is no longer available",
     );
   }
   assertBookableSlot(existing);

@@ -176,7 +176,7 @@ export async function rescheduleStaffReservation(
     )
   ) {
     throw new StaffRescheduleRequestError(
-      "That move conflicts with another reservation or its 20-minute room reset",
+      "That move conflicts with another reservation",
       409,
     );
   }
@@ -241,7 +241,7 @@ export async function rescheduleStaffReservation(
       throw new StaffRescheduleRequestError(error.message, 409);
     if (error instanceof ReservationWriteConflictError) {
       throw new StaffRescheduleRequestError(
-        "That move conflicts with another reservation or its 20-minute room reset",
+        "That move conflicts with another reservation",
         409,
       );
     }

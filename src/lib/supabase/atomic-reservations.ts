@@ -6,7 +6,7 @@ import type { ReservationRow } from "@/lib/reservations/map";
 
 export class ReservationWriteConflictError extends Error {
   constructor() {
-    super("That time was just booked by someone else, including the 20-minute room reset");
+    super("That time was just booked by someone else");
   }
 }
 
@@ -64,13 +64,7 @@ export async function insertReservationAtomically(
   if (!rpc.error) return rpc.data as ReservationRow;
   if (!isMissingFunction(rpc.error)) throwWriteError(rpc.error);
 
-  const fallback = await supabase
-    .from("reservations")
-    .insert(reservation)
-    .select("*")
-    .single();
-  if (fallback.error) throwWriteError(fallback.error);
-  return fallback.data as ReservationRow;
+  throw new Error("The atomic reservation database migration is required before creating bookings");
 }
 
 export async function moveReservationAtomically(
@@ -108,23 +102,7 @@ export async function moveReservationAtomically(
   }
   if (!isMissingFunction(rpc.error)) throwWriteError(rpc.error);
 
-  const fallback = await supabase
-    .from("reservations")
-    .update({
-      confirmation_code: input.confirmationCode,
-      resource_code: input.resourceCode,
-      booking_type: input.bookingType,
-      starts_at: input.startsAt,
-      ends_at: input.endsAt,
-      duration_minutes: input.durationMinutes,
-      price_cents: input.priceCents,
-      gotab_sync_status: input.gotabSyncStatus,
-    })
-    .eq("id", input.reservationId)
-    .select("*")
-    .single();
-  if (fallback.error) throwWriteError(fallback.error);
-  return fallback.data as ReservationRow;
+  throw new Error("The atomic reservation-edit database migration is required before editing times");
 }
 
 export async function finalizePaidReplacementAtomically(
@@ -141,14 +119,6 @@ export async function finalizePaidReplacementAtomically(
   if (!rpc.error) return rpc.data as ReservationRow;
   if (!isMissingFunction(rpc.error)) throwWriteError(rpc.error);
 
-  const deletion = await supabase.from("reservations").delete().eq("id", previousId);
-  if (deletion.error) throwWriteError(deletion.error);
-  const fallback = await supabase
-    .from("reservations")
-    .update({ notes: note, gotab_sync_status: "modification_paid" })
-    .eq("id", replacementId)
-    .select("*")
-    .single();
-  if (fallback.error) throwWriteError(fallback.error);
-  return fallback.data as ReservationRow;
+  // A non-transactional delete can lose the original booking if the update fails.
+  throw new Error("The atomic paid-replacement database migration is required before replacing bookings");
 }

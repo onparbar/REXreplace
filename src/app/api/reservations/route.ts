@@ -532,7 +532,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "That time is no longer available, including the 20-minute room reset",
+            "That time is no longer available",
         },
         { status: 409 },
       );
@@ -571,7 +571,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "That time is no longer available, including the 20-minute room reset",
+          "That time is no longer available",
       },
       { status: 409 },
     );

@@ -7,7 +7,8 @@ the reservation date, start and end. VIP bookings can also select the other VIP
 section. Review the old and proposed windows, then confirm. Drag-and-drop remains
 available and preserves the existing duration; the detail editor can change it.
 Staff may schedule up to six hours. Venue hours, VIP kitchen cutoff, capacity and
-the 20-minute cleaning gap still apply.
+actual interval conflicts still apply. Carlos’s October 22 decision allows
+back-to-back entertainment, including karaoke and VIP.
 
 This is a staff schedule adjustment, not a new checkout or refund. Booking ID,
 guest contact, modification token, amount already paid, GoTab linkage, employee

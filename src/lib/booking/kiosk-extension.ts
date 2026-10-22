@@ -273,7 +273,7 @@ export async function createKioskExtensionCheckout(input: {
   );
   if (!selected) {
     throw new Error(
-      "That room no longer has enough time before its next booking and 20-minute reset",
+      "That room no longer has enough time before its next booking",
     );
   }
 

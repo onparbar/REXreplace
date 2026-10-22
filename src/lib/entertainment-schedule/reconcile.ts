@@ -1,4 +1,4 @@
-import { CLEANING_BUFFER_MINUTES, reservationBlocksAvailability } from "@/lib/reservations/availability";
+import { reservationBlocksAvailability } from "@/lib/reservations/availability";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 
@@ -38,7 +38,7 @@ export function mergeScheduleReservations(local: Reservation[], imported: Reserv
 }
 
 export type ScheduleIssue = {
-  kind: "timing_difference" | "overlap" | "cleaning_buffer";
+  kind: "timing_difference" | "overlap";
   first: Reservation;
   second: Reservation;
 };
@@ -62,8 +62,8 @@ export function scheduleIssues(rows: Reservation[]): ScheduleIssue[] {
         (isStaffEventReservation(local) && eventName(local) !== "" && eventName(local) === eventName(external) &&
           operatingDayInVenue(local.startsAt) === operatingDayInVenue(external.startsAt))
       );
-      if (!sameEvent && gap >= CLEANING_BUFFER_MINUTES * 60_000) continue;
-      issues.push({ kind: sameEvent ? "timing_difference" : gap < 0 ? "overlap" : "cleaning_buffer", first, second });
+      if (!sameEvent && gap >= 0) continue;
+      issues.push({ kind: sameEvent ? "timing_difference" : "overlap", first, second });
     }
   }
   return issues;

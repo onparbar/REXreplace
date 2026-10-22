@@ -97,7 +97,7 @@ describe("kiosk paid extensions", () => {
     });
   });
 
-  it("preserves the 20-minute reset after the actual extended timer", () => {
+  it("permits the next booking at the actual extended timer boundary", () => {
     const interval = kioskExtensionInterval(
       "2026-08-15T22:00:00.000Z",
       "2026-08-15T22:07:00.000Z",
@@ -106,14 +106,14 @@ describe("kiosk paid extensions", () => {
     const atBoundary = reservation({
       id: "next-at-boundary",
       resourceCode: "P",
-      startsAt: "2026-08-15T23:27:00.000Z",
-      endsAt: "2026-08-16T00:27:00.000Z",
+      startsAt: "2026-08-15T23:07:00.000Z",
+      endsAt: "2026-08-16T00:07:00.000Z",
     });
     const oneMinuteTooSoon = reservation({
       ...atBoundary,
       id: "next-too-soon",
-      startsAt: "2026-08-15T23:26:00.000Z",
-      endsAt: "2026-08-16T00:26:00.000Z",
+      startsAt: "2026-08-15T23:06:00.000Z",
+      endsAt: "2026-08-16T00:06:00.000Z",
     });
 
     expect(

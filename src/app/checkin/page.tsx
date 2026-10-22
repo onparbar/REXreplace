@@ -950,7 +950,7 @@ export default function KaraokeCheckInPage() {
                   ) : extensionAvailabilityChecked && !extensionBusy ? (
                     <p className="checkin-extension-empty">
                       Your current room cannot fit that full extension before
-                      the next booking and 20-minute reset.
+                      the next booking.
                     </p>
                   ) : null}
                 </>

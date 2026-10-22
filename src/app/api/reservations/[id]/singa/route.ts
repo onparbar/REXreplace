@@ -96,7 +96,7 @@ async function ensureReservationCanEndAt(
     )
   ) {
     throw new Error(
-      "Cannot add time because it would overlap another booking or its 20-minute reset",
+      "Cannot add time because it would overlap another booking",
     );
   }
 }
