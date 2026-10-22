@@ -172,7 +172,7 @@ describe("staff calendar rescheduling", () => {
     ).toThrow("before the kitchen closes");
   });
 
-  it("detects the 20-minute reset conflict for a proposed move", () => {
+  it("detects an actual overlap for a proposed move", () => {
     const booking = reservation();
     const plan = buildStaffReschedulePlan(
       booking,
@@ -184,7 +184,7 @@ describe("staff calendar rescheduling", () => {
     );
     const following = reservation({
       id: "reservation-2",
-      startsAt: "2026-08-16T00:10:00.000Z",
+      startsAt: "2026-08-15T23:59:00.000Z",
       endsAt: "2026-08-16T01:10:00.000Z",
     });
 

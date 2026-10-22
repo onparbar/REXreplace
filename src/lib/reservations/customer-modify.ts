@@ -694,7 +694,7 @@ export async function modifyReservation(
       )
     ) {
       throw new Error(
-        "That time is no longer available, including the 20-minute room reset",
+        "That time is no longer available",
       );
     }
     throw new Error("Choose one of the available times");

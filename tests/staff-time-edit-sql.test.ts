@@ -66,6 +66,10 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  for (const file of ["002_gotab.sql", "002_vip_addons.sql", "007_staff_booking_attribution.sql", "010_live_room_transfers.sql"]) {
+    await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8"));
+  }
+  await db.exec(readFileSync("supabase/migrations/20261022171618_entertainment_seating_only_buffers.sql", "utf8"));
 });
 
 beforeEach(async () => {
@@ -92,6 +96,15 @@ describe("versioned schedule migration in isolated PostgreSQL", () => {
     });
   });
 
+  it("atomic creation permits the next booking but rejects actual overlaps", async () => {
+    const data = { confirmation_code: "ADJACENT", resource_code: "DI", booking_type: "karaoke",
+      guest_name: "Synthetic adjacent", party_size: 2, starts_at: "2030-08-15T23:00:00Z",
+      ends_at: "2030-08-16T00:00:00Z", duration_minutes: 60, status: "confirmed", payment_status: "paid" };
+    await expect(db.query("select create_reservation_if_available($1::jsonb)", [JSON.stringify(data)])).resolves.toBeDefined();
+    await expect(db.query("select create_reservation_if_available($1::jsonb)", [JSON.stringify({ ...data,
+      confirmation_code: "OVERLAPPING", starts_at: "2030-08-15T22:59:00Z" })])).rejects.toThrow("reservation_conflict");
+  });
+
   it("rejects stale and concurrent updates without overwriting the winner", async () => {
     const results = await Promise.allSettled([
       move(),
@@ -106,13 +119,13 @@ describe("versioned schedule migration in isolated PostgreSQL", () => {
     await expect(move()).rejects.toThrow("reservation_changed");
   });
 
-  it("requires the full 20-minute gap against other bookings at write time", async () => {
+  it("rejects actual overlaps at write time and permits touching boundaries", async () => {
     await db.exec(`insert into reservations (confirmation_code,resource_code,booking_type,guest_name,party_size,
       starts_at,ends_at,duration_minutes,payment_status,status) values ('TEST-2','DI','karaoke','Following QA',2,
-        '2030-08-16T00:49:00Z','2030-08-16T01:49:00Z',60,'paid','confirmed')`);
+        '2030-08-16T00:29:00Z','2030-08-16T01:29:00Z',60,'paid','confirmed')`);
     await expect(move()).rejects.toThrow("reservation_conflict");
     await db.exec(
-      "update reservations set starts_at='2030-08-16T00:50:00Z',ends_at='2030-08-16T01:50:00Z' where confirmation_code='TEST-2'",
+      "update reservations set starts_at='2030-08-16T00:30:00Z',ends_at='2030-08-16T01:30:00Z' where confirmation_code='TEST-2'",
     );
     await expect(move()).resolves.toMatchObject({ duration_minutes: 90 });
   });

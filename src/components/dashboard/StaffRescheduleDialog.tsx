@@ -96,7 +96,7 @@ export function StaffRescheduleDialog({
         </div>
 
         <p className="staff-reschedule-note">
-          {liveTransfer ? "The old room will stop and the new room will start with only the time remaining, ending at the original reservation end time. Payment stays unchanged. The old room will need cleaning." : editedEndsAt ? "This changes the reservation window only. Collected payment, guest details and VIP package selections stay the same." : "Booking length, payment, guest details, and VIP package selections will stay the same."} The 20-minute room reset and current EventHost schedule are checked again when
+          {liveTransfer ? "The old room will stop and the new room will start with only the time remaining, ending at the original reservation end time. Payment stays unchanged. The old room will need cleaning." : editedEndsAt ? "This changes the reservation window only. Collected payment, guest details and VIP package selections stay the same." : "Booking length, payment, guest details, and VIP package selections will stay the same."} Current bookings and the EventHost schedule are checked again when
           you confirm.
         </p>
 

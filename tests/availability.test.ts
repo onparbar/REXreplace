@@ -10,35 +10,14 @@ import { reservation } from "./support/reservation";
 afterEach(() => vi.useRealTimers());
 
 describe("reservation availability", () => {
-  it("allows exactly 20 minutes of cleaning time and rejects 19 minutes", () => {
-    const existing = reservation({
-      startsAt: "2026-08-15T18:00:00.000Z",
-      endsAt: "2026-08-15T19:00:00.000Z",
-    });
-    expect(
-      overlapsExisting(
-        [existing],
-        "DI",
-        "2026-08-15T16:40:00.000Z",
-        "2026-08-15T17:40:00.000Z",
-      ),
-    ).toBe(false);
-    expect(
-      overlapsExisting(
-        [existing],
-        "DI",
-        "2026-08-15T16:41:00.000Z",
-        "2026-08-15T17:41:00.000Z",
-      ),
-    ).toBe(true);
-    expect(
-      overlapsExisting(
-        [existing],
-        "DI",
-        "2026-08-15T19:20:00.000Z",
-        "2026-08-15T20:20:00.000Z",
-      ),
-    ).toBe(false);
+  it.each(["DI", "VIPS", "VIPL"])("%s permits back-to-back bookings and rejects actual overlaps", (resourceCode) => {
+    const existing = reservation({ resourceCode, startsAt: "2026-08-15T18:00:00Z", endsAt: "2026-08-15T19:00:00Z" });
+    for (const [start, end, overlaps] of [
+      ["17:00", "18:00", false], ["17:00", "18:01", true],
+      ["19:00", "20:00", false], ["18:59", "20:00", true],
+    ] as const) {
+      expect(overlapsExisting([existing], resourceCode, `2026-08-15T${start}:00Z`, `2026-08-15T${end}:00Z`)).toBe(overlaps);
+    }
   });
 
   it("ignores completed and cancelled reservations", () => {
@@ -109,7 +88,7 @@ describe("reservation availability", () => {
   it("treats post-midnight reservations as part of the prior operating day", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-11T15:00:00.000Z"));
-    const startsAt = venueDateTimeToUtc("2026-08-14", 24, 10).toISOString();
+    const startsAt = venueDateTimeToUtc("2026-08-14", 23, 59).toISOString();
     const endsAt = venueDateTimeToUtc("2026-08-14", 25).toISOString();
     const existing = reservation({ startsAt, endsAt });
     const slots = bookingSlotsForResource("2026-08-14", "DI", 60, [existing]);
@@ -135,8 +114,8 @@ describe("reservation availability", () => {
       resourceCode: "VIPL",
       bookingType: "vip",
       startsAt: venueDateTimeToUtc("2026-08-14", 11).toISOString(),
-      endsAt: venueDateTimeToUtc("2026-08-14", 20, 30).toISOString(),
-      durationMinutes: 570,
+      endsAt: venueDateTimeToUtc("2026-08-14", 21).toISOString(),
+      durationMinutes: 600,
     });
 
     const next = nextAvailableSlotForResource(

@@ -212,7 +212,7 @@ async function persistWalkInReservation(
     );
     if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
       throw new Error(
-        "That room is already booked for this time, including the 20-minute room reset",
+        "That room is already booked for this time",
       );
     }
 
@@ -258,7 +258,7 @@ async function persistWalkInReservation(
   );
   if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
     throw new Error(
-      "That room is already booked for this time, including the 20-minute room reset",
+      "That room is already booked for this time",
     );
   }
 

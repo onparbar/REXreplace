@@ -6,7 +6,7 @@ import type { ReservationRow } from "@/lib/reservations/map";
 
 export class ReservationWriteConflictError extends Error {
   constructor() {
-    super("That time was just booked by someone else, including the 20-minute room reset");
+    super("That time was just booked by someone else");
   }
 }
 

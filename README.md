@@ -46,7 +46,18 @@ in `supabase/migrations` in filename order. New installs may start from
 - Public Supabase clients can read room metadata only.
 - Guest PII, reservations, Singa sessions, and webhook events are server-only.
 - Reservation writes are serialized per room to prevent simultaneous checkout
-  collisions while preserving the 20-minute cleaning buffer.
+  collisions. The October 22 draft uses actual entertainment intervals, allowing
+  back-to-back karaoke/VIP bookings; seating-only setup/cleanup stays in Event Host.
+
+The October 22 buffer policy requires
+`20261022171618_entertainment_seating_only_buffers.sql` with the matching app.
+This migration is prepared and locally tested, not applied to a hosted database.
+Compare the existing schema/history first and apply only reviewed pending changes;
+do not replay historical migrations or setup SQL on an existing deployment.
+The migration updates existing per-room RPCs and transfer guards while retaining
+locks, optimistic versions, service-only access and physical cleaning acknowledgments.
+It does not enable shared cross-application claims. See Event Host PR #4 for that
+separate integration and its baseline, source and writer-cutover requirements.
 
 ## Production flows
 

@@ -82,13 +82,13 @@ describe("staff detail time-edit interconnections", () => {
     );
   });
 
-  it("checks customer bookings and accepts only the full 20-minute cleaning gap", async () => {
+  it("checks customer bookings and allows back-to-back booking boundaries", async () => {
     state.rows.set(
       "following",
       reservation({
         id: "following",
-        startsAt: "2026-08-16T00:49:00Z",
-        endsAt: "2026-08-16T01:49:00Z",
+        startsAt: "2026-08-16T00:29:00Z",
+        endsAt: "2026-08-16T01:29:00Z",
       }),
     );
     await expect(
@@ -98,8 +98,8 @@ describe("staff detail time-edit interconnections", () => {
       "following",
       reservation({
         id: "following",
-        startsAt: "2026-08-16T00:50:00Z",
-        endsAt: "2026-08-16T01:50:00Z",
+        startsAt: "2026-08-16T00:30:00Z",
+        endsAt: "2026-08-16T01:30:00Z",
       }),
     );
     await expect(
@@ -113,7 +113,7 @@ describe("staff detail time-edit interconnections", () => {
         id: "tripleseat-event",
         guestName: "Private party",
         gotabSyncStatus: "external_schedule",
-        startsAt: "2026-08-16T00:40:00Z",
+        startsAt: "2026-08-16T00:29:00Z",
         endsAt: "2026-08-16T02:00:00Z",
       }),
     ];

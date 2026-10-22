@@ -71,10 +71,10 @@ describe("EventHost schedule reconciliation", () => {
 });
 
 describe("schedule conflict visibility", () => {
-  it("distinguishes an actual paid-customer overlap from a cleaning gap", () => {
+  it("flags actual overlaps and permits touching or separated bookings", () => {
     const customer = reservation({ id: "customer", startsAt: "2026-09-17T23:30:00Z", endsAt: "2026-09-18T02:30:00Z", gotabSyncStatus: "rex_imported" });
     expect(scheduleIssues([external(), customer])[0].kind).toBe("overlap");
-    expect(scheduleIssues([external(), { ...customer, startsAt: "2026-09-18T00:19:00Z" }])[0].kind).toBe("cleaning_buffer");
+    expect(scheduleIssues([external(), { ...customer, startsAt: "2026-09-18T00:00:00Z" }])).toEqual([]);
     expect(scheduleIssues([external(), { ...customer, startsAt: "2026-09-18T00:20:00Z" }])).toEqual([]);
   });
 

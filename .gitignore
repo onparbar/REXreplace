@@ -49,3 +49,6 @@ next-env.d.ts
 
 # local dev data (demo reservations + email outbox)
 .data/
+
+# Supabase CLI local metadata
+supabase/.temp/
