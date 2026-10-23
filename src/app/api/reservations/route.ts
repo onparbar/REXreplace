@@ -61,6 +61,7 @@ import {
 } from "@/lib/reservations/history";
 import { displayBookingTotalCents } from "@/lib/pricing";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
+import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 
 export async function GET(req: NextRequest) {
   const unauthorized = await requireStaffApi(req);
@@ -496,6 +497,16 @@ export async function POST(req: NextRequest) {
   }
 
   const endsAt = addMinutes(new Date(startsAt), durationMinutes).toISOString();
+  if (resource.bookingType === "karaoke") {
+    try {
+      assertKaraokeEndTime(startsAt, endsAt);
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Choose a valid time" },
+        { status: 400 },
+      );
+    }
+  }
   const venueDay = operatingDayInVenue(startsAt);
   const pricing = (await getVenuePricingSnapshot()).config;
   const priceCents = displayBookingTotalCents(

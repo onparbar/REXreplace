@@ -30,7 +30,12 @@ import {
 } from "./client";
 import { isSingaConfigured } from "./config";
 import { isSessionLive } from "./session-utils";
-import { reservationDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue, reservationDayInVenue } from "@/lib/venue-time";
+import {
+  assertKaraokeEndTime,
+  bookingClosingTime,
+  KARAOKE_END_TIME_ERROR,
+} from "@/lib/reservations/venue-hours";
 import { assertRoomNotTransferring } from "./live-transfer";
 
 export type RoomLiveSession = {
@@ -319,16 +324,23 @@ function assertReservationCanStartCode(reservation: Reservation): void {
 async function activateOrSetSingaDevice(
   resourceCode: string,
   durationMinutes: number,
+  latestExpiresAt: string,
 ): Promise<SingaTimerSession> {
   const device = await resolveSingaDeviceForRoom(resourceCode);
-  const expiresAt = addMinutes(new Date(), durationMinutes).toISOString();
+  const expiresAt = new Date(Math.min(
+    addMinutes(new Date(), durationMinutes).getTime(),
+    new Date(latestExpiresAt).getTime(),
+  )).toISOString();
   const active = activeDeviceSession(device);
 
   if (active) {
     return updateSingaTimerSession(active.id, expiresAt);
   }
 
-  return createSingaDeviceSession(device.id, durationMinutes);
+  const session = await createSingaDeviceSession(device.id, durationMinutes);
+  return new Date(session.expires_at) > new Date(latestExpiresAt)
+    ? updateSingaTimerSession(session.id, latestExpiresAt)
+    : session;
 }
 
 async function setStaffDeviceExpiration(
@@ -442,16 +454,25 @@ export async function startStaffSingaSession(
   const singaMinutes = options?.durationAlreadyIncludesBuffer
     ? bookedMinutes
     : addSingaSessionBuffer(bookedMinutes);
+  const closingTime = bookingClosingTime(operatingDayInVenue(reservation.startsAt));
+  const target = new Date(Math.min(
+    addMinutes(new Date(), singaMinutes).getTime(),
+    closingTime.getTime(),
+  ));
+  if (target.getTime() - Date.now() < 5 * 60_000) {
+    throw new Error(KARAOKE_END_TIME_ERROR);
+  }
 
   const remoteSession = demo
     ? null
     : await activateOrSetSingaDevice(
         reservation.resourceCode,
         singaMinutes,
+        closingTime.toISOString(),
       );
   const expiresAt =
     remoteSession?.expires_at ??
-    addMinutes(new Date(), singaMinutes).toISOString();
+    target.toISOString();
   const session = await saveSession(
     reservation.id,
     staffSessionCode(remoteSession?.id),
@@ -503,21 +524,21 @@ export async function checkInWithSinga(
     durationOverrideMinutes !== undefined && options?.includeEarlyStartMinutes
       ? addSingaSessionBuffer(bookedMinutes)
       : bookedMinutes;
+  const targetExpiresAt = durationOverrideMinutes === undefined
+    ? reservation.endsAt
+    : addMinutes(new Date(), remainingMinutes).toISOString();
+  assertKaraokeEndTime(reservation.startsAt, targetExpiresAt);
 
   const remoteSession = demo
     ? null
     : await startSingaDeviceForRoom(
         reservation.resourceCode,
         remainingMinutes,
-        durationOverrideMinutes === undefined
-          ? reservation.endsAt
-          : undefined,
+        targetExpiresAt,
       );
   const expiresAt =
     remoteSession?.expires_at ??
-    (durationOverrideMinutes === undefined
-      ? reservation.endsAt
-      : addMinutes(new Date(), remainingMinutes).toISOString());
+    targetExpiresAt;
   const session = await saveSession(
     reservation.id,
     staffSessionCode(remoteSession?.id),
@@ -539,6 +560,7 @@ export async function adjustStaffSingaSession(
 ): Promise<SingaSession> {
   const currentExpiresAt = parseISO(session.expiresAt);
   const nextExpiresAt = addMinutes(currentExpiresAt, adjustMinutes);
+  assertKaraokeEndTime(reservation.startsAt, nextExpiresAt.toISOString());
   const minimumExpiresAt = addMinutes(new Date(), 5);
 
   if (nextExpiresAt < minimumExpiresAt) {
@@ -593,6 +615,7 @@ export async function setStaffSingaSessionExpiration(
   if (Number.isNaN(target.getTime()) || target <= new Date()) {
     throw new Error("The paid extension no longer has usable time remaining");
   }
+  assertKaraokeEndTime(reservation.startsAt, expiresAt);
   if (!demo && !isSingaConfigured()) {
     throw new Error(
       "Singa is not configured (SINGA_USERNAME, SINGA_PASSWORD)",

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
+import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 import {
   demoGetReservation,
   demoListSinga,
@@ -167,6 +168,7 @@ export async function finalizePaidKioskExtension(
     metadata.targetSingaExpiresAt ??
     addMinutes(extensionStartsAt, metadata.durationMinutes).toISOString();
   const target = parseISO(targetSingaExpiresAt);
+  assertKaraokeEndTime(source.startsAt, targetSingaExpiresAt);
   const purchasedDurationMs = metadata.durationMinutes * 60_000;
   if (
     Number.isNaN(target.getTime()) ||

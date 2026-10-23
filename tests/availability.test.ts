@@ -96,14 +96,14 @@ describe("reservation availability", () => {
     ).toBe(true);
   });
 
-  it("offers Friday and Saturday slots through 1 AM", () => {
+  it("offers Friday and Saturday karaoke ending no later than 12:30 AM", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-11T15:00:00.000Z"));
     const slots = bookingSlotsForResource("2026-08-14", "DI", 60, []);
-    const midnight = venueDateTimeToUtc("2026-08-14", 24).toISOString();
-    const twelveTen = venueDateTimeToUtc("2026-08-14", 24, 10).toISOString();
-    expect(slots.some((slot) => slot.startsAt === midnight)).toBe(true);
-    expect(slots.some((slot) => slot.startsAt === twelveTen)).toBe(false);
+    const lastStart = venueDateTimeToUtc("2026-08-14", 23, 30).toISOString();
+    const tooLate = venueDateTimeToUtc("2026-08-14", 23, 40).toISOString();
+    expect(slots.some((slot) => slot.startsAt === lastStart)).toBe(true);
+    expect(slots.some((slot) => slot.startsAt === tooLate)).toBe(false);
   });
 
   it("treats post-midnight reservations as part of the prior operating day", () => {

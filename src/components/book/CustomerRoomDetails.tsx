@@ -21,7 +21,8 @@ import { customerImageLoader } from "@/lib/customer-image-loader";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
 import type { ResourceDef } from "@/lib/constants";
 import { resourcePublicName } from "@/lib/constants";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, formatTimeRange } from "@/lib/format";
+import { VENUE_TIMEZONE } from "@/lib/venue-time";
 import {
   displayBookingTotalCents,
   displayHourlyRateCents,
@@ -36,6 +37,7 @@ import {
 } from "@/lib/vip-package";
 import type { VenuePricingConfig } from "@/lib/pricing-config";
 import { cn } from "@/lib/utils";
+import { selectedBookingSlotIndex } from "@/lib/reservations/slot-selection";
 
 type BookingSlot = { startsAt: string; label: string; available: boolean };
 
@@ -157,16 +159,11 @@ export function CustomerRoomDetails({
         }
         setSlots(nextSlots);
         setSelectedStartsAt((current) => {
-          const currentIndex = current
-            ? nextSlots.findIndex(
-                (slot) => slot.startsAt === current && slot.available,
-              )
-            : -1;
-          const firstAvailableIndex = nextSlots.findIndex(
-            (slot) => slot.available,
+          const nextIndex = selectedBookingSlotIndex(
+            nextSlots,
+            current,
+            resource.bookingType === "vip",
           );
-          const nextIndex =
-            currentIndex >= 0 ? currentIndex : firstAvailableIndex;
           setSlotPage(
             nextIndex >= 0 ? Math.floor(nextIndex / SLOTS_PER_PAGE) : 0,
           );
@@ -798,6 +795,21 @@ export function CustomerRoomDetails({
       {showContact && (
         <div className="customer-contact-block">
           <h2 className="customer-details-subhead">Your information</h2>
+          {selectedStartsAt && (
+            <p className="customer-selected-booking">
+              <strong>
+                {resourcePublicName(resource)} · {new Intl.DateTimeFormat("en-US", {
+                  timeZone: VENUE_TIMEZONE,
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                }).format(new Date(selectedStartsAt))} · {formatTimeRange(
+                  selectedStartsAt,
+                  new Date(new Date(selectedStartsAt).getTime() + durationHours * 3_600_000).toISOString(),
+                )}
+              </strong>
+            </p>
+          )}
           <label>
             Name
             <input
@@ -855,7 +867,7 @@ export function CustomerRoomDetails({
         <button
           type="button"
           className="customer-cta"
-          disabled={submitting}
+          disabled={submitting || !selectedStartsAt || slotsLoading}
           onClick={handleSubmit}
         >
           <LockKeyhole size={17} />

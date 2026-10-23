@@ -30,6 +30,7 @@ import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { staffBookingTotalCents } from "@/lib/pricing";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
+import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 
 export type StaffWalkInInput = {
   resourceCode: string;
@@ -181,6 +182,9 @@ async function persistWalkInReservation(
 
   const startsAt = input.startsAt ?? new Date().toISOString();
   const endsAt = addMinutes(new Date(startsAt), input.durationMinutes).toISOString();
+  if (resource.bookingType === "karaoke") {
+    assertKaraokeEndTime(startsAt, endsAt);
+  }
   const eventBooking = input.staffBookingKind === "event";
   const venueDay = operatingDayInVenue(startsAt);
   const pricing = (await getVenuePricingSnapshot()).config;

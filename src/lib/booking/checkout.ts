@@ -44,6 +44,7 @@ import {
   type VipPackageRequest,
 } from "@/lib/vip-package";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
+import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 
 export type BookCheckoutInput = {
   resourceCode: string;
@@ -373,6 +374,18 @@ export async function bookWithCheckout(
   const startsAt = new Date(input.startsAt);
   if (Number.isNaN(startsAt.getTime())) {
     throw new BookingCheckoutInputError("Choose a valid start time");
+  }
+  if (resource.bookingType === "karaoke") {
+    try {
+      assertKaraokeEndTime(
+        startsAt.toISOString(),
+        addMinutes(startsAt, input.durationMinutes).toISOString(),
+      );
+    } catch (error) {
+      throw new BookingCheckoutInputError(
+        error instanceof Error ? error.message : "Choose a valid time",
+      );
+    }
   }
 
   if (

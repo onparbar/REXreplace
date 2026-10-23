@@ -214,8 +214,8 @@ describe("staff calendar rescheduling", () => {
 
   it("supports post-midnight Friday end times without allowing overlong or inverted edits", () => {
     const booking = reservation();
-    expect(buildStaffReschedulePlan(booking, { resourceCode: "DI", startsAt: "2026-08-15T23:00:00Z", endsAt: "2026-08-16T05:00:00Z" }, NOW).durationMinutes).toBe(360);
-    for (const endsAt of ["invalid", "2026-08-15T22:00:00Z", "2026-08-15T23:04:00Z", "2026-08-16T05:01:00Z"]) {
+    expect(buildStaffReschedulePlan(booking, { resourceCode: "DI", startsAt: "2026-08-15T22:30:00Z", endsAt: "2026-08-16T04:30:00Z" }, NOW).durationMinutes).toBe(360);
+    for (const endsAt of ["invalid", "2026-08-15T22:00:00Z", "2026-08-15T23:04:00Z", "2026-08-16T04:31:00Z"]) {
       expect(() => buildStaffReschedulePlan(booking, { resourceCode: "DI", startsAt: "2026-08-15T23:00:00Z", endsAt }, NOW)).toThrow();
     }
   });

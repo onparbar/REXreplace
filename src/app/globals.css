@@ -5785,6 +5785,13 @@ body:has(.customer-shell) {
   font-size: 1.2rem;
 }
 
+.customer-shell .customer-contact-block .customer-selected-booking {
+  grid-column: 1 / -1;
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
 .customer-shell .customer-contact-block label {
   gap: 0.4rem;
   margin: 0;

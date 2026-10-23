@@ -171,6 +171,7 @@ export function buildStaffReschedulePlan(
       operatingDay,
       starts.toISOString(),
       ends.toISOString(),
+      { bookingType: resource.bookingType },
     )
   ) {
     throw new StaffRescheduleValidationError(

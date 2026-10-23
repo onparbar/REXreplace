@@ -696,7 +696,8 @@ export function CustomerBookingPage() {
                     <p>
                       Hours: Sunday-Thursday 11:00 AM-11:00 PM; Friday-Saturday
                       11:00 AM-1:00 AM. Reservation changes must be made at least
-                      24 hours before the scheduled start time.
+                      24 hours before the scheduled start time. Karaoke rooms
+                      must end by 12:30 AM Friday-Saturday and 11:00 PM Sunday-Thursday.
                     </p>
                   </div>
                   <button
@@ -779,7 +780,8 @@ export function CustomerBookingPage() {
                 <h3>Venue hours and age policy</h3>
                 <p>
                   Sunday through Thursday: 11:00 AM-11:00 PM. Friday and
-                  Saturday: 11:00 AM-1:00 AM. On Par is family-friendly for all
+                  Saturday: 11:00 AM-1:00 AM. Karaoke rooms must end by 12:30 AM
+                  Friday-Saturday and 11:00 PM Sunday-Thursday. On Par is family-friendly for all
                   ages Sunday through Thursday and is 21+ after 10:00 PM on
                   Friday and Saturday.
                 </p>

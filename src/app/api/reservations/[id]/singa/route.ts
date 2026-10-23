@@ -30,6 +30,7 @@ import { operatingDayInVenue } from "@/lib/venue-time";
 import { isValidManagerOverrideCode } from "@/lib/staff-auth";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
+import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 
 async function loadReservation(id: string) {
   const demo = !isSupabaseConfigured();
@@ -59,6 +60,7 @@ async function ensureReservationCanEndAt(
   managerOverride = false,
 ) {
   if (parseISO(endsAt) <= parseISO(reservation.endsAt)) return;
+  assertKaraokeEndTime(reservation.startsAt, endsAt);
   if (managerOverride) return;
 
   const dayIso = operatingDayInVenue(reservation.startsAt);
