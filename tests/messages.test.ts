@@ -16,6 +16,48 @@ import {
 import { reservation } from "./support/reservation";
 
 describe("customer messages", () => {
+  it.each([
+    [
+      "2026-10-25T00:20:00Z",
+      "2026-10-25T01:20:00Z",
+      "Sat Oct 24 8:20 PM – 9:20 PM",
+    ],
+    [
+      "2026-12-05T00:00:00Z",
+      "2026-12-05T03:00:00Z",
+      "Fri Dec 4 7:00 PM – 10:00 PM",
+    ],
+    [
+      "2026-01-11T01:20:00Z",
+      "2026-01-11T02:20:00Z",
+      "Sat Jan 10 8:20 PM – 9:20 PM",
+    ],
+    [
+      "2026-11-01T05:20:00Z",
+      "2026-11-01T07:20:00Z",
+      "Sun Nov 1 1:20 AM – 2:20 AM",
+    ],
+    [
+      "2027-01-01T01:20:00Z",
+      "2027-01-01T02:20:00Z",
+      "Thu Dec 31 8:20 PM – 9:20 PM",
+    ],
+  ])(
+    "uses the venue date for every booking SMS starting at %s",
+    (startsAt, endsAt, expected) => {
+      for (const bookingType of ["karaoke", "vip"] as const) {
+        const booking = reservation({ startsAt, endsAt, bookingType });
+        for (const message of [
+          buildCheckoutBookingSms(booking, "https://pay.example"),
+          buildPaidBookingSms(booking, "https://booking.example"),
+          buildModifiedBookingSms(booking, "https://booking.example"),
+        ]) {
+          expect(message).toContain(expected);
+        }
+      }
+    },
+  );
+
   it("keeps the paid confirmation focused on karaoke check-in and modification", () => {
     const message = buildPaidBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");

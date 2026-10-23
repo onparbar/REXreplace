@@ -1,11 +1,10 @@
-import { format, parseISO } from "date-fns";
 import { VENUE_NAME } from "@/lib/constants";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
 import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
 import type { Reservation } from "@/lib/types/reservation";
 import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
-import { formatVenueTime } from "@/lib/venue-time";
+import { formatVenueTime, VENUE_TIMEZONE } from "@/lib/venue-time";
 import {
   vipPackagePricingLines,
   vipPackageSummaryLines,
@@ -16,7 +15,14 @@ function venueName(): string {
 }
 
 function bookingLine(reservation: Reservation): string {
-  const when = format(parseISO(reservation.startsAt), "EEE MMM d");
+  const when = new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIMEZONE,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  })
+    .format(new Date(reservation.startsAt))
+    .replace(/,/g, "");
   const time = formatTimeRange(reservation.startsAt, reservation.endsAt);
   return `${reservation.resourceName} ${when} ${time}`;
 }
