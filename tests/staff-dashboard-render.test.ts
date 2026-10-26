@@ -31,7 +31,7 @@ describe("staff responsive surfaces", () => {
       id: "clean-1", resourceCode: "P", resourceName: "The Prime", sourceReservationId: "old-1", endedAt: "2026-10-12T17:50:00Z", deadlineAt: "2026-10-12T18:10:00Z", guestReadyAt: "2026-10-12T17:59:00Z", guestReservationId: "guest-1",
     };
     const html = renderToStaticMarkup(React.createElement(HostTimeline, {
-      day: new Date("2026-10-12T12:00:00"), reservations: [], selectedId: null, onSelect: vi.fn(), onCreateSlot: vi.fn(), cleaningAlerts: [cleaning], onRoomCleaned: vi.fn(),
+      day: new Date("2026-10-12T12:00:00"), reservations: [reservation({resourceCode:"P",guestName:"Upcoming Prime Guest",startsAt:"2026-10-12T19:00:00Z",endsAt:"2026-10-12T20:00:00Z"})], selectedId: null, onSelect: vi.fn(), onCreateSlot: vi.fn(), cleaningAlerts: [cleaning], onRoomCleaned: vi.fn(),
     }));
     expect(html).toContain('class="staff-agenda-room needs-cleaning"');
     expect(html).toMatch(/aria-label="Create block for The Prime"[^>]*disabled=""/);
@@ -40,6 +40,10 @@ describe("staff responsive surfaces", () => {
     expect(html).toContain("Room cleaned");
     expect(html).toContain('aria-pressed="true">Agenda');
     expect(html).toContain('class="timeline-wrap"');
+    expect(html).toContain('class="staff-agenda-booking room-p"');
+    expect(html).toContain('class="booking-block room-p');
+    expect(html).toContain('style="height:80px"');
+    expect(html.match(/Upcoming Prime Guest/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
   it("retains external event bookings in the mobile agenda as read-only", () => {

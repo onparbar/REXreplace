@@ -10112,13 +10112,13 @@ body:has(.staff-dashboard-page) {
 
 .staff-dashboard-page .timeline-row.needs-cleaning .timeline-room-col {
   border-color: #8f1118;
-  background: #ce2029;
-  color: #fff;
+  background: rgb(206 32 41 / 0.18);
+  color: #8f1118;
   animation: timeline-cleaning-pulse 1.15s ease-in-out infinite;
 }
 
 .staff-dashboard-page .timeline-row.needs-cleaning .room-name {
-  color: #fff;
+  color: #8f1118;
 }
 
 .staff-dashboard-page .timeline-row.needs-cleaning .room-count {
@@ -10127,32 +10127,33 @@ body:has(.staff-dashboard-page) {
 }
 
 .staff-dashboard-page .timeline-row.needs-cleaning .room-dot {
-  background: #fff;
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.24);
+  background: #ce2029;
+  box-shadow: 0 0 0 3px rgb(206 32 41 / 0.18);
 }
 
 .staff-dashboard-page .timeline-row.needs-cleaning .timeline-track {
   border-bottom-color: #8f1118;
-  background: #ce2029;
+  background-color: rgb(206 32 41 / 0.18);
+  animation: timeline-cleaning-pulse 1.15s ease-in-out infinite;
   cursor: not-allowed;
 }
 
 .timeline-cleaning-lock {
   position: absolute;
-  inset: 0;
+  inset: auto 0 0;
   z-index: 15;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.65rem;
   padding: 0.28rem 0.55rem;
-  background: #ce2029;
-  color: #fff;
-  box-shadow: inset 0 0 0 2px #8f1118;
-  animation: timeline-cleaning-pulse 1.15s ease-in-out infinite;
+  background: transparent;
+  color: #8f1118;
 }
 
 .timeline-row.guest-ready .timeline-cleaning-lock,
+.timeline-row.guest-ready .timeline-track,
 .timeline-row.guest-ready .timeline-room-col {
   animation-duration: 0.72s;
 }
@@ -10163,6 +10164,9 @@ body:has(.staff-dashboard-page) {
 
 .timeline-cleaning-copy {
   min-width: 0;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.95);
 }
 
 .timeline-cleaning-copy strong,
@@ -10178,7 +10182,7 @@ body:has(.staff-dashboard-page) {
 
 .timeline-cleaning-copy span {
   margin-top: 0.08rem;
-  color: #ffe4e6;
+  color: #8f1118;
   font-size: 0.67rem;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
@@ -10209,18 +10213,19 @@ body:has(.staff-dashboard-page) {
 @keyframes timeline-cleaning-pulse {
   0%,
   100% {
-    background-color: #ce2029;
+    background-color: rgb(206 32 41 / 0.16);
     box-shadow: inset 0 0 0 2px #8f1118;
   }
 
   50% {
-    background-color: #ed2939;
+    background-color: rgb(237 41 57 / 0.3);
     box-shadow: inset 0 0 0 2px #ffb4b9, 0 0 18px rgb(206 32 41 / 0.5);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .staff-dashboard-page .timeline-row.needs-cleaning .timeline-room-col,
+  .staff-dashboard-page .timeline-row.needs-cleaning .timeline-track,
   .timeline-cleaning-lock {
     animation: none;
   }
@@ -10841,13 +10846,14 @@ body:has(.staff-dashboard-page) {
   .staff-agenda-person { display: grid; gap: 0.2rem; min-width: 0; }
   .staff-agenda-person strong { font-size: 0.85rem; overflow-wrap: anywhere; }
   .staff-agenda-person small { font-size: 0.7rem; color: var(--staff-muted); overflow-wrap: anywhere; }
-  .staff-agenda-room.needs-cleaning { background: #df1426; color: white; animation: karaoke-help-flash 1.4s ease-in-out infinite; }
+  .staff-agenda-room.needs-cleaning { background: rgb(206 32 41 / 0.18); color: var(--staff-ink); animation: timeline-cleaning-pulse 1.4s ease-in-out infinite; }
   .staff-agenda-room.needs-cleaning > header,
   .staff-agenda-room.needs-cleaning .staff-agenda-booking,
-  .staff-agenda-room.needs-cleaning .staff-agenda-cleaning { background: transparent; color: white; border-color: rgb(255 255 255 / 0.35); }
-  .staff-agenda-room.needs-cleaning > header span { color: white; }
-  .staff-agenda-room.needs-cleaning .staff-agenda-person small { color: white; }
-  .staff-agenda-room.needs-cleaning > header .icon-btn { background: rgb(255 255 255 / 0.15); color: white; }
+  .staff-agenda-room.needs-cleaning .staff-agenda-cleaning { background: transparent; color: var(--staff-ink); border-bottom-color: rgb(206 32 41 / 0.25); }
+  .staff-agenda-room.needs-cleaning > header span,
+  .staff-agenda-room.needs-cleaning .staff-agenda-cleaning { color: #8f1118; }
+  .staff-agenda-room.needs-cleaning .staff-agenda-person small { color: var(--staff-muted); }
+  .staff-agenda-room.needs-cleaning > header .icon-btn { background: rgb(255 255 255 / 0.75); color: #8f1118; }
   .staff-agenda-cleaning { display: grid; gap: 0.35rem; padding: 0.6rem; }
   .staff-agenda-cleaning strong { font-size: 0.82rem; }
   .staff-agenda-cleaning span { font-variant-numeric: tabular-nums; font-size: 0.78rem; }

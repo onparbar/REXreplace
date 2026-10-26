@@ -500,7 +500,7 @@ export function HostTimeline({
                     "drop-target",
                 )}
                 data-resource-code={resource.code}
-                style={{ height: `${laneCount * 44}px` }}
+                style={{ height: `${laneCount * 44 + (cleaningAlert ? 36 : 0)}px` }}
                 title={
                   cleaningAlert
                     ? `${resource.name} is locked until staff confirms it is clean`
