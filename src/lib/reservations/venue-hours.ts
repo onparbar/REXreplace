@@ -3,13 +3,17 @@ import { operatingDayInVenue, venueDateTimeToUtc } from "@/lib/venue-time";
 import type { Reservation } from "@/lib/types/reservation";
 
 export const KARAOKE_END_TIME_ERROR =
-  "Karaoke rooms must end by 12:30 AM Friday-Saturday and 11:00 PM Sunday-Thursday";
+  "Karaoke rooms must end by 12:30 AM Friday-Saturday and 10:30 PM Sunday-Thursday";
 
 export function bookingClosingTime(
   dayIso: string,
   bookingType: Reservation["bookingType"] = "karaoke",
 ): Date {
-  if (!isWeekendRateDate(dayIso)) return venueDateTimeToUtc(dayIso, 23);
+  if (!isWeekendRateDate(dayIso)) {
+    return bookingType === "karaoke"
+      ? venueDateTimeToUtc(dayIso, 22, 30)
+      : venueDateTimeToUtc(dayIso, 23);
+  }
   return bookingType === "karaoke"
     ? venueDateTimeToUtc(dayIso, 24, 30)
     : venueDateTimeToUtc(dayIso, 25);

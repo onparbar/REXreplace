@@ -50,8 +50,8 @@ describe("booking duration policy", () => {
   it("builds six-hour karaoke availability without bypassing closing time", () => {
     const slots = bookingSlotsForResource("2026-09-02", "GR", 360, []);
 
-    expect(slots.find((slot) => slot.label === "5:00 PM")?.available).toBe(true);
-    expect(slots.some((slot) => slot.label === "5:10 PM")).toBe(false);
+    expect(slots.find((slot) => slot.label === "4:30 PM")?.available).toBe(true);
+    expect(slots.some((slot) => slot.label === "4:40 PM")).toBe(false);
   });
 
   it("prices all six hours using the selected date's rate", () => {

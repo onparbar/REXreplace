@@ -20,13 +20,13 @@ afterEach(() => {
 
 describe("karaoke operating hours", () => {
   it.each([
-    ["2026-10-19", 23, 0],
-    ["2026-10-20", 23, 0],
-    ["2026-10-21", 23, 0],
-    ["2026-10-22", 23, 0],
+    ["2026-10-19", 22, 30],
+    ["2026-10-20", 22, 30],
+    ["2026-10-21", 22, 30],
+    ["2026-10-22", 22, 30],
     ["2026-10-23", 24, 30],
     ["2026-10-24", 24, 30],
-    ["2026-10-25", 23, 0],
+    ["2026-10-25", 22, 30],
     ["2026-10-31", 24, 30],
     ["2026-12-04", 24, 30],
     ["2026-03-07", 24, 30],
@@ -57,6 +57,30 @@ describe("karaoke operating hours", () => {
     const endsAt = venueDateTimeToUtc("2026-10-24", 25).toISOString();
     expect(intervalFitsVenueHours("2026-10-24", startsAt, endsAt, { closeHour: 25 })).toBe(false);
     expect(intervalFitsVenueHours("2026-10-24", startsAt, endsAt, { bookingType: "vip" })).toBe(true);
+  });
+
+  it("keeps weekday VIP closing unchanged and rejects the old 11 PM karaoke cutoff", () => {
+    const day = "2026-10-28";
+    const start = venueDateTimeToUtc(day, 21, 30).toISOString();
+    const oldEnd = venueDateTimeToUtc(day, 23).toISOString();
+    expect(bookingClosingTime(day, "vip")).toEqual(new Date(oldEnd));
+    expect(intervalFitsVenueHours(day, start, oldEnd, { closeHour: 23 })).toBe(false);
+    expect(intervalFitsVenueHours(day, start, oldEnd, { bookingType: "vip" })).toBe(true);
+  });
+
+  it("rejects a late weekday kiosk checkout before creating a payment link", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected provider request"));
+    await expect(bookWithCheckout({
+      resourceCode: "P",
+      guestName: "Weekday Closing Test",
+      guestEmail: "closing@example.com",
+      guestPhone: "9373214567",
+      partySize: 4,
+      startsAt: venueDateTimeToUtc("2026-10-28", 21, 40).toISOString(),
+      durationMinutes: 60,
+      sendPaymentLinkSms: true,
+    })).rejects.toThrow("10:30 PM");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("checks kiosk extensions against the original operating day after midnight", () => {

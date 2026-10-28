@@ -29,7 +29,7 @@ afterEach(() => vi.useRealTimers());
 describe("room timer closing limit", () => {
   it.each([
     ["2026-10-24", 23, 30, 24, 30],
-    ["2026-10-25", 22, 0, 23, 0],
+    ["2026-10-25", 21, 30, 22, 30],
   ])("does not let the staff one-minute buffer cross closing on %s", async (day, startHour, startMinute, endHour, endMinute) => {
     const startsAt = venueDateTimeToUtc(day, startHour, startMinute).toISOString();
     const endsAt = venueDateTimeToUtc(day, endHour, endMinute).toISOString();
