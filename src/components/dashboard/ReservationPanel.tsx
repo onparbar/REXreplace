@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { partyRoomAddonLines } from "@/lib/party-room-package";
 import { differenceInMinutes, format, parseISO } from "date-fns";
-import { CalendarClock, Minus, Plus, Power, ShieldCheck, Trash2, X } from "lucide-react";
+import { CalendarClock, Minus, Play, Plus, Power, ShieldCheck, Trash2, X } from "lucide-react";
+import { staffEarlyStartPlan } from "@/lib/booking/staff-early-start-plan";
 import { StaffTimeEditor } from "./StaffTimeEditor";
 import { canStaffDragReservation } from "@/lib/reservations/staff-reschedule";
 import {
@@ -33,6 +35,7 @@ import { formatVenueTime, reservationDayInVenue } from "@/lib/venue-time";
 import { checkoutStateFromSyncStatus } from "@/lib/gotab/checkout-state";
 import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
 import { useStaffDetailSheet } from "./useStaffDetailSheet";
+import { StaffBookingNotes } from "./StaffBookingNotes";
 
 type Props = {
   reservation: Reservation | null;
@@ -52,12 +55,15 @@ export function ReservationPanel({
   onTimesEdited,
 }: Props) {
   const [sessions, setSessions] = useState<SingaSession[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [actionBusy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [adjustMinutesValue, setAdjustMinutesValue] = useState("");
   const [managerCode, setManagerCode] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [editingTime, setEditingTime] = useState<Reservation | null>(null);
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [earlyConfirmation, setEarlyConfirmation] = useState<string | null>(null);
+  const busy = actionBusy || savingNotes;
   const panelRef = useRef<HTMLElement | null>(null);
   const mobileSheet = useStaffDetailSheet(panelRef, Boolean(reservation), onClose, busy || Boolean(editingTime));
 
@@ -120,26 +126,38 @@ export function ReservationPanel({
   const canAdjustMinutes =
     hasAdjustMinutes && adjustMinutes >= 1 && adjustMinutes <= 480 && !busy;
   const selectedVipPackage = parseVipPackage(reservation.vipAddon);
+  let earlyPlan: ReturnType<typeof staffEarlyStartPlan> | null = null;
+  try { earlyPlan = staffEarlyStartPlan(reservation, now); } catch { /* Not an eligible upcoming karaoke booking. */ }
+  const confirmingEarlyStart = earlyConfirmation === `${reservation.id}:${reservation.updatedAt}`;
 
-  async function startReservedRoom() {
+  async function startReservedRoom(early = false) {
     setBusy(true);
     setMessage(null);
-    const res = await fetch(`/api/reservations/${reservationId}/singa`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ startReservedRoom: true }),
-    });
-    const body = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setMessage(body.error ?? "Check-in failed");
-      return;
+    try {
+      const res = await fetch(`/api/reservations/${reservationId}/singa`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(early
+          ? { startEarly: true, expectedUpdatedAt: reservation!.updatedAt }
+          : { startReservedRoom: true }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setMessage(body.error ?? "Check-in failed");
+        return;
+      }
+      setEarlyConfirmation(null);
+      await loadSinga();
+      onUpdated();
+      if (body.reservation) onTimesEdited?.(body.reservation);
+      setMessage(early
+        ? `Started for the full ${body.remainingMinutes} min. Calendar times updated.`
+        : `Reserved room started for ${body.remainingMinutes} min`);
+    } catch {
+      setMessage("Room start could not be confirmed. Refresh and verify the room before trying again.");
+    } finally {
+      setBusy(false);
     }
-    await loadSinga();
-    onUpdated();
-    setMessage(
-      `Reserved room started for ${body.remainingMinutes} min`,
-    );
   }
 
   async function sessionAction(payload: {
@@ -244,6 +262,10 @@ export function ReservationPanel({
         </dd>
         <dt>Total</dt>
         <dd>{formatMoney(reservation.priceCents)}</dd>
+        {partyRoomAddonLines(reservation.notes).length > 0 && <>
+          <dt>Party extras</dt>
+          <dd>{partyRoomAddonLines(reservation.notes).map(line => <div key={line}>{line}</div>)}</dd>
+        </>}
         <dt>Payment</dt>
         <dd>
           <span className={cn("badge", reservation.paymentStatus)}>
@@ -324,6 +346,11 @@ export function ReservationPanel({
           </>
         )}
       </dl>
+
+      {!reservation.id.startsWith("tripleseat-") && !reservation.id.startsWith("live-singa-") && (
+        <StaffBookingNotes key={reservation.id} reservationId={reservation.id}
+          disabled={busy || Boolean(editingTime)} onSaved={onUpdated} onSavingChange={setSavingNotes} />
+      )}
 
       {(reservation.gotabTabUuid || reservation.gotabSyncStatus) && (
         <p className="section-note">
@@ -426,7 +453,7 @@ export function ReservationPanel({
                   type="button"
                   className="btn primary compact"
                   disabled={busy || tooEarlyForCode || remainingAtCheckIn < 5}
-                  onClick={startReservedRoom}
+                  onClick={() => void startReservedRoom()}
                 >
                   Restart reserved room for remaining time
                 </button>
@@ -508,10 +535,33 @@ export function ReservationPanel({
                 type="button"
                 className="btn primary full"
                 disabled={busy || tooEarlyForCode || remainingAtCheckIn < 5}
-                onClick={startReservedRoom}
+                onClick={() => void startReservedRoom()}
               >
                 Start reserved room for remaining time
               </button>
+              {earlyPlan && (
+                confirmingEarlyStart ? (
+                  <div className="checkin-remaining-box">
+                    <strong>Start now for {reservation.durationMinutes} minutes?</strong>
+                    <p className="section-note">
+                      Move this booking to {formatTimeRange(earlyPlan.startsAt, earlyPlan.endsAt)}.
+                      The guest keeps their full booked time and the price stays the same.
+                      The room must be clean and free of booking conflicts.
+                    </p>
+                    <div className="panel-actions">
+                      <button type="button" className="btn primary" disabled={busy} onClick={() => void startReservedRoom(true)}>
+                        <Play size={16} /> {busy ? "Starting..." : "Confirm early start"}
+                      </button>
+                      <button type="button" className="btn secondary" disabled={busy} onClick={() => setEarlyConfirmation(null)}>Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" className="btn secondary full" disabled={busy}
+                    onClick={() => setEarlyConfirmation(`${reservation.id}:${reservation.updatedAt}`)}>
+                    <CalendarClock size={18} /> Start early - full booked time
+                  </button>
+                )
+              )}
             </>
           )}
         </section>

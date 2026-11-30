@@ -1,4 +1,5 @@
 import { VENUE_NAME } from "@/lib/constants";
+import { partyRoomAddonLines } from "@/lib/party-room-package";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { publicAppBaseUrl } from "@/lib/reservations/customer-links";
 import { buildReservationModifyUrl } from "@/lib/reservations/customer-links";
@@ -130,6 +131,7 @@ export function buildPaidBookingSms(
       `${venueName()}: karaoke confirmed`,
       bookingLine(reservation),
       `Paid: ${formatMoney(reservation.priceCents)}`,
+      ...partyRoomAddonLines(reservation.notes),
       "Walk back to karaoke up to 5 minutes early. Enter your booking phone number on the kiosk and tap Start my room. Your room ends at the scheduled time above.",
       "No refunds. Changes close 24 hours before your start time:",
       modifyUrl,
@@ -162,7 +164,7 @@ export function buildModifiedBookingSms(
     reservation.bookingType === "vip" ? "Package selections:" : null,
     ...(reservation.bookingType === "vip"
       ? vipPackageSummaryLines(reservation.vipAddon)
-      : []),
+      : partyRoomAddonLines(reservation.notes)),
     reservation.bookingType === "vip"
       ? `Package total: ${formatMoney(reservation.priceCents)}`
       : null,

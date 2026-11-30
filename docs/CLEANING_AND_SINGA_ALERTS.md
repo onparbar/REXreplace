@@ -3,6 +3,11 @@
 Apply `supabase/migrations/011_cleaning_and_provider_alerts.sql` to the existing
 database before deploying the application. Both new tables use RLS; only the
 service role can read the cleaning log or claim incident notifications.
+Apply `supabase/migrations/014_room_cleaning_retry.sql` to existing installations
+as well. It repairs alerts that became active again after their exact turnover
+was already logged as cleaned, and prevents later alert writes from reopening
+that same completed turnover. Existing cleaning timestamps and employee
+attribution are preserved.
 
 ## Cleaning
 
@@ -23,6 +28,10 @@ time staff clicked Room cleaned. Identity cannot be supplied by the browser.
 - One click clears the existing room alerts atomically with one audit entry.
   Repeated/concurrent clicks do not inflate averages. A newer unseen turnover
   must be refreshed before it can be dismissed.
+- Retrying an already logged turnover resolves its alert without adding another
+  cleaning record. Successful saves clear the calendar immediately; a delayed
+  earlier poll cannot restore the cleared banner. Failed saves retain the alert
+  and display the server's error so staff can retry.
 - Attribution starts with this deployment. Older cleared alerts do not reveal who
   clicked them, so no employee identity is invented or backfilled.
 

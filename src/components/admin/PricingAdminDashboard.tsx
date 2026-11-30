@@ -194,17 +194,21 @@ export function PricingAdminDashboard({ initialSnapshot }: Props) {
       <section className="pricing-admin-section">
         <div className="pricing-admin-section-heading">
           <div>
-            <h2>Karaoke rooms</h2>
-            <p>Hourly rates used for 1-6 hour reservations and add-time.</p>
+            <h2>Party rooms with karaoke</h2>
+            <p>1-3 hour room totals. Longer bookings use the package price, not hourly multiplication.</p>
           </div>
         </div>
+        <label className="pricing-admin-field">
+          <span><input type="checkbox" checked={Boolean(draft.sundayUsesWeekendRates)}
+            onChange={event => setDraft(current => ({ ...current, sundayUsesWeekendRates: event.target.checked }))} /> Use weekend prices on Sunday</span>
+        </label>
         <div className="pricing-admin-table-wrap">
           <table className="pricing-admin-table">
             <thead>
               <tr>
                 <th>Room</th>
-                <th>Sun-Thu / hour</th>
-                <th>Fri-Sat / hour</th>
+                <th>{draft.sundayUsesWeekendRates ? "Mon-Thu" : "Sun-Thu"}</th>
+                <th>{draft.sundayUsesWeekendRates ? "Fri-Sun" : "Fri-Sat"}</th>
               </tr>
             </thead>
             <tbody>
@@ -216,21 +220,29 @@ export function PricingAdminDashboard({ initialSnapshot }: Props) {
                     <th>{room?.name ?? code}</th>
                     <td>
                       <MoneyField
-                        label={`${room?.name ?? code} weekday price`}
+                        label={`${room?.name ?? code} weekday 1 hour`}
                         cents={prices.weekdayHourlyCents}
                         onChange={(weekdayHourlyCents) =>
-                          updateKaraokeRoom(code, { weekdayHourlyCents })
+                          updateKaraokeRoom(code, { weekdayHourlyCents,
+                            ...(prices.weekdayTotalsCents && { weekdayTotalsCents: [weekdayHourlyCents, prices.weekdayTotalsCents[1], prices.weekdayTotalsCents[2]] }) })
                         }
                       />
+                      {prices.weekdayTotalsCents && [1, 2].map(index => <MoneyField key={index}
+                        label={`Weekday ${index + 1} hours total`} cents={prices.weekdayTotalsCents![index]}
+                        onChange={amount => { const totals = [...prices.weekdayTotalsCents!] as [number, number, number]; totals[index] = amount; updateKaraokeRoom(code, { weekdayTotalsCents: totals }); }} />)}
                     </td>
                     <td>
                       <MoneyField
-                        label={`${room?.name ?? code} weekend price`}
+                        label={`${room?.name ?? code} weekend 1 hour`}
                         cents={prices.weekendHourlyCents}
                         onChange={(weekendHourlyCents) =>
-                          updateKaraokeRoom(code, { weekendHourlyCents })
+                          updateKaraokeRoom(code, { weekendHourlyCents,
+                            ...(prices.weekendTotalsCents && { weekendTotalsCents: [weekendHourlyCents, prices.weekendTotalsCents[1], prices.weekendTotalsCents[2]] }) })
                         }
                       />
+                      {prices.weekendTotalsCents && [1, 2].map(index => <MoneyField key={index}
+                        label={`Weekend ${index + 1} hours total`} cents={prices.weekendTotalsCents![index]}
+                        onChange={amount => { const totals = [...prices.weekendTotalsCents!] as [number, number, number]; totals[index] = amount; updateKaraokeRoom(code, { weekendTotalsCents: totals }); }} />)}
                     </td>
                   </tr>
                 );

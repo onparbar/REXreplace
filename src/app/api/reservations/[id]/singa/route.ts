@@ -27,7 +27,8 @@ import {
 import { isSessionLive } from "@/lib/singa/session-utils";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
-import { isValidManagerOverrideCode } from "@/lib/staff-auth";
+import { isValidManagerOverrideCode, readStaffSession, STAFF_AUTH_COOKIE } from "@/lib/staff-auth";
+import { startStaffReservationEarly } from "@/lib/booking/staff-early-start";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
 import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
@@ -175,6 +176,8 @@ export async function POST(
   const { id } = await ctx.params;
   const body = await readJsonBody<{
     startReservedRoom?: boolean;
+    startEarly?: boolean;
+    expectedUpdatedAt?: string;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
@@ -191,6 +194,20 @@ export async function POST(
       { error: "Payment must be complete before Singa check-in" },
       { status: 400 },
     );
+  }
+
+  if (body.startEarly === true) {
+    const employee = await readStaffSession(req.cookies.get(STAFF_AUTH_COOKIE)?.value);
+    if (!employee) return NextResponse.json({ error: "Employee sign-in required" }, { status: 401 });
+    if (body.startReservedRoom || typeof body.expectedUpdatedAt !== "string") {
+      return NextResponse.json({ error: "Refresh the booking before starting it early" }, { status: 400 });
+    }
+    try {
+      const reservation = await startStaffReservationEarly(loaded.reservation, body.expectedUpdatedAt, employee.name);
+      return NextResponse.json({ reservation, remainingMinutes: reservation.durationMinutes, earlyStart: true, demo: false });
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "Could not start early" }, { status: 409 });
+    }
   }
 
   if (!canStartSingaAt(loaded.reservation.startsAt)) {

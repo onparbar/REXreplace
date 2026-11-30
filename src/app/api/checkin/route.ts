@@ -76,13 +76,6 @@ async function notifyStartedRooms(results: ContactCheckInResult[]) {
 }
 
 export async function POST(req: NextRequest) {
-  const rate = consumeRateLimit(req, "checkin", 30, 5 * 60_000);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "Too many check-in attempts. Please wait and ask staff for help." },
-      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
-    );
-  }
   const body = await readJsonBody<{
     action?: "lookup" | "checkin" | "checkin_all";
     code?: string;
@@ -92,6 +85,15 @@ export async function POST(req: NextRequest) {
     reservationId?: string;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  // Waiting guests refresh status automatically; those reads must not exhaust room-start attempts.
+  const lookup = body.action === "lookup";
+  const rate = consumeRateLimit(req, lookup ? "checkin-lookup" : "checkin", lookup ? 60 : 30, 5 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many check-in attempts. Please wait and ask staff for help." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
 
   try {
     if (body.action === "lookup") {

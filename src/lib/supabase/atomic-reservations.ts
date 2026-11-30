@@ -57,11 +57,15 @@ export async function insertReservationAtomically(
   excludeReservationId?: string,
 ): Promise<ReservationRow> {
   await releaseExpiredCheckoutHolds(supabase);
-  const rpc = await supabase.rpc("create_reservation_if_available", {
+  const withStaffNotes = Boolean(reservation.staff_notes);
+  const rpc = await supabase.rpc(withStaffNotes ? "create_reservation_with_staff_notes" : "create_reservation_if_available", {
     p_reservation: reservation,
     p_exclude_reservation_id: excludeReservationId ?? null,
   });
   if (!rpc.error) return rpc.data as ReservationRow;
+  if (withStaffNotes && isMissingFunction(rpc.error)) {
+    throw new Error("The staff booking notes database migration is required before saving notes");
+  }
   if (!isMissingFunction(rpc.error)) throwWriteError(rpc.error);
 
   const fallback = await supabase

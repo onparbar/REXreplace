@@ -15,13 +15,19 @@ type Transfer = {
   ends_at: string;
 };
 
-export async function assertRoomNotTransferring(resourceCode: string): Promise<void> {
+export async function assertRoomNotTransferring(resourceCode: string, earlyStartId?: string): Promise<void> {
   if (!isSupabaseConfigured()) return;
   const { data, error } = await createAdminClient().from("live_room_transfers")
     .select("id").in("state", ["claimed", "recovery_required"])
     .or(`source_room.eq.${resourceCode},target_room.eq.${resourceCode}`).limit(1);
   if (error) throw new Error("Could not verify room transfer status. Refresh and try again.");
   if (data?.length) throw new Error("This room is being transferred. Wait for staff to confirm the transfer before changing its timer.");
+  const early = await createAdminClient().from("staff_early_starts").select("id")
+    .eq("resource_code", resourceCode).in("state", ["claimed", "recovery_required"]);
+  if (early.error) throw new Error("Could not verify room start status. Refresh and try again.");
+  if (early.data?.some(claim => claim.id !== earlyStartId)) {
+    throw new Error("Staff are verifying an early start for this room. Please wait before starting or changing its timer.");
+  }
 }
 
 function activeSession(device: Awaited<ReturnType<typeof resolveSingaDeviceForRoom>>) {

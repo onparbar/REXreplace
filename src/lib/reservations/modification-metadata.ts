@@ -1,4 +1,5 @@
 import type { Reservation } from "@/lib/types/reservation";
+import { parsePartyRoomPackage, withPartyRoomPackage } from "@/lib/party-room-package";
 import {
   hasKioskBookingOrigin,
   KIOSK_BOOKING_ORIGIN_MARKER,
@@ -59,7 +60,9 @@ export function completedModificationNote(
   const origin = hasKioskBookingOrigin(previousNotes)
     ? `|${KIOSK_BOOKING_ORIGIN_MARKER}`
     : "";
-  return `${COMPLETED_PREFIX}${replacedReservationId}${origin}`;
+  const note = `${COMPLETED_PREFIX}${replacedReservationId}${origin}`;
+  const partyPackage = parsePartyRoomPackage(previousNotes);
+  return partyPackage ? withPartyRoomPackage(note, partyPackage)! : note;
 }
 
 export function isCompletedModification(

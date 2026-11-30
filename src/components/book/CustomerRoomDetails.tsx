@@ -20,12 +20,13 @@ import Image from "next/image";
 import { customerImageLoader } from "@/lib/customer-image-loader";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
 import type { ResourceDef } from "@/lib/constants";
-import { resourcePublicName } from "@/lib/constants";
+import { KARAOKE_DEFAULT_BOOKING_HOURS, resourcePublicName } from "@/lib/constants";
+import { quotePartyRoomAddons, type PartyRoomAddons } from "@/lib/party-room-package";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { VENUE_TIMEZONE } from "@/lib/venue-time";
 import {
   displayBookingTotalCents,
-  displayHourlyRateCents,
+  bookingSavingsCents,
   displayPriceContext,
 } from "@/lib/pricing";
 import { VIP_PACKAGE_INCLUDED } from "@/lib/vip-addons";
@@ -51,6 +52,7 @@ type Props = {
   guestName: string;
   guestEmail: string;
   guestPhone: string;
+  initialStartsAt?: string | null;
   onGuestNameChange: (v: string) => void;
   onGuestEmailChange: (v: string) => void;
   onGuestPhoneChange: (v: string) => void;
@@ -60,6 +62,7 @@ type Props = {
     startsAt: string;
     durationMinutes: number;
     vipPackage: VipPackageRequest | null;
+    partyRoomAddons: PartyRoomAddons | null;
   }) => void;
 };
 
@@ -82,6 +85,7 @@ export function CustomerRoomDetails({
   guestName,
   guestEmail,
   guestPhone,
+  initialStartsAt = null,
   onGuestNameChange,
   onGuestEmailChange,
   onGuestPhoneChange,
@@ -89,7 +93,8 @@ export function CustomerRoomDetails({
   error,
   onSubmit,
 }: Props) {
-  const [durationHours, setDurationHours] = useState(resource.minHours);
+  const [durationHours, setDurationHours] = useState(resource.bookingType === "karaoke" ? KARAOKE_DEFAULT_BOOKING_HOURS : resource.minHours);
+  const [partyRoomAddons, setPartyRoomAddons] = useState<PartyRoomAddons>({});
   const vipCatalog = useMemo(
     () => vipCatalogFromVenuePricing(pricing),
     [pricing],
@@ -101,7 +106,7 @@ export function CustomerRoomDetails({
     drinkCardCents: 0,
   }));
   const [foodItemToAdd, setFoodItemToAdd] = useState("");
-  const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(null);
+  const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(initialStartsAt);
   const [slotPage, setSlotPage] = useState(0);
   const [showContact, setShowContact] = useState(false);
   const [slots, setSlots] = useState<BookingSlot[]>([]);
@@ -194,9 +199,10 @@ export function CustomerRoomDetails({
   );
   const totalPages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
   const availableSlotCount = slots.filter((slot) => slot.available).length;
-  const hourlyRateCents = displayHourlyRateCents(resource, date, pricing);
-  const hourlyLabel = formatMoney(hourlyRateCents);
-  const priceContext = displayPriceContext(resource, date);
+  const priceContext = displayPriceContext(resource, date, pricing);
+  const roomTotal = displayBookingTotalCents(resource, date, durationHours, pricing);
+  const extrasQuote = quotePartyRoomAddons(partyRoomAddons, pricing);
+  const roomSavings = resource.bookingType === "karaoke" ? bookingSavingsCents(resource, date, durationHours, pricing) : 0;
   const vipQuote = vipPackageRequestQuote(vipPackage, vipCatalog);
   const vipSpendRemainingCents = Math.max(
     0,
@@ -307,6 +313,7 @@ export function CustomerRoomDetails({
       startsAt: selectedStartsAt,
       durationMinutes: Math.round(durationHours * 60),
       vipPackage: resource.bookingType === "vip" ? vipPackage : null,
+      partyRoomAddons: resource.bookingType === "karaoke" ? partyRoomAddons : null,
     });
   }
 
@@ -448,12 +455,12 @@ export function CustomerRoomDetails({
           )}
         >
           <p className="customer-details-kicker">
-            {resource.bookingType === "vip" ? "VIP section" : "Private karaoke"}
+            {resource.bookingType === "vip" ? "VIP section" : "Party room with karaoke"}
           </p>
           <h1>{resourcePublicName(resource)}</h1>
           <div className="customer-details-hero-meta">
             <span>
-              <Users size={16} /> Up to {resource.capacityMax} guests
+              <Users size={16} /> Up to {resource.capacityMax} adults
             </span>
             <span>
               <Clock3 size={16} /> {resource.bookingType === "vip"
@@ -463,7 +470,7 @@ export function CustomerRoomDetails({
           </div>
           {resource.bookingType !== "vip" && (
             <p className="customer-details-hero-price">
-              {hourlyLabel} <span>{priceContext}</span>
+              {formatMoney(roomTotal)} <span>for {durationHours} hour{durationHours === 1 ? "" : "s"} · {priceContext.replace(" /hour", "")}</span>
             </p>
           )}
         </div>
@@ -520,23 +527,45 @@ export function CustomerRoomDetails({
               </select>
             </span>
           </label>
-          <label>
-            <Clock3 className="customer-details-select-icon" size={20} />
-            <span className="customer-details-select-copy">
-              <span>Duration</span>
-              <select
-                value={durationHours}
-                onChange={(e) => setDurationHours(Number(e.target.value))}
-              >
-                {durationOptions.map((h) => (
-                  <option key={h} value={h}>
-                    {h} Hour{h === 1 ? "" : "s"}
-                  </option>
-                ))}
-              </select>
-            </span>
-          </label>
         </div>
+      )}
+
+      {resource.bookingType === "karaoke" && (
+        <section className="party-room-duration-section" aria-labelledby="party-duration-heading">
+          <h2 id="party-duration-heading">More time. Better value.</h2>
+          <p>Two hours gives your group time to settle in, order food, and get everyone on the mic.</p>
+          <fieldset className="party-room-durations">
+            <legend>Choose your time · 3-hour maximum</legend>
+            {durationOptions.map(hours => {
+              const total = displayBookingTotalCents(resource, date, hours, pricing);
+              const savings = bookingSavingsCents(resource, date, hours, pricing);
+              return <label key={hours} className={cn("party-room-duration", hours === durationHours && "selected")}>
+                <input type="radio" name={`duration-${resource.code}`} value={hours} checked={hours === durationHours}
+                  onChange={() => setDurationHours(hours)} />
+                <span className="party-room-duration-tag">{hours === 2 ? "Recommended for groups" : hours === 3 ? "Make a night of it" : "Quick sing"}</span>
+                <strong>{hours} hour{hours === 1 ? "" : "s"}</strong>
+                <span className="party-room-duration-price">{formatMoney(total)}</span>
+                <span className="party-room-duration-saving">{savings > 0 ? `Save ${formatMoney(savings)}` : "Room rental"}</span>
+              </label>;
+            })}
+          </fieldset>
+          {roomSavings > 0 && <p className="party-room-savings">Save {formatMoney(roomSavings)} compared with {durationHours} separate one-hour bookings.</p>}
+          {durationHours === 2 && <button type="button" className="party-room-third-hour" onClick={() => setDurationHours(3)}>
+            <Plus size={16} aria-hidden /> Add a third hour for {formatMoney(displayBookingTotalCents(resource, date, 3, pricing) - roomTotal)}
+          </button>}
+          <div className="party-room-extras">
+            <h3>A little extra for your party</h3>
+            {([ ["bowlingPin", "Signable bowling pin", "A keepsake for your group", pricing.partyRoomExtras?.bowlingPinCents] ] as const).map(([key, label, detail, price]) => (
+              <label key={key}>
+                <input type="checkbox" checked={Boolean(partyRoomAddons[key])} disabled={price === undefined}
+                  onChange={event => setPartyRoomAddons(current => ({ ...current, [key]: event.target.checked }))} />
+                <span><strong>{label}</strong><small>{detail}</small></span>
+                <span>{price === undefined ? "Price coming soon" : formatMoney(price)}</span>
+              </label>
+            ))}
+            {extrasQuote.taxCents > 0 && <p>Extras tax: {formatMoney(extrasQuote.taxCents)}</p>}
+          </div>
+        </section>
       )}
 
       {resource.bookingType === "vip" && (
@@ -880,12 +909,7 @@ export function CustomerRoomDetails({
                 {formatMoney(
                   resource.bookingType === "vip"
                     ? vipQuote.totalCents
-                    : displayBookingTotalCents(
-                        resource,
-                        date,
-                        durationHours,
-                        pricing,
-                      ),
+                    : roomTotal + extrasQuote.totalCents,
                 )}
               </strong>
             </>

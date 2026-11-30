@@ -13,15 +13,26 @@ npm run dev
 
 - Customer booking: `http://localhost:3000/`
 - Front-desk kiosk: `http://localhost:3000/checkin`
+- Dedicated buy kiosk: `http://localhost:3000/buy`
 - Staff dashboard: `http://localhost:3000/staff`
 
 Run the full verification suite with `npm run check`.
 
 ## Cloudflare production
 
-- Customer and kiosk URL: `https://onparbookings.com`
+- Customer booking: `https://onparbookings.com`
+- Front-desk kiosk: `https://onparbookings.com/checkin`
+- Dedicated buy kiosk: `https://onparbookings.com/buy`
 - Staff dashboard: `https://onparbookings.com/staff`
 - Worker fallback URL: `https://onpar-bookings.derek-668.workers.dev`
+
+The check-in kiosk opens with a large lime prepaid check-in button; the buy kiosk
+opens with a cyan purchase button. Buy-kiosk bookings keep the existing SMS
+payment flow. `/buy/rooms` lists the next available one-hour karaoke slots,
+soonest first, with no sorting toggles. Room choices carry the suggested
+time into the normal booking form; **More times and rooms** opens the full catalog.
+Booking forms return to `/buy/rooms`, and completed link-sent screens return to
+`/buy`. No room starts until paid check-in.
 
 Plain HTTP requests to the custom domain are permanently redirected to the
 same path and query string over HTTPS at the Worker entry point.
@@ -36,6 +47,14 @@ must not be committed.
 The public Supabase check is `/api/health/supabase`; the GoTab, Singa,
 reservations, and room-status checks require a valid staff session. A healthy
 Singa check reports five mapped devices without exposing their identifiers.
+
+Cloudflare is the only production application backend. The root `vercel.json`
+deliberately disables the Next.js build on Vercel. Old Vercel page URLs redirect
+to the same path on `onparbookings.com`; API calls from already-open old tabs
+proxy to Cloudflare without cross-origin browser redirects. No booking functions,
+provider credentials, or separate cleaning logic run in the legacy deployment.
+Use the Cloudflare URLs on all kiosks and staff devices. Do not roll Vercel back
+to an old application deployment: that would reintroduce a second writer.
 
 ## Database
 
@@ -83,3 +102,4 @@ in `supabase/migrations` in filename order. New installs may start from
 
 - [GoTab setup](docs/GOTAB_SETUP.md)
 - [VIP prep API](docs/VIP_PREP_API.md)
+- [Staff iPhone cleaning alerts](docs/STAFF_IPHONE_PUSH.md)

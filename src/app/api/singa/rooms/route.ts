@@ -7,6 +7,8 @@ import {
 } from "@/lib/singa/session";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
+import { isValidManagerOverrideCode } from "@/lib/staff-auth";
+import { adjustExternalRoomTimer } from "@/lib/singa/external-room-adjustment";
 
 export async function GET(req: NextRequest) {
   const unauthorized = await requireStaffApi(req);
@@ -125,5 +127,36 @@ export async function DELETE(req: NextRequest) {
       { error: e instanceof Error ? e.message : "Could not turn room off" },
       { status: 400 },
     );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const unauthorized = await requireStaffApi(req);
+  if (unauthorized) return unauthorized;
+  const body = await readJsonBody<{
+    resourceCode?: unknown;
+    sessionId?: unknown;
+    expectedExpiresAt?: unknown;
+    adjustMinutes?: unknown;
+    managerCode?: unknown;
+  }>(req);
+  if (!body || typeof body.resourceCode !== "string" || typeof body.sessionId !== "string" ||
+      typeof body.expectedExpiresAt !== "string" || typeof body.adjustMinutes !== "number" ||
+      (body.managerCode !== undefined && typeof body.managerCode !== "string")) {
+    return NextResponse.json({ error: "Room, timer, and custom minutes are required" }, { status: 400 });
+  }
+  const managerCode = typeof body.managerCode === "string" ? body.managerCode.trim() : "";
+  const managerOverride = Boolean(managerCode) && isValidManagerOverrideCode(managerCode);
+  if (managerCode && !managerOverride) {
+    return NextResponse.json({ error: "Incorrect manager override code" }, { status: 403 });
+  }
+  try {
+    const session = await adjustExternalRoomTimer({
+      resourceCode: body.resourceCode.trim(), sessionId: body.sessionId.trim(),
+      expectedExpiresAt: body.expectedExpiresAt, adjustMinutes: body.adjustMinutes, managerOverride,
+    });
+    return NextResponse.json({ session, staffStarted: true, managerOverride });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not update room timer" }, { status: 400 });
   }
 }

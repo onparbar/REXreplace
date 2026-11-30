@@ -20,6 +20,7 @@ import {
 } from "@/lib/pricing-config";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
+import { MAX_STAFF_NOTES_LENGTH } from "@/lib/reservations/staff-notes";
 
 type Props = {
   open: boolean;
@@ -74,6 +75,7 @@ export function StaffBookingModal({
   ]);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
+  const [staffNotes, setStaffNotes] = useState("");
   const [partySize, setPartySize] = useState(1);
   const [durationHours, setDurationHours] = useState(1);
   const [startIso, setStartIso] = useState(() => defaultStartForDay(day));
@@ -152,6 +154,7 @@ export function StaffBookingModal({
       setResourceCodes([nextResourceCode]);
       setGuestName("");
       setGuestPhone("");
+      setStaffNotes("");
       setPartySize(nextResource?.capacityMin ?? 1);
       setDurationHours(nextDuration);
       setStartIso(defaults?.startsAt ?? defaultStartForDay(day));
@@ -302,6 +305,7 @@ export function StaffBookingModal({
           resourceCodes: selectedResources.map((resource) => resource.code),
           guestName: guestName.trim(),
           guestPhone: guestPhone.trim() || undefined,
+          staffNotes: staffNotes.trim() || undefined,
           partySize,
           startsAt: startIso,
           durationMinutes: Math.round(durationHours * 60),
@@ -379,6 +383,7 @@ export function StaffBookingModal({
     if (submitting) return;
     setGuestName("");
     setGuestPhone("");
+    setStaffNotes("");
     setSingaAction("none");
     setPaymentConfirmed(false);
     setEmployeePin("");
@@ -553,6 +558,13 @@ export function StaffBookingModal({
                 onChange={(e) => setGuestPhone(e.target.value)}
                 placeholder="For GoTab / contact"
               />
+            </label>
+
+            <label className="field staff-booking-notes">
+              <span>Staff notes (optional)</span>
+              <textarea rows={3} maxLength={MAX_STAFF_NOTES_LENGTH} value={staffNotes}
+                onChange={(event) => setStaffNotes(event.target.value)}
+                placeholder="Add a note for staff" />
             </label>
 
             <div className="staff-modal-grid">

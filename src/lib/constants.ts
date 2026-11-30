@@ -4,7 +4,8 @@ export const VENUE_PHONE = "(937) 705-6024";
 export const VENUE_HOME_URL = "https://onparbar.com";
 export const VENUE_LOGO_URL = "/images/on-par-logo.png";
 export const VENUE_HERO_URL = "/images/customer-karaoke-hero.jpg";
-export const KARAOKE_MAX_BOOKING_HOURS = 6;
+export const KARAOKE_MAX_BOOKING_HOURS = 3;
+export const KARAOKE_DEFAULT_BOOKING_HOURS = 2;
 export const STAFF_VIP_MAX_BOOKING_HOURS = 6;
 
 export type ResourceDef = {
@@ -81,7 +82,7 @@ export const RESOURCES: ResourceDef[] = [
     code: "OR",
     name: "The Ocean Room",
     bookingType: "karaoke",
-    capacityMax: 14,
+    capacityMax: 16,
     capacityMin: 1,
     minHours: 1,
     maxHours: KARAOKE_MAX_BOOKING_HOURS,
@@ -107,7 +108,7 @@ export const RESOURCES: ResourceDef[] = [
     code: "RR",
     name: "Royal Room",
     bookingType: "karaoke",
-    capacityMax: 9,
+    capacityMax: 10,
     capacityMin: 1,
     minHours: 1,
     maxHours: KARAOKE_MAX_BOOKING_HOURS,

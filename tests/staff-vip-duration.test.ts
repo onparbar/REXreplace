@@ -23,7 +23,7 @@ describe("staff VIP duration policy", () => {
     }
   });
 
-  it("leaves the existing karaoke staff duration range unchanged", () => {
+  it("limits new staff karaoke bookings to three hours", () => {
     const karaokeRooms = RESOURCES.filter(
       (resource) => resource.bookingType === "karaoke",
     );
@@ -31,7 +31,7 @@ describe("staff VIP duration policy", () => {
     for (const room of karaokeRooms) {
       expect(staffBookingDurationRange(room)).toEqual({
         minHours: 1,
-        maxHours: 6,
+        maxHours: 3,
       });
     }
   });

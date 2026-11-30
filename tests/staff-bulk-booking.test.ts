@@ -97,11 +97,11 @@ describe("staff bulk booking policy", () => {
 
     expect(staffBookingDurationRangeForResources([karaoke])).toEqual({
       minHours: 1,
-      maxHours: 6,
+      maxHours: 3,
     });
     expect(staffBookingDurationRangeForResources([karaoke, vip])).toEqual({
       minHours: 2,
-      maxHours: 6,
+      maxHours: 3,
     });
     expect(staffBookingDurationRangeForResources([])).toBeNull();
   });

@@ -3,6 +3,8 @@ import "server-only";
 import {
   cloneVenuePricingConfig,
   DEFAULT_VENUE_PRICING,
+  PARTY_ROOM_PREVIEW_PRICING,
+  isLocalPartyPricingPreview,
   type VenuePricingSnapshot,
   validateVenuePricingConfig,
 } from "@/lib/pricing-config";
@@ -18,6 +20,12 @@ let demoSnapshot: VenuePricingSnapshot = {
   updatedAt: null,
 };
 
+let localPreviewSnapshot: VenuePricingSnapshot = {
+  config: cloneVenuePricingConfig(PARTY_ROOM_PREVIEW_PRICING),
+  revision: null,
+  updatedAt: null,
+};
+
 type StoredPricingPayload = {
   schemaVersion?: number;
   config?: unknown;
@@ -27,6 +35,9 @@ type StoredPricingPayload = {
 export class PricingRevisionConflictError extends Error {}
 
 export async function getVenuePricingSnapshot(): Promise<VenuePricingSnapshot> {
+  if (isLocalPartyPricingPreview()) {
+    return { ...localPreviewSnapshot, config: cloneVenuePricingConfig(localPreviewSnapshot.config) };
+  }
   if (!isSupabaseConfigured()) {
     return {
       ...demoSnapshot,
@@ -78,6 +89,10 @@ export async function saveVenuePricingConfig(
   }
 
   const updatedAt = new Date().toISOString();
+  if (isLocalPartyPricingPreview()) {
+    localPreviewSnapshot = { config: cloneVenuePricingConfig(config), revision: crypto.randomUUID(), updatedAt };
+    return { ...localPreviewSnapshot, config: cloneVenuePricingConfig(config) };
+  }
   if (!isSupabaseConfigured()) {
     demoSnapshot = {
       config: cloneVenuePricingConfig(config),

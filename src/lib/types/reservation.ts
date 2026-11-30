@@ -34,6 +34,8 @@ export type Reservation = {
   paymentStatus: PaymentStatus;
   status: ReservationStatus;
   notes: string | null;
+  /** Demo storage only; production APIs load private notes through staff authentication. */
+  staffNotes?: string | null;
   enteredByEmployeeName: string | null;
   gotabReference: string | null;
   reservationToken: string | null;

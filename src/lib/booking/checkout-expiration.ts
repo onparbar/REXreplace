@@ -11,6 +11,7 @@ import {
   checkoutStateFromSyncStatus,
 } from "@/lib/gotab/checkout-state";
 import { cancelUnpaidGoTabCheckout } from "@/lib/gotab/rest";
+import { reservationCheckoutTabUuid } from "@/lib/gotab/match";
 import {
   buildExpiredCheckoutSms,
   buildExpiredVipAddonCheckoutSms,
@@ -156,13 +157,14 @@ async function finishExpirationNotification(
 async function cancelLinkedGoTabCheckout(
   reservation: Reservation,
 ): Promise<"ready" | "payment_detected" | "failed" | "voided"> {
-  if (!reservation.gotabTabUuid) return "ready";
+  const tabUuid = reservationCheckoutTabUuid(reservation);
+  if (!tabUuid) return "ready";
   const expectedAmount =
     checkoutAmountFromSyncStatus(reservation.gotabSyncStatus) ??
     reservation.priceCents;
   try {
     const result = await cancelUnpaidGoTabCheckout(
-      reservation.gotabTabUuid,
+      tabUuid,
       expectedAmount,
     );
     if (result.outcome === "voided") return "voided";

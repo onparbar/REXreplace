@@ -11,6 +11,7 @@ import {
   vipPackageSummaryLines,
 } from "@/lib/vip-addons";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
+import { partyRoomAddonLines, parsePartyRoomPackage } from "@/lib/party-room-package";
 
 function formatGoTabDateTime(iso: string): string {
   const [year, month, day] = reservationDayInVenue(iso).split("-");
@@ -240,6 +241,8 @@ export async function createDepositTab(
     "; ",
   );
   const vipCheckoutLabel = vipPackageCheckoutLabel(reservation.vipAddon);
+  const partyExtras = partyRoomAddonLines(reservation.notes).join("; ");
+  const partyPackage = parsePartyRoomPackage(reservation.notes);
   const modification = parsePendingModification(reservation.notes);
   const isVipAddonPayment = modification?.modificationKind === "vip_addons";
   const vipAdditions = modification?.addedItems
@@ -254,7 +257,7 @@ export async function createDepositTab(
       {
         product: { productUuid: depositProductUuid },
         quantity: 1,
-        name: `${isVipAddonPayment ? "VIP add-ons" : resource?.name ?? reservation.resourceCode} · ${formatGoTabDateTime(reservation.startsAt)}${isVipAddonPayment && vipAdditions ? ` · ${vipAdditions}` : vipCheckoutLabel ? ` · ${vipCheckoutLabel}` : ""}`,
+        name: `${isVipAddonPayment ? "VIP add-ons" : resource?.name ?? reservation.resourceCode} · ${formatGoTabDateTime(reservation.startsAt)}${isVipAddonPayment && vipAdditions ? ` · ${vipAdditions}` : vipCheckoutLabel ? ` · ${vipCheckoutLabel}` : partyExtras ? ` · ${partyExtras} (extras tax included)` : ""}`,
         unitPrice: depositCents,
         notes: {
           [cfg.notesPlatformKey]: {
@@ -266,6 +269,8 @@ export async function createDepositTab(
             reservation_end: formatGoTabDateTime(reservation.endsAt),
             vip_package: vipPackageSummary || undefined,
             vip_pricing: vipPackagePricing || undefined,
+            party_room_extras: partyExtras || undefined,
+            party_room_extras_tax_cents: partyPackage?.taxCents,
             change_type: isVipAddonPayment ? "vip_addons" : undefined,
             vip_additions: vipAdditions || undefined,
             additional_amount_cents:

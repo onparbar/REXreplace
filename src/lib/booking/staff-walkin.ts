@@ -31,6 +31,7 @@ import { operatingDayInVenue } from "@/lib/venue-time";
 import { staffBookingTotalCents } from "@/lib/pricing";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
+import { normalizeStaffNotes } from "@/lib/reservations/staff-notes";
 
 export type StaffWalkInInput = {
   resourceCode: string;
@@ -48,6 +49,7 @@ export type StaffWalkInInput = {
   singaMode?: "none" | "staff_timer";
   staffBookingKind?: "paid_block" | "event";
   enteredByEmployeeName?: string;
+  staffNotes?: string | null;
 };
 
 export type StaffWalkInResult = {
@@ -94,6 +96,7 @@ export function validateStaffWalkInInput(
   if (!input.guestName?.trim()) {
     throw new Error("Guest name is required");
   }
+  normalizeStaffNotes(input.staffNotes);
   if (
     input.enteredByEmployeeName !== undefined &&
     (input.enteredByEmployeeName.trim().length < 2 ||
@@ -232,6 +235,7 @@ async function persistWalkInReservation(
       status,
       paymentStatus,
       notes: staffNote,
+      staffNotes: normalizeStaffNotes(input.staffNotes),
       enteredByEmployeeName: input.enteredByEmployeeName?.trim() || null,
       vipAddon: input.vipAddon ?? null,
       vipBookingKind: input.vipBookingKind ?? null,
@@ -283,6 +287,7 @@ async function persistWalkInReservation(
       payment_status: paymentStatus,
       status,
       notes: staffNote,
+      staff_notes: normalizeStaffNotes(input.staffNotes),
       entered_by_employee_name:
         input.enteredByEmployeeName?.trim() || null,
       gotab_sync_status: staffSyncStatus,

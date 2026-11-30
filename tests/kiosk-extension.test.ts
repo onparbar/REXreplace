@@ -40,11 +40,11 @@ afterEach(() => {
 });
 
 describe("kiosk paid extensions", () => {
-  it("accepts only one through six full hours", () => {
-    for (const minutes of [60, 120, 180, 240, 300, 360]) {
+  it("accepts only one through three full hours before the combined-duration check", () => {
+    for (const minutes of [60, 120, 180]) {
       expect(() => assertKioskExtensionDuration(minutes)).not.toThrow();
     }
-    for (const minutes of [30, 90, 420]) {
+    for (const minutes of [30, 90, 240, 300, 360, 420]) {
       expect(() => assertKioskExtensionDuration(minutes)).toThrow(
         "full-hour increments",
       );

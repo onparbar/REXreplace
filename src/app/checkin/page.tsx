@@ -18,6 +18,7 @@ import {
   KioskPhoneKeypad,
   phoneDigits,
 } from "@/components/checkin/KioskPhoneKeypad";
+import { KioskWelcome } from "@/components/checkin/KioskWelcome";
 import {
   KARAOKE_MAX_BOOKING_HOURS,
   VENUE_HOME_URL,
@@ -25,6 +26,7 @@ import {
   VENUE_NAME,
 } from "@/lib/constants";
 import { buildKioskReservationHref } from "@/lib/booking/kiosk-links";
+import { createKioskStatusClient } from "@/lib/booking/kiosk-status-client";
 import { formatMoney, formatTimeRange } from "@/lib/format";
 import { formatVenueTime, todayInVenue } from "@/lib/venue-time";
 import {
@@ -62,8 +64,11 @@ type ReservationAction = "choose" | "extend";
 
 export default function KaraokeCheckInPage() {
   const router = useRouter();
+  const [entryOpen, setEntryOpen] = useState(false);
   const [contact, setContact] = useState("");
   const [lookup, setLookup] = useState<LookupResult | null>(null);
+  const [statusRefreshError, setStatusRefreshError] = useState<string | null>(null);
+  const statusClientRef = useRef<ReturnType<typeof createKioskStatusClient> | null>(null);
   const [loading, setLoading] = useState(false);
   const [startingId, setStartingId] = useState<string | null>(null);
   const [startingAll, setStartingAll] = useState(false);
@@ -107,6 +112,7 @@ export default function KaraokeCheckInPage() {
         router.replace("/checkin/payment-link-sent");
         return;
       }
+      if (initialContact || payment === "complete" || payment === "processing") setEntryOpen(true);
       setPaymentNotice(
         payment === "complete" || payment === "processing"
           ? payment
@@ -152,49 +158,43 @@ export default function KaraokeCheckInPage() {
   }, [extensionAvailabilityChecked, extensionOpen, reservationAction]);
 
   useEffect(() => {
-    if (!lookup?.contact || !lookupWaitActive) return;
+    if (!lookup?.contact || !lookupWaitActive || resultStageOpen) return;
     const lookupContact = lookup.contact;
-    let active = true;
-    const refresh = async () => {
-      try {
-        const response = await fetch("/api/checkin", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "lookup", contact: lookupContact }),
-        });
-        if (!active || !response.ok) return;
-        const body = (await response.json()) as {
-          contact?: string;
-          matches?: KioskReservationMatch[];
-        };
-        const matches = body.matches ?? [];
-        setLookup({
-          contact: body.contact ?? lookupContact,
-          matches,
-        });
-        setCleaningAlertSentIds((current) => {
-          const dirtyIds = new Set(
-            matches
-              .filter((match) => match.needsCleaning)
-              .map((match) => match.id),
-          );
-          const next = new Set(
-            [...current].filter((reservationId) =>
-              dirtyIds.has(reservationId),
-            ),
-          );
-          return next.size === current.size ? current : next;
-        });
-      } catch {
-        // Keep the current room status visible until connectivity returns.
-      }
+    const client = createKioskStatusClient(lookupContact, (nextLookup) => {
+      const matches = nextLookup.matches;
+      setLookup(nextLookup);
+      setCleaningAlertSentIds((current) => {
+        const dirtyIds = new Set(
+          matches
+            .filter((match) => match.needsCleaning)
+            .map((match) => match.id),
+        );
+        const next = new Set(
+          [...current].filter((reservationId) =>
+            dirtyIds.has(reservationId),
+          ),
+        );
+        return next.size === current.size ? current : next;
+      });
+    }, setStatusRefreshError);
+    statusClientRef.current = client;
+    const refresh = () => { void client.refresh(); };
+    const resume = () => {
+      if (document.visibilityState === "visible") refresh();
     };
-    const timer = window.setInterval(() => void refresh(), 12_000);
+    const timer = window.setInterval(refresh, 12_000);
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", resume);
     return () => {
-      active = false;
+      client.dispose();
+      if (statusClientRef.current === client) statusClientRef.current = null;
       window.clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", resume);
     };
-  }, [lookup?.contact, lookupWaitActive]);
+  }, [lookup?.contact, lookupWaitActive, resultStageOpen]);
 
   useEffect(() => {
     if (!lookupWaitActive) return;
@@ -244,6 +244,7 @@ export default function KaraokeCheckInPage() {
     setResult(null);
     setBatchWarning(null);
     setLookup(null);
+    setStatusRefreshError(null);
 
     const res = await fetch("/api/checkin", {
       method: "POST",
@@ -333,8 +334,11 @@ export default function KaraokeCheckInPage() {
   }
 
   function reset() {
+    setEntryOpen(false);
+    window.scrollTo({ top: 0, behavior: "auto" });
     setContact("");
     setLookup(null);
+    setStatusRefreshError(null);
     setResult(null);
     setError(null);
     setStartingId(null);
@@ -493,11 +497,17 @@ export default function KaraokeCheckInPage() {
       ),
   );
 
+  if (!entryOpen) {
+    return <KioskWelcome mode="checkin" onContinue={() => {
+      setEntryOpen(true);
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }} />;
+  }
+
   return (
     <div
       className={`checkin-page${initialKioskView ? " checkin-page-initial" : ""}${focusedKioskStage ? " checkin-page-stage-active" : ""}${waitingForCheckIn ? " checkin-page-waiting" : ""}`}
     >
-      {!initialKioskView && (
         <button
           type="button"
           className="checkin-back"
@@ -507,7 +517,6 @@ export default function KaraokeCheckInPage() {
           <ArrowLeft size={24} aria-hidden />
           Go back
         </button>
-      )}
       <button
         type="button"
         className="checkin-refresh"
@@ -595,6 +604,14 @@ export default function KaraokeCheckInPage() {
               aria-live="polite"
             >
               {error && <p className="form-error checkin-lookup-error">{error}</p>}
+              {statusRefreshError && (
+                <div role="status" className="checkin-actions">
+                  <p>{statusRefreshError}</p>
+                  <button type="button" className="checkin-secondary" onClick={() => void statusClientRef.current?.refresh()}>
+                    <RefreshCw size={20} aria-hidden /> Check room status
+                  </button>
+                </div>
+              )}
               {lookup.matches.length > 0 ? (
                 <>
                   <h2>
@@ -857,7 +874,7 @@ export default function KaraokeCheckInPage() {
                   <div>
                     <h2>Add more karaoke time</h2>
                     <p>
-                      Choose one to six hours for your current room, then pay
+                      Choose extra time for your current room (3 hours maximum in total), then pay
                       from the GoTab link texted to your phone.
                     </p>
                   </div>

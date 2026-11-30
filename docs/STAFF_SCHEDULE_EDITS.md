@@ -16,6 +16,28 @@ modification/extension checks load the updated booking window. Active rooms use
 the existing live timer controls instead: a future karaoke booking locks for
 schedule editing when its five-minute check-in window opens.
 
+## Staff-only early starts
+
+For today's upcoming paid karaoke booking, select **Start early - full booked
+time**, review the proposed window, and confirm. The same booking moves to the
+actual Singa start through the full purchased duration, without an extra time
+buffer or price change. Self-check-in still cannot start more than five minutes
+early and retains its scheduled end time.
+
+Apply `015_staff_early_starts.sql` after migrations 001-014 before deploying this
+control. It records the signed-in employee and claims the room before contacting
+Singa. Cleaning, venue hours, existing timers, local bookings, pending customer
+adjustments, fresh EventHost blocks and the 20-minute cleaning gap still apply.
+The original booking remains reserved until the confirmed timer is committed.
+
+An ambiguous Singa response or failed finalization keeps a durable
+`recovery_required` claim. Do not repeatedly press Start: verify the actual Singa
+timer and use the reference shown to investigate. After verifying the remote
+timer, a service-role operator can set its `remote_session_id` and retry
+`finish_staff_early_start`; if no timer was created, explicitly mark the claim
+`failed`. Never clear an uncertain claim without checking Singa first. No guest
+message or new payment is sent by this staff operation.
+
 ## Conflict sources and freshness
 
 Actual booking writes force a fresh authenticated EventHost schedule request,

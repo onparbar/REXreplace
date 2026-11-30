@@ -58,7 +58,7 @@ describe("individual employee login and sign-out", () => {
 
   it("clears only the staff cookie with matching security settings and denies signed-out API requests", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    const response = await logout();
+    const response = await logout(new NextRequest("https://example.com/api/staff/logout", { method: "POST" }));
     expect(response.cookies.get(STAFF_AUTH_COOKIE)).toMatchObject({ value: "", maxAge: 0, path: "/", httpOnly: true, secure: true, sameSite: "strict" });
     expect(await requireStaffApi(new NextRequest("https://example.com/api/reservations"))).toMatchObject({ status: 401 });
   });

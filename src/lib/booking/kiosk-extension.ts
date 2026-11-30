@@ -11,7 +11,7 @@ import {
   mergeImportedReservations,
 } from "@/lib/entertainment-schedule/client";
 import { normalizePhone, phonesMatch } from "@/lib/phone";
-import { displayBookingTotalCents } from "@/lib/pricing";
+import { partyRoomExtensionPrice } from "@/lib/booking/party-room-extension-price";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import {
   intervalFitsVenueHours,
@@ -206,6 +206,7 @@ export async function getKioskExtensionOptions(
   const day = operatingDayInVenue(startsAt);
   const existing = await listExistingForDay(day);
   const pricing = (await getVenuePricingSnapshot()).config;
+  const extensionPriceCents = partyRoomExtensionPrice(source, durationMinutes, pricing);
 
   const resource = resourceByCode(source.resourceCode);
   const rooms =
@@ -232,12 +233,7 @@ export async function getKioskExtensionOptions(
               endsAt,
               startsAtLabel: formatVenueTime(starts),
               durationMinutes,
-              priceCents: displayBookingTotalCents(
-                room,
-                day,
-                durationMinutes / 60,
-                pricing,
-              ),
+              priceCents: extensionPriceCents,
             },
           ];
         });
@@ -295,5 +291,6 @@ export async function createKioskExtensionCheckout(input: {
       targetSingaExpiresAt: selected.endsAt,
     }),
     allowUnalignedStart: true,
+    extensionSource: source,
   });
 }

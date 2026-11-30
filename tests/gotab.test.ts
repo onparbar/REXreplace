@@ -79,6 +79,25 @@ describe("GoTab matching", () => {
       ).reservationId,
     ).toBeNull();
   });
+
+  it("never associates a tab by guest name and room, even for a single candidate", () => {
+    expect(matchTabToReservation({ tabUuid: "unrelated", name: "Test Guest · Disco Inferno" }, [reservation()], {}).reservationId).toBeNull();
+  });
+
+  it("uses the original checkout even if an old sync overwrote the mutable tab link", () => {
+    const original = reservation({ gotabTabUuid: "someone-elses-paid-tab", gotabDepositTabUuid: "own-checkout" });
+    expect(matchTabToReservation({ tabUuid: "someone-elses-paid-tab", name: original.confirmationCode }, [original], {}).reservationId).toBeNull();
+    expect(matchTabToReservation({ tabUuid: "own-checkout" }, [original], {}).reservationId).toBe(original.id);
+    expect(tabSatisfiesReservationPayment(original, { tabUuid: "someone-elses-paid-tab", status: "CLOSED", total: original.priceCents })).toBe(false);
+  });
+
+  it("fails closed on reused IDs and ambiguous confirmation metadata", () => {
+    const first = reservation({ id: "first", gotabTabUuid: "shared" });
+    const second = reservation({ id: "second", confirmationCode: "DI-7654321", gotabTabUuid: "shared" });
+    expect(matchTabToReservation({ tabUuid: "shared" }, [first, second], {}).reason).toBe("ambiguous_linked_tab");
+    const unlinked = [first, second].map(r => ({ ...r, gotabTabUuid: null }));
+    expect(matchTabToReservation({ tabUuid: "new-tab", name: `${first.confirmationCode} ${second.confirmationCode}` }, unlinked, {}).reason).toBe("ambiguous_confirmation");
+  });
 });
 
 describe("GoTab webhook signatures", () => {

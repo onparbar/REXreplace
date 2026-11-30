@@ -122,6 +122,7 @@ export function demoCreateReservation(input: {
   status?: Reservation["status"];
   paymentStatus?: Reservation["paymentStatus"];
   notes?: string | null;
+  staffNotes?: string | null;
   enteredByEmployeeName?: string | null;
   vipAddon?: Reservation["vipAddon"];
   vipBookingKind?: Reservation["vipBookingKind"];
@@ -159,6 +160,7 @@ export function demoCreateReservation(input: {
     status:
       input.status ?? (input.markPaid ? "confirmed" : "pending_payment"),
     notes: input.notes ?? null,
+    staffNotes: input.staffNotes ?? null,
     enteredByEmployeeName: input.enteredByEmployeeName ?? null,
     vipAddon: input.vipAddon ?? null,
     vipBookingKind: input.vipBookingKind ?? null,

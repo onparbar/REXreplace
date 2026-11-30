@@ -118,7 +118,7 @@ export function RoomLiveTimers({
   }
 
   async function sessionAction(
-    reservationId: string,
+    room: RoomRow,
     sessionId: string,
     payload: {
       adjustMinutes?: number;
@@ -129,43 +129,51 @@ export function RoomLiveTimers({
   ) {
     setBusyKey(key);
     setMessage(null);
-    const res = await fetch(`/api/reservations/${reservationId}/singa`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId, ...payload }),
-    });
-    const body = await res.json();
-    setBusyKey(null);
-    if (!res.ok) {
-      setMessage(body.error ?? "Update failed");
-      return;
-    }
-    await loadRooms();
-    onUpdated?.();
-    if (payload.endSession) {
-      setMessage("Room turned off");
-      return;
-    }
-    const staffStarted =
-      body.staffStarted === true ||
-      body.session?.sessionCode?.startsWith("STAFF");
-    if (staffStarted) {
+    try {
+      const reservationId = room.active?.reservationId;
+      const res = await fetch(reservationId ? `/api/reservations/${reservationId}/singa` : "/api/singa/rooms", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, ...payload, ...(!reservationId && {
+          resourceCode: room.resourceCode, expectedExpiresAt: room.active?.expiresAt,
+        }) }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setMessage(body.error ?? "Update failed");
+        return;
+      }
+      await loadRooms();
+      onUpdated?.();
+      if (payload.endSession) {
+        setMessage("Room turned off");
+        return;
+      }
+      const staffStarted =
+        body.staffStarted === true ||
+        body.session?.sessionCode?.startsWith("STAFF");
+      if (staffStarted) {
+        setMessage(
+          body.managerOverride
+            ? `Manager override applied - added ${payload.adjustMinutes} min`
+            : payload.adjustMinutes && payload.adjustMinutes > 0
+            ? `Added ${payload.adjustMinutes} min`
+            : `Subtracted ${Math.abs(payload.adjustMinutes ?? 0)} min`,
+        );
+        return;
+      }
       setMessage(
         body.managerOverride
-          ? `Manager override applied - added ${payload.adjustMinutes} min`
+          ? "Manager override applied - room timer updated"
           : payload.adjustMinutes && payload.adjustMinutes > 0
-          ? `Added ${payload.adjustMinutes} min`
-          : `Subtracted ${Math.abs(payload.adjustMinutes ?? 0)} min`,
+            ? `Added ${payload.adjustMinutes} min`
+            : "Room timer updated",
       );
-      return;
+    } catch {
+      setMessage("Room update could not be confirmed. Refresh the room deck before trying again.");
+    } finally {
+      setBusyKey(null);
     }
-    setMessage(
-      body.managerOverride
-        ? "Manager override applied - room timer updated"
-        : payload.adjustMinutes && payload.adjustMinutes > 0
-          ? `Added ${payload.adjustMinutes} min`
-          : "Room timer updated",
-    );
   }
 
   async function stopExternalRoom(
@@ -225,7 +233,7 @@ export function RoomLiveTimers({
           const hasAdjustMinutes =
             adjustValue.trim() !== "" && Number.isFinite(adjustMinutes);
           const canAdjust = Boolean(
-            active?.reservationId &&
+            active &&
             hasAdjustMinutes &&
             adjustMinutes >= 1 &&
             adjustMinutes <= maxCustomMinutes &&
@@ -279,7 +287,6 @@ export function RoomLiveTimers({
                       {active.guestName}
                     </button>
                   </div>
-                  {active.reservationId ? (
                     <div className="room-live-actions room-live-active-actions">
                       <label
                         className="room-live-control-label"
@@ -294,7 +301,7 @@ export function RoomLiveTimers({
                           disabled={!canAdjust}
                           onClick={() =>
                             sessionAction(
-                              active.reservationId!,
+                              room,
                               active.sessionId,
                               { adjustMinutes: -adjustMinutes },
                               `${room.resourceCode}-minus-${adjustMinutes}`,
@@ -328,7 +335,7 @@ export function RoomLiveTimers({
                           disabled={!canAdjust}
                           onClick={() =>
                             sessionAction(
-                              active.reservationId!,
+                              room,
                               active.sessionId,
                               { adjustMinutes },
                               `${room.resourceCode}-plus-${adjustMinutes}`,
@@ -362,7 +369,7 @@ export function RoomLiveTimers({
                             disabled={!canAdjust || managerCode.length !== 4}
                             onClick={() =>
                               sessionAction(
-                                active.reservationId!,
+                                room,
                                 active.sessionId,
                                 { adjustMinutes, managerCode },
                                 `${room.resourceCode}-override-${adjustMinutes}`,
@@ -377,36 +384,15 @@ export function RoomLiveTimers({
                           className="btn danger compact room-live-off-button"
                           disabled={busyKey !== null}
                           onClick={() =>
-                            sessionAction(
-                              active.reservationId!,
-                              active.sessionId,
-                              { endSession: true },
-                              `${room.resourceCode}-end`,
-                            )
+                            active.reservationId
+                              ? sessionAction(room, active.sessionId, { endSession: true }, `${room.resourceCode}-end`)
+                              : stopExternalRoom(room.resourceCode, room.resourceName, active.sessionId)
                           }
                         >
                           <Power size={14} /> Off
                         </button>
                       </div>
                     </div>
-                  ) : (
-                    <div className="room-live-actions">
-                      <button
-                        type="button"
-                        className="btn danger compact"
-                        disabled={busyKey !== null}
-                        onClick={() =>
-                          stopExternalRoom(
-                            room.resourceCode,
-                            room.resourceName,
-                            active.sessionId,
-                          )
-                        }
-                      >
-                        <Power size={14} /> Off
-                      </button>
-                    </div>
-                  )}
                 </>
               ) : (
                 <>

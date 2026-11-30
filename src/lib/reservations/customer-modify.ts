@@ -1,4 +1,5 @@
 import { addMinutes } from "date-fns";
+import { parsePartyRoomPackage } from "@/lib/party-room-package";
 import { resourceByCode } from "@/lib/constants";
 import {
   attachGoTabCheckout,
@@ -44,7 +45,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { modificationPriceQuote } from "@/lib/pricing";
-import type { VenuePricingConfig } from "@/lib/pricing-config";
+import { isLocalPartyPricingPreview, type VenuePricingConfig } from "@/lib/pricing-config";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import {
   buildVipPackageIncrease,
@@ -229,7 +230,7 @@ export function quoteCustomerReservationChange(
           startsAt,
           durationMinutes,
           venuePricing,
-        );
+        ) + (parsePartyRoomPackage(reservation.notes)?.totalCents ?? 0);
   const pricing = modificationPriceQuote(
     previousTotalCents,
     nextTotalCents,
@@ -522,6 +523,7 @@ export async function addVipReservationAddons(
   request: VipPackageRequest,
   requestOrigin?: string,
 ): Promise<CustomerModifyPayload & { vipIncrease: VipPackageIncrease }> {
+  if (isLocalPartyPricingPreview()) throw new Error("Reservation changes are disabled in the local pricing preview.");
   const { reservation, demo } = await getReservation(id);
   if (!reservation) throw new Error("Reservation not found");
   assertToken(reservation, token);
@@ -645,6 +647,7 @@ export async function modifyReservation(
   change: ProposedChange,
   requestOrigin?: string,
 ): Promise<CustomerModifyPayload> {
+  if (isLocalPartyPricingPreview()) throw new Error("Reservation changes are disabled in the local pricing preview.");
   const { reservation, demo } = await getReservation(id);
   if (!reservation) throw new Error("Reservation not found");
   assertToken(reservation, token);

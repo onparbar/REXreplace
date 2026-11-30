@@ -1,4 +1,4 @@
-import { RESOURCES, resourceByCode } from "@/lib/constants";
+import { RESOURCES } from "@/lib/constants";
 import type { Reservation } from "@/lib/types/reservation";
 import type { GoTabProductMapping } from "./config";
 import { getGoTabConfig } from "./config";
@@ -34,24 +34,17 @@ function notesContainToken(notes: unknown, token: string, platformKey: string): 
     if (p.reservation_token === token) return true;
   }
   for (const v of Object.values(obj)) {
-    if (typeof v === "string" && v.includes(token)) return true;
+    if (typeof v === "string" && containsStandalone(v, token)) return true;
     if (v && typeof v === "object" && notesContainToken(v, token, platformKey)) {
       return true;
     }
   }
-  return JSON.stringify(obj).includes(token);
+  return false;
 }
 
-function itemMatchesResource(itemName: string, resourceCode: string): boolean {
-  const resource = resourceByCode(resourceCode);
-  if (!resource) return false;
-  const name = normalize(itemName);
-  const room = normalize(resource.name);
-  if (name.includes(room)) return true;
-  if (resource.publicName && name.includes(normalize(resource.publicName))) {
-    return true;
-  }
-  return containsStandalone(name, resourceCode);
+// The original checkout ID must not be replaced by a name-based sync match.
+export function reservationCheckoutTabUuid(reservation: Reservation): string | null {
+  return reservation.gotabDepositTabUuid || reservation.gotabTabUuid || null;
 }
 
 export function guessResourceCodeFromTab(
@@ -93,57 +86,50 @@ export function matchTabToReservation(
   const tabUuid = tab.tabUuid ?? null;
 
   if (tabUuid) {
-    const linked = reservations.find((r) => r.gotabTabUuid === tabUuid);
-    if (linked) {
+    const linked = reservations.filter((r) => reservationCheckoutTabUuid(r) === tabUuid);
+    if (linked.length > 1) {
+      return { reservationId: null, reason: "ambiguous_linked_tab", resourceCode: null };
+    }
+    if (linked.length === 1) {
       return {
-        reservationId: linked.id,
+        reservationId: linked[0].id,
         reason: "linked_tab_uuid",
-        resourceCode: linked.resourceCode,
+        resourceCode: linked[0].resourceCode,
       };
     }
   }
 
-  const names = (tab.itemsList ?? []).map((i) => i.name ?? "");
   const tabName = normalize(tab.name ?? "");
-
+  const matches: Array<{ reservation: Reservation; reason: string }> = [];
   for (const r of reservations) {
+    const linked = reservationCheckoutTabUuid(r);
+    if (linked && tabUuid && linked !== tabUuid) continue;
     const token = reservationToken(r);
-    if (tabName.includes(normalize(token))) {
-      return { reservationId: r.id, reason: "confirmation_in_tab_name", resourceCode: r.resourceCode };
+    if (containsStandalone(tabName, token)) {
+      matches.push({ reservation: r, reason: "confirmation_in_tab_name" });
+      continue;
     }
     for (const item of tab.itemsList ?? []) {
       if (notesContainToken(item.notes, token, cfg.notesPlatformKey)) {
-        return { reservationId: r.id, reason: "reservation_token_in_notes", resourceCode: r.resourceCode };
+        matches.push({ reservation: r, reason: "reservation_token_in_notes" });
+        break;
       }
       const itemName = item.name ?? "";
-      if (itemName.includes(token)) {
-        return { reservationId: r.id, reason: "confirmation_in_item_name", resourceCode: r.resourceCode };
+      if (containsStandalone(itemName, token)) {
+        matches.push({ reservation: r, reason: "confirmation_in_item_name" });
+        break;
       }
     }
   }
 
-  for (const r of reservations) {
-    const guest = normalize(r.guestName);
-    if (guest.length >= 3 && tabName.includes(guest)) {
-      const resourceCode = guessResourceCodeFromTab(tab, productMap);
-      if (resourceCode === r.resourceCode) {
-        return { reservationId: r.id, reason: "guest_name_and_room", resourceCode };
-      }
-    }
-  }
-
-  for (const r of reservations) {
-    if (names.some((n) => itemMatchesResource(n, r.resourceCode))) {
-      const guest = normalize(r.guestName);
-      if (guest.length >= 3 && tabName.includes(guest)) {
-        return { reservationId: r.id, reason: "room_item_match", resourceCode: r.resourceCode };
-      }
-    }
+  if (matches.length === 1) {
+    const { reservation: r, reason } = matches[0];
+    return { reservationId: r.id, reason, resourceCode: r.resourceCode };
   }
 
   return {
     reservationId: null,
-    reason: "no_match",
+    reason: matches.length > 1 ? "ambiguous_confirmation" : "no_match",
     resourceCode: guessResourceCodeFromTab(tab, productMap),
   };
 }

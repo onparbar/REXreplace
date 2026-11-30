@@ -36,6 +36,7 @@ export async function staffSessionToken(employee: StaffEmployeeIdentity): Promis
   const issuedAt = Date.now();
   const payload = Buffer.from(JSON.stringify({
     version: 1,
+    sessionId: crypto.randomUUID(),
     name: employee.name,
     issuedAt,
     expiresAt: issuedAt + STAFF_SESSION_MAX_AGE_SECONDS * 1000,
@@ -44,6 +45,13 @@ export async function staffSessionToken(employee: StaffEmployeeIdentity): Promis
     "HMAC", await signingKey(), new TextEncoder().encode(`onpar-staff-v1:${payload}`),
   ));
   return `${payload}.${signature}`;
+}
+
+/** Server-only proof lets push bindings expire when staff signing credentials rotate. */
+export async function staffPushSessionProof(sessionHash: string, employeeName: string, expiresAt: string): Promise<string> {
+  return toHex(await crypto.subtle.sign("HMAC", await signingKey(), new TextEncoder().encode(
+    JSON.stringify(["onpar-staff-push-v1", sessionHash, employeeName, expiresAt]),
+  )));
 }
 
 export function isValidManagerOverrideCode(value?: string | null): boolean {

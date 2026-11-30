@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "deployment/vercel-legacy",
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "https://onparbookings.com/api/$1"
+    },
+    {
+      "src": "/(.*)",
+      "status": 307,
+      "headers": {
+        "Location": "https://onparbookings.com/$1",
+        "Cache-Control": "no-store"
+      }
+    }
+  ]
+}

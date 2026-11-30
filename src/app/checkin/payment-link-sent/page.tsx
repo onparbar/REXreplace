@@ -9,19 +9,23 @@ export const metadata: Metadata = {
   description: "Complete your On Par reservation payment from your phone.",
 };
 
-export default function KioskPaymentLinkSentPage() {
+export default async function KioskPaymentLinkSentPage({ searchParams }: {
+  searchParams?: Promise<{ source?: string }>;
+}) {
+  const buyOnly = (await searchParams)?.source === "buy";
+  const homeHref = buyOnly ? "/buy" : "/checkin";
   return (
     <main className="checkin-payment-sent-page">
-      <Link className="checkin-back" href="/checkin">
+      <Link className="checkin-back" href={homeHref}>
         <ArrowLeft size={24} aria-hidden />
         Go back
       </Link>
 
       <section className="checkin-payment-sent-content" aria-live="polite">
         <Link
-          href="/checkin"
+          href={homeHref}
           className="checkin-payment-sent-logo"
-          aria-label="Back to karaoke check-in"
+          aria-label={buyOnly ? "Back to buy a karaoke room" : "Back to karaoke check-in"}
         >
           <Image
             src={VENUE_LOGO_URL}
@@ -45,8 +49,9 @@ export default function KioskPaymentLinkSentPage() {
           <li>Open the newest text from On Par.</li>
           <li>Tap the GoTab link and complete payment within 10 minutes.</li>
           <li>
-            After paying, return here and use the same phone number to find your
-            booking when it is ready.
+            {buyOnly
+              ? "After paying, use the prepaid karaoke check-in kiosk and enter the same phone number when your booking is ready."
+              : "After paying, return here and use the same phone number to find your booking when it is ready."}
           </li>
         </ol>
 
@@ -55,11 +60,11 @@ export default function KioskPaymentLinkSentPage() {
           that payment is complete.
         </p>
 
-        <Link className="customer-cta checkin-payment-sent-cta" href="/checkin">
-          Return to check-in
+        <Link className="customer-cta checkin-payment-sent-cta" href={homeHref}>
+          {buyOnly ? "Buy another room" : "Return to check-in"}
         </Link>
         <p className="checkin-payment-sent-note">
-          For a future reservation, check in here up to 5 minutes before its
+          For a future reservation, check in {buyOnly ? "at the prepaid karaoke kiosk" : "here"} up to 5 minutes before its
           scheduled start time.
         </p>
       </section>

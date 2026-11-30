@@ -26,6 +26,12 @@ sends the confirmation once, and redirects to `/payment-confirmed`. Website
 checkout opens GoTab without sending a duplicate payment-link SMS. Kiosk
 checkout still sends the link because the guest must pay on their phone.
 
+Reconciliation uses the original checkout tab (`gotab_deposit_tab_uuid`, or the
+linked tab for older records), never a guest-name/room match. Unlinked records
+require exact confirmation metadata; ambiguous matches are not fulfilled.
+Neither paid nor unpaid sync results may replace another checkout's linkage.
+Expiry cancellation uses that same original checkout ID.
+
 All new payment links first pass through `/api/gotab/checkout`, which rejects
 the link after the durable 10-minute hold deadline. The scheduled reconciliation
 checks GoTab before expiring an unpaid hold, then sends one expiration text that

@@ -21,7 +21,7 @@ import {
   tabTotalCents,
   type GoTabTabNode,
 } from "./tabs";
-import { matchTabToReservation } from "./match";
+import { matchTabToReservation, reservationCheckoutTabUuid } from "./match";
 import { resolveGoTabMap } from "./map-resolver";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
 import { parsePendingKioskExtension } from "@/lib/reservations/kiosk-extension-metadata";
@@ -55,9 +55,10 @@ export function tabSatisfiesReservationPayment(
   tab: GoTabTabNode,
 ): boolean {
   const modification = parsePendingModification(reservation.notes);
+  const checkoutTabUuid = reservationCheckoutTabUuid(reservation);
   if (
-    reservation.gotabTabUuid &&
-    (!tab.tabUuid || tab.tabUuid !== reservation.gotabTabUuid)
+    checkoutTabUuid &&
+    (!tab.tabUuid || tab.tabUuid !== checkoutTabUuid)
   ) {
     return false;
   }
@@ -207,6 +208,10 @@ async function applyGoTabUpdate(
   requestOrigin?: string,
   allowPaidNotification = true,
 ): Promise<boolean> {
+  const checkoutTabUuid = reservationCheckoutTabUuid(reservation);
+  // Reject mismatches even when unpaid; relinking first would let the next sync
+  // incorrectly confirm this booking using someone else's successful payment.
+  if (checkoutTabUuid && tab.tabUuid !== checkoutTabUuid) return false;
   if (reservation.status === "cancelled") {
     const recoverableExpiredCheckout =
       paid &&
@@ -285,6 +290,12 @@ async function applyGoTabUpdate(
     updateQuery = reservation.gotabSyncStatus
       ? updateQuery.eq("gotab_sync_status", reservation.gotabSyncStatus)
       : updateQuery.is("gotab_sync_status", null);
+    updateQuery = reservation.gotabTabUuid
+      ? updateQuery.eq("gotab_tab_uuid", reservation.gotabTabUuid)
+      : updateQuery.is("gotab_tab_uuid", null);
+    updateQuery = reservation.gotabDepositTabUuid
+      ? updateQuery.eq("gotab_deposit_tab_uuid", reservation.gotabDepositTabUuid)
+      : updateQuery.is("gotab_deposit_tab_uuid", null);
     const { data, error } = await updateQuery.select("id").maybeSingle();
     ok = !error && Boolean(data);
   }

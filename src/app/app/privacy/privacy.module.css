@@ -1,0 +1,103 @@
+.page {
+  min-height: 100vh;
+  background: #f6f7f5;
+  color: #17251f;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1.5rem clamp(1.25rem, 5vw, 3rem);
+  font-size: 0.875rem;
+}
+
+.brand {
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.policy {
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: 2rem clamp(1.25rem, 5vw, 3rem) 3rem;
+}
+
+.eyebrow {
+  color: #3b6851;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+
+.policy h1 {
+  margin: 0.6rem 0;
+  font-size: clamp(2.5rem, 9vw, 4rem);
+  font-weight: 750;
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+}
+
+.updated {
+  color: #647067;
+  font-size: 0.9rem;
+  margin-bottom: 2rem;
+}
+
+.policy section {
+  margin-top: 2.25rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid #d7dfd7;
+}
+
+.policy h2 {
+  font-size: 1.25rem;
+  line-height: 1.35;
+  font-weight: 700;
+  margin-bottom: 0.9rem;
+}
+
+.policy p,
+.policy li {
+  line-height: 1.75;
+}
+
+.policy p + p {
+  margin-top: 1rem;
+}
+
+.policy ul {
+  padding-left: 1.2rem;
+  margin: 1rem 0;
+  list-style: disc;
+}
+
+.policy li + li {
+  margin-top: 0.85rem;
+}
+
+.page a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+.page a:hover {
+  color: #285c41;
+}
+
+.page a:focus-visible {
+  outline: 3px solid #668d36;
+  outline-offset: 5px;
+  border-radius: 2px;
+}
+
+.footer {
+  border-top: 1px solid #d7dfd7;
+  padding: 1.5rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #647067;
+}

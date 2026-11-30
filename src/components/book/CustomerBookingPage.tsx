@@ -26,12 +26,14 @@ import { CustomerRoomDetails } from "@/components/book/CustomerRoomDetails";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
 import { RoomCelebration } from "@/components/book/RoomCelebration";
 import {
-  displayHourlyRateCents,
-  displayPriceContext,
+  displayBookingTotalCents,
+  bookingSavingsCents,
 } from "@/lib/pricing";
 import {
   cloneVenuePricingConfig,
   DEFAULT_VENUE_PRICING,
+  PARTY_ROOM_PREVIEW_PRICING,
+  isLocalPartyPricingPreview,
   type VenuePricingConfig,
 } from "@/lib/pricing-config";
 import { formatMoney } from "@/lib/format";
@@ -40,6 +42,7 @@ import {
   isPlausibleUsPhoneNumber,
 } from "@/lib/phone";
 import type { VipPackageRequest } from "@/lib/vip-package";
+import type { PartyRoomAddons } from "@/lib/party-room-package";
 import { cn } from "@/lib/utils";
 import { todayInVenue } from "@/lib/venue-time";
 
@@ -76,11 +79,13 @@ export function CustomerBookingPage() {
   const initialEmail =
     searchParams.get("email") ?? searchParams.get("guestEmail") ?? "";
   const initialPhone = searchParams.get("phone") ?? "";
-  const isCheckInKioskBooking = searchParams.get("source") === "checkin";
+  const isBuyKioskBooking = searchParams.get("source") === "buy";
+  const isKioskBooking = isBuyKioskBooking || searchParams.get("source") === "checkin";
+  const kioskHomeHref = isBuyKioskBooking ? "/buy/rooms" : "/checkin";
 
   const [step, setStep] = useState<Step>(initialRoom ? "details" : "packages");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(() =>
-    isCheckInKioskBooking
+    isKioskBooking
       ? "karaoke"
       : typeof window === "undefined"
         ? "all"
@@ -98,7 +103,7 @@ export function CustomerBookingPage() {
   const [error, setError] = useState<string | null>(null);
   const [showBookingPolicy, setShowBookingPolicy] = useState(false);
   const [pricing, setPricing] = useState<VenuePricingConfig>(() =>
-    cloneVenuePricingConfig(DEFAULT_VENUE_PRICING),
+    cloneVenuePricingConfig(isLocalPartyPricingPreview() ? PARTY_ROOM_PREVIEW_PRICING : DEFAULT_VENUE_PRICING),
   );
   const [roomCelebration, setRoomCelebration] = useState<{
     key: number;
@@ -116,6 +121,10 @@ export function CustomerBookingPage() {
     ) => {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams(window.location.search);
+      if (patch.date !== undefined || patch.room !== undefined) {
+        params.delete("startsAt");
+        params.delete("quick");
+      }
       params.set("venue", params.get("venue") ?? "On Par Bar");
       if (patch.date !== undefined) params.set("date", patch.date);
       if (patch.guests !== undefined)
@@ -234,7 +243,7 @@ export function CustomerBookingPage() {
     {
       key: "karaoke",
       eyebrow: "Take the mic",
-      label: "private karaoke rooms",
+      label: "party rooms with karaoke",
       rooms: rooms.filter((room) => room.bookingType === "karaoke"),
     },
     {
@@ -304,6 +313,7 @@ export function CustomerBookingPage() {
     startsAt: string;
     durationMinutes: number;
     vipPackage: VipPackageRequest | null;
+    partyRoomAddons: PartyRoomAddons | null;
   }) {
     if (!selectedResource || !guestName.trim()) {
       setError("Please enter your name");
@@ -337,8 +347,9 @@ export function CustomerBookingPage() {
         startsAt: payload.startsAt,
         durationMinutes: payload.durationMinutes,
         vipPackage: payload.vipPackage,
+        partyRoomAddons: payload.partyRoomAddons,
         checkout: true,
-        sendPaymentLinkSms: isCheckInKioskBooking,
+        sendPaymentLinkSms: isKioskBooking,
       }),
     });
 
@@ -351,9 +362,9 @@ export function CustomerBookingPage() {
     }
 
     if (body.payUrl) {
-      if (isCheckInKioskBooking) {
+      if (isKioskBooking) {
         if (body.smsSent) {
-          router.push("/checkin/payment-link-sent");
+          router.push(isBuyKioskBooking ? "/checkin/payment-link-sent?source=buy" : "/checkin/payment-link-sent");
         } else {
           setError(
             "The reservation was held, but the payment text could not be sent. Please ask a staff member for help.",
@@ -374,7 +385,7 @@ export function CustomerBookingPage() {
     <div
       className={cn(
         "customer-shell",
-        isCheckInKioskBooking && "customer-shell-kiosk-booking",
+        isKioskBooking && "customer-shell-kiosk-booking",
         step === "details" &&
           selectedResource?.bookingType === "vip" &&
           "customer-shell-vip-details",
@@ -390,16 +401,20 @@ export function CustomerBookingPage() {
         burstKey={roomCelebration.key}
         roomCode={roomCelebration.roomCode}
       />
-      {isCheckInKioskBooking && (
+      {isKioskBooking && (
         <button
           type="button"
           className="checkin-back kiosk-booking-back"
           onClick={() => {
             if (step === "details") {
+              if (isBuyKioskBooking && !roomOpenedFromCatalogRef.current) {
+                router.push("/buy/rooms");
+                return;
+              }
               backToPackages();
               return;
             }
-            router.push("/checkin");
+            router.push(kioskHomeHref);
           }}
         >
           <ChevronLeft size={24} aria-hidden />
@@ -418,7 +433,7 @@ export function CustomerBookingPage() {
             "karaoke-detail",
         )}
       >
-        {isCheckInKioskBooking ? (
+        {isKioskBooking ? (
           <span className="customer-topbar-spacer" />
         ) : step === "details" ? (
           <button
@@ -433,10 +448,10 @@ export function CustomerBookingPage() {
           <span className="customer-topbar-spacer" />
         )}
         <a
-          href={isCheckInKioskBooking ? "/checkin" : VENUE_HOME_URL}
+          href={isKioskBooking ? kioskHomeHref : VENUE_HOME_URL}
           className="customer-logo"
           aria-label={
-            isCheckInKioskBooking ? "Back to karaoke check-in" : "On Par home"
+            isKioskBooking ? (isBuyKioskBooking ? "Back to buy a karaoke room" : "Back to karaoke check-in") : "On Par home"
           }
         >
           <Image
@@ -469,7 +484,7 @@ export function CustomerBookingPage() {
                 <Sparkles size={16} /> On Par Entertainment
               </p>
               <h1 id="booking-hero-title">
-                Private karaoke rooms + VIP sections.
+                Party rooms with karaoke + VIP sections.
               </h1>
               <p className="customer-hero-lead">
                 Your crew. Your songs. Zero strangers.
@@ -614,7 +629,7 @@ export function CustomerBookingPage() {
                                 <span className="customer-package-type">
                                   {room.bookingType === "vip"
                                     ? "VIP section"
-                                    : "Private karaoke"}
+                                    : "Party room with karaoke"}
                                 </span>
                               </div>
                               <div
@@ -649,14 +664,15 @@ export function CustomerBookingPage() {
                                   {room.bookingType !== "vip" && (
                                     <p className="customer-package-price">
                                       {formatMoney(
-                                        displayHourlyRateCents(
+                                        displayBookingTotalCents(
                                           room,
                                           date,
+                                          2,
                                           pricing,
                                         ),
                                       )}{" "}
                                       <span>
-                                        {displayPriceContext(room, date)}
+                                        for 2 hours{bookingSavingsCents(room, date, 2, pricing) > 0 ? ` · Save ${formatMoney(bookingSavingsCents(room, date, 2, pricing))}` : ""}
                                       </span>
                                     </p>
                                   )}
@@ -730,6 +746,7 @@ export function CustomerBookingPage() {
             guestName={guestName}
             guestEmail={guestEmail}
             guestPhone={guestPhone}
+            initialStartsAt={isBuyKioskBooking && searchParams.get("quick") === "1" ? searchParams.get("startsAt") : null}
             onGuestNameChange={setGuestName}
             onGuestEmailChange={setGuestEmail}
             onGuestPhoneChange={setGuestPhone}

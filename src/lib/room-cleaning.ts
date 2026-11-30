@@ -8,15 +8,17 @@ import {
 } from "@/lib/entertainment-schedule/client";
 import {
   demoListAllReservations,
+  demoListSinga,
 } from "@/lib/reservations/demo-store";
-import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
+import { rowToReservation, rowToSinga, type ReservationRow, type SingaRow } from "@/lib/reservations/map";
 import {
   singaDurationFromReservation,
   singaEarliestCheckInAt,
+  SINGA_EARLY_CHECKIN_MINUTES,
 } from "@/lib/reservations/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import type { Reservation } from "@/lib/types/reservation";
+import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import {
   ROOM_CLEANING_MINUTES,
@@ -151,9 +153,34 @@ function eventPayload(alert: RoomCleaningAlert): Record<string, unknown> {
   };
 }
 
-async function loadTurnoverReservations(now: Date): Promise<Reservation[]> {
+type TurnoverSnapshot = { reservations: Reservation[]; occupiedRooms: Set<string> };
+
+function projectTurnovers(
+  reservations: Reservation[], latestSessions: Map<string, SingaSession>, now: Date,
+): TurnoverSnapshot {
+  const occupiedRooms = new Set<string>();
+  const projected = reservations.filter(isTurnoverReservation).map(reservation => {
+    const session = latestSessions.get(reservation.id);
+    if (!session) return reservation;
+    const activated = Date.parse(session.activatedAt);
+    const ended = Date.parse(session.expiresAt);
+    // A stored session from before a rescheduled booking does not describe its current room use.
+    if (!Number.isFinite(activated) || !Number.isFinite(ended) || ended < activated ||
+        activated < singaEarliestCheckInAt(reservation.startsAt).getTime() || activated > now.getTime()) return reservation;
+    if (session.sessionCode === "ENDED") {
+      return reservation.status === "completed" ? { ...reservation, endsAt: session.expiresAt } : reservation;
+    }
+    if (ended > now.getTime()) occupiedRooms.add(reservation.resourceCode);
+    // A restarted/extended timer can outlive the paid booking window; do not alert while it is running.
+    return ended > Date.parse(reservation.endsAt) ? { ...reservation, endsAt: session.expiresAt } : reservation;
+  });
+  return { reservations: projected, occupiedRooms };
+}
+
+async function loadTurnoverReservations(now: Date, activeSourceIds: string[] = []): Promise<TurnoverSnapshot> {
   if (!isSupabaseConfigured()) {
-    return demoListAllReservations().filter(isTurnoverReservation);
+    const reservations = demoListAllReservations().filter(isTurnoverReservation);
+    return projectTurnovers(reservations, new Map(reservations.map(reservation => [reservation.id, demoListSinga(reservation.id)[0]])), now);
   }
 
   const supabase = createAdminClient();
@@ -164,37 +191,62 @@ async function loadTurnoverReservations(now: Date): Promise<Reservation[]> {
     .eq("payment_status", "paid")
     .in("status", ["confirmed", "checked_in", "completed"])
     .gte("ends_at", subHours(now, TURNOVER_LOOKBACK_HOURS).toISOString())
-    .lte("starts_at", now.toISOString())
+    .lte("starts_at", addMinutes(now, SINGA_EARLY_CHECKIN_MINUTES).toISOString())
     .order("ends_at", { ascending: true });
   if (error) throw new Error(error.message);
 
   const local = ((data ?? []) as ReservationRow[]).map(rowToReservation);
+  // Include active-alert sources that have since moved into the future, so those alerts can resolve.
+  const missing = [...new Set(activeSourceIds.filter(id => isUuid(id) && !local.some(row => row.id === id)))];
+  if (missing.length) {
+    const { data: moved, error: movedError } = await supabase.from("reservations").select("*").in("id", missing);
+    if (movedError) throw new Error(movedError.message);
+    local.push(...((moved ?? []) as ReservationRow[]).map(rowToReservation));
+  }
+  let merged = local;
   try {
     const operatingDay = operatingDayInVenue(now.toISOString());
     const imported = await getImportedSchedule(
       previousDay(operatingDay),
       operatingDay,
     );
-    return mergeImportedReservations(local, imported.reservations).filter(
-      isTurnoverReservation,
-    );
-  } catch {
-    return local;
+    merged = mergeImportedReservations(local, imported.reservations);
+  } catch { /* Local room state remains available when the external schedule is unavailable. */ }
+
+  const latest = new Map<string, SingaSession>();
+  const ids = local.map(reservation => reservation.id);
+  // Read stored sessions only; cleaning detection must never call the live Singa provider.
+  for (let index = 0; index < ids.length; index += 100) {
+    for (let offset = 0; ; offset += 1000) {
+      const { data: sessions, error: sessionError } = await supabase.from("singa_sessions").select("*")
+        .in("reservation_id", ids.slice(index, index + 100))
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + 999);
+      if (sessionError) throw new Error(sessionError.message);
+      for (const row of (sessions ?? []) as SingaRow[]) {
+        if (!latest.has(row.reservation_id)) latest.set(row.reservation_id, rowToSinga(row));
+      }
+      if ((sessions?.length ?? 0) < 1000) break;
+    }
   }
+  return projectTurnovers(merged, latest, now);
 }
 
 async function ensureDemoCleaningAlerts(now: Date): Promise<void> {
-  const reservations = await loadTurnoverReservations(now);
+  const { reservations, occupiedRooms } = await loadTurnoverReservations(now);
+  for (const event of demoCleaningEvents.values()) {
+    if (occupiedRooms.has(event.alert.resourceCode)) event.processedAt = now.toISOString();
+  }
   for (const reservation of reservations) {
     const id = await cleaningEventId(reservation.id);
     const existing = demoCleaningEvents.get(id);
-    if (existing?.alert.endedAt === reservation.endsAt) continue;
+    if (occupiedRooms.has(reservation.resourceCode)) continue;
     if (parseISO(reservation.endsAt) > now) {
       if (existing?.processedAt === null) {
         existing.processedAt = now.toISOString();
       }
       continue;
     }
+    if (existing?.alert.endedAt === reservation.endsAt) continue;
     demoCleaningEvents.set(id, {
       alert: alertForReservation(id, reservation),
       processedAt: null,
@@ -203,11 +255,6 @@ async function ensureDemoCleaningAlerts(now: Date): Promise<void> {
 }
 
 async function ensureStoredCleaningAlerts(now: Date): Promise<void> {
-  const reservations = await loadTurnoverReservations(now);
-  const currentById = new Map(reservations.map((reservation) => [reservation.id, reservation]));
-  const due = reservations.filter(
-    (reservation) => parseISO(reservation.endsAt) <= now,
-  );
   const supabase = createAdminClient();
 
   const { data: activeRows, error: activeError } = await supabase
@@ -217,18 +264,23 @@ async function ensureStoredCleaningAlerts(now: Date): Promise<void> {
     .is("processed_at", null);
   if (activeError) throw new Error(activeError.message);
 
-  for (const row of (activeRows ?? []) as CleaningEventRow[]) {
-    if (row.payload && typeof row.payload === "object" && "roomTransferId" in row.payload) continue;
-    const alert = parseAlert(row);
+  const active = ((activeRows ?? []) as CleaningEventRow[]).map(row => ({ row, alert: parseAlert(row) }));
+  const { reservations, occupiedRooms } = await loadTurnoverReservations(now,
+    active.flatMap(({ alert }) => alert ? [alert.sourceReservationId] : []));
+  const currentById = new Map(reservations.map((reservation) => [reservation.id, reservation]));
+  const due = reservations.filter((reservation) => parseISO(reservation.endsAt) <= now && !occupiedRooms.has(reservation.resourceCode));
+
+  for (const { row, alert } of active) {
     if (!alert) continue;
+    const occupied = occupiedRooms.has(alert.resourceCode);
+    if (!occupied && row.payload && typeof row.payload === "object" && "roomTransferId" in row.payload) continue;
     const current = currentById.get(alert.sourceReservationId);
-    if (!current || current.endsAt === alert.endedAt) continue;
-    if (parseISO(current.endsAt) > now) {
+    if (occupied || (current && parseISO(current.endsAt) > now)) {
       const { error } = await supabase
         .from("gotab_webhook_events")
         .update({
           processed_at: now.toISOString(),
-          processing_error: "superseded_by_reservation_extension",
+          processing_error: occupied ? "superseded_by_live_room_session" : "superseded_by_reservation_extension",
         })
         .eq("id", alert.id)
         .eq("event_type", EVENT_TYPE)

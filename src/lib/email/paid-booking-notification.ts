@@ -1,4 +1,5 @@
 import { formatMoney, formatTimeRange } from "@/lib/format";
+import { partyRoomAddonLines } from "@/lib/party-room-package";
 import {
   isCompletedKioskExtension,
   parsePendingKioskExtension,
@@ -102,7 +103,7 @@ function dashboardUrl(): string {
 }
 
 function vipPackageLines(reservation: Reservation): string[] {
-  if (reservation.bookingType !== "vip") return [];
+  if (reservation.bookingType !== "vip") return partyRoomAddonLines(reservation.notes);
   const vipPackage = parseVipPackage(reservation.vipAddon);
   if (!vipPackage) return [];
   return vipPackage.items.map(

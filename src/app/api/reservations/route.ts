@@ -251,9 +251,11 @@ export async function POST(req: NextRequest) {
     staffBookingKind?: StaffWalkInInput["staffBookingKind"];
     vipAddon?: string;
     vipPackage?: BookCheckoutInput["vipPackage"];
+    partyRoomAddons?: BookCheckoutInput["partyRoomAddons"];
     vipBookingKind?: string;
     sendPaymentLinkSms?: boolean;
     employeePin?: string;
+    staffNotes?: string | null;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
@@ -352,6 +354,7 @@ export async function POST(req: NextRequest) {
             body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
           vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
           enteredByEmployeeName,
+          staffNotes: body.staffNotes,
         });
         return NextResponse.json({
           batch: true,
@@ -377,6 +380,7 @@ export async function POST(req: NextRequest) {
         vipBookingKind: body.vipBookingKind as StaffWalkInInput["vipBookingKind"],
         vipAddon: body.vipAddon as StaffWalkInInput["vipAddon"],
         enteredByEmployeeName,
+        staffNotes: body.staffNotes,
       });
       return NextResponse.json({ ...result, enteredByEmployeeName });
     } catch (e) {
@@ -436,6 +440,7 @@ export async function POST(req: NextRequest) {
         startsAt,
         durationMinutes,
         vipPackage: body.vipPackage as BookCheckoutInput["vipPackage"],
+        partyRoomAddons: body.partyRoomAddons,
         checkoutOrigin: req.nextUrl.origin,
         sendPaymentLinkSms: body.sendPaymentLinkSms === true,
       });

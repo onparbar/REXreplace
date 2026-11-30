@@ -152,9 +152,9 @@ function activeDeviceSession(
 
 export async function resolveSingaDeviceForRoom(
   resourceCode: string,
-  options?: { transfer: boolean },
+  options?: { transfer?: boolean; earlyStartId?: string },
 ): Promise<SingaTimerDevice> {
-  if (!options?.transfer) await assertRoomNotTransferring(resourceCode);
+  if (!options?.transfer) await assertRoomNotTransferring(resourceCode, options?.earlyStartId);
   const devices = await listSingaTimerDevices();
   const configured = configuredDeviceId(resourceCode);
   if (configured) {

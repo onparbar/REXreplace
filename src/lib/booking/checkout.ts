@@ -12,7 +12,8 @@ import { checkoutSyncStatus } from "@/lib/gotab/checkout-state";
 import { isGoTabConfigured } from "@/lib/gotab/config";
 import { createDepositTab } from "@/lib/gotab/rest";
 import { displayBookingTotalCents } from "@/lib/pricing";
-import type { VenuePricingConfig } from "@/lib/pricing-config";
+import { isLocalPartyPricingPreview, type VenuePricingConfig } from "@/lib/pricing-config";
+import { quotePartyRoomAddons, withPartyRoomPackage, type PartyRoomAddons } from "@/lib/party-room-package";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import { demoUpdateReservation } from "@/lib/reservations/demo-store";
 import {
@@ -45,6 +46,7 @@ import {
 } from "@/lib/vip-package";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
 import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
+import { partyRoomExtensionPrice } from "@/lib/booking/party-room-extension-price";
 
 export type BookCheckoutInput = {
   resourceCode: string;
@@ -55,11 +57,13 @@ export type BookCheckoutInput = {
   startsAt: string;
   durationMinutes: number;
   vipPackage?: VipPackageRequest | null;
+  partyRoomAddons?: PartyRoomAddons | null;
   checkoutOrigin?: string;
   excludeReservationId?: string;
   notes?: string | null;
   allowUnalignedStart?: boolean;
   sendPaymentLinkSms?: boolean;
+  extensionSource?: Reservation;
 };
 
 export class BookingCheckoutInputError extends Error {}
@@ -114,7 +118,7 @@ async function persistReservation(
   input: BookCheckoutInput,
   resource: NonNullable<ReturnType<typeof resourceByCode>>,
 ): Promise<{ reservation: Reservation; demo: boolean }> {
-  const reservationNotes = checkoutReservationNotes(
+  let reservationNotes = checkoutReservationNotes(
     input.notes,
     input.sendPaymentLinkSms,
   );
@@ -128,6 +132,12 @@ async function persistReservation(
     );
   }
   const pricingSnapshot = await getVenuePricingSnapshot();
+  let partyRoomPackage: ReturnType<typeof quotePartyRoomAddons> | null = null;
+  if (resource.bookingType === "karaoke") {
+    try { partyRoomPackage = quotePartyRoomAddons(input.partyRoomAddons, pricingSnapshot.config); }
+    catch (error) { throw new BookingCheckoutInputError(error instanceof Error ? error.message : "Choose valid party room extras"); }
+  }
+  if (partyRoomPackage) reservationNotes = withPartyRoomPackage(reservationNotes, partyRoomPackage);
   const selectedVipPackage =
     resource.bookingType === "vip"
       ? buildVipPackage(
@@ -143,12 +153,12 @@ async function persistReservation(
     : null;
   const priceCents =
     selectedVipPackage?.totalCents ??
-    reservationTotalCents(
+    (input.extensionSource ? partyRoomExtensionPrice(input.extensionSource, input.durationMinutes, pricingSnapshot.config) : reservationTotalCents(
       resource,
       input.startsAt,
       input.durationMinutes,
       pricingSnapshot.config,
-    );
+    ) + (partyRoomPackage?.totalCents ?? 0));
   const venueDay = operatingDayInVenue(input.startsAt);
   const imported = (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
 
@@ -346,6 +356,9 @@ export async function attachGoTabCheckout(
 export async function bookWithCheckout(
   input: BookCheckoutInput,
 ): Promise<BookCheckoutResult> {
+  if (isLocalPartyPricingPreview()) {
+    throw new BookingCheckoutInputError("Local pricing preview only. No payment link or reservation has been created.");
+  }
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new BookingCheckoutInputError("Unknown room");
 

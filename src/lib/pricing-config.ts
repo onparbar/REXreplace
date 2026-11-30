@@ -5,11 +5,18 @@ export type KaraokePricingCode = (typeof KARAOKE_PRICING_CODES)[number];
 export type KaraokeRoomPricing = {
   weekdayHourlyCents: number;
   weekendHourlyCents: number;
+  weekdayTotalsCents?: [number, number, number];
+  weekendTotalsCents?: [number, number, number];
 };
 
 export type VenuePricingConfig = {
   version: 1;
   karaoke: Record<KaraokePricingCode, KaraokeRoomPricing>;
+  sundayUsesWeekendRates?: boolean;
+  partyRoomExtras?: {
+    bowlingPinCents: number;
+    salesTaxBasisPoints: number;
+  };
   vip: {
     minimumSpendCents: number;
     salesTaxBasisPoints: number;
@@ -134,9 +141,15 @@ export function cloneVenuePricingConfig(
 ): VenuePricingConfig {
   return {
     version: 1,
+    ...(config.sundayUsesWeekendRates !== undefined && { sundayUsesWeekendRates: config.sundayUsesWeekendRates }),
     karaoke: Object.fromEntries(
-      KARAOKE_PRICING_CODES.map((code) => [code, { ...config.karaoke[code] }]),
+      KARAOKE_PRICING_CODES.map((code) => [code, {
+        ...config.karaoke[code],
+        ...(config.karaoke[code].weekdayTotalsCents && { weekdayTotalsCents: [...config.karaoke[code].weekdayTotalsCents!] }),
+        ...(config.karaoke[code].weekendTotalsCents && { weekendTotalsCents: [...config.karaoke[code].weekendTotalsCents!] }),
+      }]),
     ) as VenuePricingConfig["karaoke"],
+    ...(config.partyRoomExtras && { partyRoomExtras: { ...config.partyRoomExtras } }),
     vip: {
       ...config.vip,
       platters: config.vip.platters.map((item) => ({ ...item })),
@@ -146,6 +159,33 @@ export function cloneVenuePricingConfig(
   };
 }
 
+export function isLocalPartyPricingPreview(): boolean {
+  return process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_PARTY_ROOM_PRICING_PREVIEW === "1";
+}
+
+export const PARTY_ROOM_PREVIEW_PRICING: VenuePricingConfig = {
+  ...cloneVenuePricingConfig(DEFAULT_VENUE_PRICING),
+  sundayUsesWeekendRates: true,
+  partyRoomExtras: { bowlingPinCents: 2_900, salesTaxBasisPoints: 675 },
+  karaoke: Object.fromEntries(KARAOKE_PRICING_CODES.map((code) => {
+    const smaller = code === "P" || code === "RR";
+    return [code, {
+      weekdayHourlyCents: smaller ? 4_500 : 4_900,
+      weekendHourlyCents: smaller ? 8_900 : 9_900,
+      weekdayTotalsCents: smaller ? [4_500, 7_000, 10_200] : [4_900, 7_800, 9_900],
+      weekendTotalsCents: smaller ? [8_900, 13_800, 18_500] : [9_900, 15_800, 19_900],
+    }];
+  })) as VenuePricingConfig["karaoke"],
+};
+
+function validDurationTotals(value: unknown, label: string): [number, number, number] {
+  if (!Array.isArray(value) || value.length !== 3) throw new Error(`${label} needs 1-, 2-, and 3-hour totals`);
+  const totals = value.map((amount) => validInteger(amount, label, 100, 1_000_000));
+  if (totals[1] < totals[0] || totals[2] < totals[1]) throw new Error(`${label} must not decrease with duration`);
+  return totals as [number, number, number];
+}
+
 export function validateVenuePricingConfig(
   value: unknown,
 ): VenuePricingConfig {
@@ -153,14 +193,26 @@ export function validateVenuePricingConfig(
   if (!input || input.version !== 1 || !input.karaoke || !input.vip) {
     throw new Error("Pricing settings are not in a supported format");
   }
+  if (input.sundayUsesWeekendRates !== undefined && typeof input.sundayUsesWeekendRates !== "boolean") {
+    throw new Error("Choose a valid Sunday pricing rule");
+  }
 
   const karaoke = Object.fromEntries(
     KARAOKE_PRICING_CODES.map((code) => {
       const room = input.karaoke?.[code] as Partial<KaraokeRoomPricing> | undefined;
       if (!room) throw new Error(`Missing karaoke pricing for ${code}`);
+      if ((room.weekdayTotalsCents === undefined) !== (room.weekendTotalsCents === undefined)) {
+        throw new Error(`${code} requires both weekday and weekend duration totals`);
+      }
+      if (room.weekdayTotalsCents?.[0] !== undefined &&
+        (room.weekdayTotalsCents[0] !== room.weekdayHourlyCents || room.weekendTotalsCents?.[0] !== room.weekendHourlyCents)) {
+        throw new Error(`${code} one-hour totals must match its one-hour prices`);
+      }
       return [
         code,
         {
+          ...(room.weekdayTotalsCents !== undefined && { weekdayTotalsCents: validDurationTotals(room.weekdayTotalsCents, `${code} weekday totals`) }),
+          ...(room.weekendTotalsCents !== undefined && { weekendTotalsCents: validDurationTotals(room.weekendTotalsCents, `${code} weekend totals`) }),
           weekdayHourlyCents: validInteger(
             room.weekdayHourlyCents,
             `${code} weekday hourly price`,
@@ -195,6 +247,11 @@ export function validateVenuePricingConfig(
   return {
     version: 1,
     karaoke,
+    ...(input.sundayUsesWeekendRates !== undefined && { sundayUsesWeekendRates: input.sundayUsesWeekendRates }),
+    ...(input.partyRoomExtras && { partyRoomExtras: {
+      bowlingPinCents: validInteger(input.partyRoomExtras.bowlingPinCents, "Bowling pin price", 100, 1_000_000),
+      salesTaxBasisPoints: validInteger(input.partyRoomExtras.salesTaxBasisPoints, "Party extras sales tax", 0, 5_000),
+    } }),
     vip: {
       minimumSpendCents: validInteger(
         input.vip.minimumSpendCents,

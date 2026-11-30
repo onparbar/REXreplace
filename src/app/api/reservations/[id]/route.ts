@@ -17,6 +17,7 @@ import { endSingaSession } from "@/lib/singa/session";
 import { isSessionLive } from "@/lib/singa/session-utils";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
+import { normalizeStaffNotes } from "@/lib/reservations/staff-notes";
 import {
   rescheduleStaffReservation,
   StaffRescheduleRequestError,
@@ -46,8 +47,46 @@ export async function PATCH(
     endsAt?: string;
     resourceCode?: string;
     expectedUpdatedAt?: string;
+    staffNotes?: unknown;
+    expectedStaffNotes?: unknown;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+
+  if (Object.hasOwn(body, "staffNotes")) {
+    if (Object.keys(body).some((key) => !["staffNotes", "expectedStaffNotes"].includes(key)) ||
+      !(body.expectedStaffNotes === null || typeof body.expectedStaffNotes === "string")) {
+      return NextResponse.json({ error: "Reload the booking before saving notes" }, { status: 400 });
+    }
+    let staffNotes: string | null;
+    try {
+      staffNotes = normalizeStaffNotes(body.staffNotes);
+    } catch (error) {
+      return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+    }
+    if (!isSupabaseConfigured()) {
+      const existing = demoGetReservation(id);
+      if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      if ((existing.staffNotes ?? null) !== body.expectedStaffNotes) {
+        return NextResponse.json({ error: "Another staff member changed these notes. Reopen the booking before saving." }, { status: 409 });
+      }
+      demoUpdateReservation(id, { staffNotes });
+      return NextResponse.json({ staffNotes });
+    }
+    const supabase = createAdminClient();
+    const update = supabase.from("reservations").update({ staff_notes: staffNotes }).eq("id", id);
+    const { data, error } = await (body.expectedStaffNotes === null
+      ? update.is("staff_notes", null)
+      : update.eq("staff_notes", body.expectedStaffNotes)).select("id,staff_notes").maybeSingle();
+    if (error) return NextResponse.json({ error: "Could not save notes. Please try again." }, { status: 500 });
+    if (!data) {
+      const existing = await supabase.from("reservations").select("id").eq("id", id).maybeSingle();
+      if (existing.error) return NextResponse.json({ error: "Could not save notes. Please try again." }, { status: 500 });
+      return NextResponse.json({ error: existing.data
+        ? "Another staff member changed these notes. Reopen the booking before saving."
+        : "Booking no longer exists" }, { status: existing.data ? 409 : 404 });
+    }
+    return NextResponse.json({ staffNotes: data.staff_notes });
+  }
 
   const isReschedule =
     body.startsAt !== undefined ||
@@ -160,7 +199,7 @@ export async function GET(
   if (!isSupabaseConfigured()) {
     const r = demoGetReservation(id);
     if (!r) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.json({ reservation: r });
+    return NextResponse.json({ reservation: r, staffNotes: r.staffNotes ?? null });
   }
 
   const supabase = createAdminClient();
@@ -176,6 +215,7 @@ export async function GET(
 
   return NextResponse.json({
     reservation: rowToReservation(data as ReservationRow),
+    staffNotes: data.staff_notes ?? null,
   });
 }
 

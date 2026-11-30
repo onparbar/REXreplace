@@ -9,16 +9,16 @@ import { displayBookingTotalCents } from "@/lib/pricing";
 import { bookingSlotsForResource } from "@/lib/reservations/availability";
 
 describe("booking duration policy", () => {
-  it("offers private karaoke in full hours through six hours", () => {
+  it("offers party rooms in full hours through three hours", () => {
     const karaokeRooms = RESOURCES.filter(
       (resource) => resource.bookingType === "karaoke",
     );
 
-    expect(KARAOKE_MAX_BOOKING_HOURS).toBe(6);
+    expect(KARAOKE_MAX_BOOKING_HOURS).toBe(3);
     expect(karaokeRooms).toHaveLength(5);
     for (const room of karaokeRooms) {
       expect(room.minHours).toBe(1);
-      expect(room.maxHours).toBe(6);
+      expect(room.maxHours).toBe(3);
     }
   });
 
