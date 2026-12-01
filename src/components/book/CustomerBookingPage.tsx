@@ -13,7 +13,6 @@ import Image from "next/image";
 import { customerImageLoader } from "@/lib/customer-image-loader";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  RESOURCES,
   VENUE_ABOUT,
   VENUE_ABOUT_NOTE,
   VENUE_HOME_URL,
@@ -22,6 +21,7 @@ import {
   resourcePublicName,
   type ResourceDef,
 } from "@/lib/constants";
+import { PUBLIC_BOOKING_RESOURCES as RESOURCES, PUBLIC_VIP_BOOKING_ENABLED } from "@/lib/public-booking";
 import { CustomerRoomDetails } from "@/components/book/CustomerRoomDetails";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
 import { RoomCelebration } from "@/components/book/RoomCelebration";
@@ -53,7 +53,7 @@ type OceanMermaidState = "waiting" | "swimming" | "finished";
 function hashToFilter(hash: string): TypeFilter {
   const h = decodeURIComponent(hash.replace(/^#/, "")).toLowerCase();
   if (h.includes("karaoke")) return "karaoke";
-  if (h.includes("vip")) return "vip";
+  if (h.includes("vip") && PUBLIC_VIP_BOOKING_ENABLED) return "vip";
   return "all";
 }
 
@@ -255,9 +255,9 @@ export function CustomerBookingPage() {
   ].filter((group) => group.rooms.length > 0);
 
   const catalogHeading =
-    typeFilter === "all"
+    typeFilter === "all" && vipSectionCount > 0
       ? `${karaokeRoomCount} karaoke rooms + ${vipSectionCount} VIP sections ready for your main character moment`
-      : typeFilter === "karaoke"
+      : typeFilter !== "vip"
         ? `${karaokeRoomCount} karaoke rooms ready for your main character moment`
         : `${vipSectionCount} VIP sections ready for your main character moment`;
 
@@ -484,7 +484,7 @@ export function CustomerBookingPage() {
                 <Sparkles size={16} /> On Par Entertainment
               </p>
               <h1 id="booking-hero-title">
-                Party rooms with karaoke + VIP sections.
+                {PUBLIC_VIP_BOOKING_ENABLED ? "Party rooms with karaoke + VIP sections." : "Party rooms with karaoke."}
               </h1>
               <p className="customer-hero-lead">
                 Your crew. Your songs. Zero strangers.
@@ -499,7 +499,7 @@ export function CustomerBookingPage() {
                 <h2>Pick the vibe. We’ll hold the mic.</h2>
               </div>
               <p>
-                Select a date, compare karaoke rooms and VIP sections, and lock
+                Select a date, compare {PUBLIC_VIP_BOOKING_ENABLED ? "karaoke rooms and VIP sections" : "karaoke rooms"}, and lock
                 in your reservation in just a few steps.
               </p>
             </div>
@@ -526,7 +526,7 @@ export function CustomerBookingPage() {
                           ["karaoke", "Karaoke"],
                           ["vip", "VIP sections"],
                         ] as const
-                      ).map(([key, label]) => (
+                      ).filter(([key]) => key !== "vip" || PUBLIC_VIP_BOOKING_ENABLED).map(([key, label]) => (
                         <button
                           key={key}
                           type="button"

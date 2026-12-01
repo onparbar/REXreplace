@@ -1,5 +1,6 @@
 import { addMinutes } from "date-fns";
 import { resourceByCode } from "@/lib/constants";
+import { isPubliclyBookable } from "@/lib/public-booking";
 import {
   getImportedSchedule,
   mergeImportedReservations,
@@ -361,6 +362,9 @@ export async function bookWithCheckout(
   }
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new BookingCheckoutInputError("Unknown room");
+  if (!isPubliclyBookable(resource)) {
+    throw new BookingCheckoutInputError("VIP online booking is currently unavailable");
+  }
 
   const guestName = input.guestName.trim();
   const guestEmail = input.guestEmail.trim().toLowerCase();

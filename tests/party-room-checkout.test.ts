@@ -28,6 +28,13 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 const input = { resourceCode: "P", guestName: "Test Guest", guestEmail: "test@example.com", guestPhone: "+19375550200", partySize: 2, startsAt: "2026-11-29T23:00:00Z", durationMinutes: 120, checkoutOrigin: "http://localhost:3002" };
 
+it.each(["VIPL", "VIPS"])("blocks new public %s bookings before any reservation, payment or SMS", async (resourceCode) => {
+  await expect(bookWithCheckout({ ...input, resourceCode })).rejects.toThrow("VIP online booking is currently unavailable");
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.deposit).not.toHaveBeenCalled();
+  expect(mocks.sms).not.toHaveBeenCalled();
+});
+
 it("sends the exact Sunday two-hour total to the payment provider and stores it", async () => {
   const result = await bookWithCheckout(input);
   expect(result.reservation.priceCents).toBe(13800);
