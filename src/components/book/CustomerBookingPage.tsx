@@ -83,7 +83,7 @@ export function CustomerBookingPage() {
   const isKioskBooking = isBuyKioskBooking || searchParams.get("source") === "checkin";
   const kioskHomeHref = isBuyKioskBooking ? "/buy/rooms" : "/checkin";
 
-  const [step, setStep] = useState<Step>(initialRoom ? "details" : "packages");
+  const [step, setStep] = useState<Step>(initialResource ? "details" : "packages");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(() =>
     isKioskBooking
       ? "karaoke"
