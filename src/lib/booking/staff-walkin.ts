@@ -32,6 +32,8 @@ import { staffBookingTotalCents } from "@/lib/pricing";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 import { normalizeStaffNotes } from "@/lib/reservations/staff-notes";
+import { assertRoomStartAvailable } from "./room-start-buffer";
+import { listRoomCleaningAlerts } from "@/lib/room-cleaning";
 
 export type StaffWalkInInput = {
   resourceCode: string;
@@ -50,6 +52,7 @@ export type StaffWalkInInput = {
   staffBookingKind?: "paid_block" | "event";
   enteredByEmployeeName?: string;
   staffNotes?: string | null;
+  bufferOverride?: { employeeName: string; reason: string };
 };
 
 export type StaffWalkInResult = {
@@ -89,6 +92,11 @@ export function validateStaffWalkInInput(
 ): ValidatedStaffWalkIn {
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new Error("Unknown room");
+
+  if (input.bufferOverride && (resource.bookingType !== "karaoke" || input.singaMode !== "staff_timer" ||
+    input.bufferOverride.reason.trim().length < 5 || input.bufferOverride.reason.length > 300 || input.bufferOverride.employeeName.trim().length < 2)) {
+    throw new Error("A buffer override is only allowed for an authorized staff room start");
+  }
 
   const partySize = Number(input.partySize) || 1;
   const durationMinutes = Number(input.durationMinutes);
@@ -201,10 +209,16 @@ async function persistWalkInReservation(
       );
   const paymentStatus = "paid";
   const status = "confirmed";
-  const staffNote = staffBookingNote(
+  let staffNote = staffBookingNote(
     eventBooking ? "Event booking (staff)" : "Walk-in (staff)",
     input.enteredByEmployeeName,
   );
+  if (input.bufferOverride) {
+    if ((await listRoomCleaningAlerts()).some(alert => alert.resourceCode === input.resourceCode)) {
+      throw new Error("Mark this room cleaned before overriding its reset buffer");
+    }
+    staffNote += `\nBUFFER_START_OVERRIDE: ${JSON.stringify(input.bufferOverride)}`;
+  }
   const staffSyncStatus = eventBooking
     ? "staff_event_booking"
     : "staff_payment_confirmed";
@@ -217,7 +231,8 @@ async function persistWalkInReservation(
       demoListReservations(venueDay),
       imported,
     );
-    if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
+    if (input.singaMode === "staff_timer") assertRoomStartAvailable(existing, input.resourceCode, startsAt, endsAt, Boolean(input.bufferOverride));
+    else if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
       throw new Error(
         "That room is already booked for this time, including the 20-minute room reset",
       );
@@ -264,7 +279,8 @@ async function persistWalkInReservation(
     (existingRows ?? []).map((row) => rowToReservation(row as ReservationRow)),
     imported,
   );
-  if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
+  if (input.singaMode === "staff_timer") assertRoomStartAvailable(existing, input.resourceCode, startsAt, endsAt, Boolean(input.bufferOverride));
+  else if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
     throw new Error(
       "That room is already booked for this time, including the 20-minute room reset",
     );
@@ -293,7 +309,7 @@ async function persistWalkInReservation(
       gotab_sync_status: staffSyncStatus,
       vip_addon: input.vipAddon ?? null,
       vip_booking_kind: input.vipBookingKind ?? null,
-    });
+    }, undefined, input.bufferOverride);
   return {
     reservation: rowToReservation(data),
     demo: false,
@@ -365,6 +381,7 @@ async function createStaffWalkInWithSchedule(
         reservation,
         demo,
         durationMinutes,
+        input.bufferOverride ? { durationAlreadyIncludesBuffer: true, refuseActiveRoom: true } : undefined,
       );
       const updated = await reservationAfterSingaAction(reservation, demo);
 

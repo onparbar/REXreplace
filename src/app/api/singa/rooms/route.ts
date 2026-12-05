@@ -7,7 +7,9 @@ import {
 } from "@/lib/singa/session";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
-import { isValidManagerOverrideCode } from "@/lib/staff-auth";
+import { isValidManagerOverrideCode, readStaffSession, STAFF_AUTH_COOKIE } from "@/lib/staff-auth";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { RoomStartBufferConflictError } from "@/lib/booking/room-start-buffer";
 import { adjustExternalRoomTimer } from "@/lib/singa/external-room-adjustment";
 
 export async function GET(req: NextRequest) {
@@ -43,6 +45,9 @@ export async function POST(req: NextRequest) {
   const body = await readJsonBody<{
     resourceCode?: string;
     durationMinutes?: number;
+    managerCode?: unknown;
+    overrideReason?: unknown;
+    roomReadyConfirmed?: unknown;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const resourceCode = body.resourceCode?.trim();
@@ -72,6 +77,20 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    let bufferOverride: { employeeName: string; reason: string } | undefined;
+    if (body.managerCode !== undefined) {
+      const rate = consumeRateLimit(req, "room-start-manager-pin", 8, 15 * 60_000);
+      if (!rate.allowed) return NextResponse.json({ error: "Too many override attempts. Please wait before trying again." }, { status: 429 });
+      if (typeof body.managerCode !== "string" || !isValidManagerOverrideCode(body.managerCode)) {
+        return NextResponse.json({ error: "Incorrect manager override code" }, { status: 403 });
+      }
+      if (typeof body.overrideReason !== "string" || body.overrideReason.trim().length < 5 || body.overrideReason.length > 300 || body.roomReadyConfirmed !== true) {
+        return NextResponse.json({ error: "Confirm the room is ready and enter an override reason" }, { status: 400 });
+      }
+      const employee = await readStaffSession(req.cookies.get(STAFF_AUTH_COOKIE)?.value);
+      if (!employee) return NextResponse.json({ error: "Sign in with an employee PIN before overriding the buffer" }, { status: 401 });
+      bufferOverride = { employeeName: employee.name, reason: body.overrideReason.trim() };
+    }
     const result = await createStaffWalkIn({
       resourceCode,
       guestName: `Room Deck - ${resource.name}`,
@@ -82,10 +101,13 @@ export async function POST(req: NextRequest) {
       payAtVenue: false,
       allowShortDuration: true,
       singaMode: "staff_timer",
+      bufferOverride,
+      enteredByEmployeeName: bufferOverride?.employeeName,
     });
 
     return NextResponse.json(result);
   } catch (e) {
+    if (e instanceof RoomStartBufferConflictError) return NextResponse.json({ error: e.message, code: "room_start_buffer_conflict", conflicts: e.conflicts }, { status: 409 });
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Could not start room" },
       { status: 400 },

@@ -7,6 +7,8 @@ import { formatCountdown } from "@/lib/format";
 import type { RoomLiveSession } from "@/lib/singa/session";
 import { todayInVenue } from "@/lib/venue-time";
 import { cn } from "@/lib/utils";
+import { RoomStartBufferOverrideDialog, type BufferStartRequest } from "./RoomStartBufferOverrideDialog";
+import type { RoomStartBufferConflict } from "@/lib/booking/room-start-buffer";
 
 type RoomRow = {
   resourceCode: string;
@@ -45,6 +47,7 @@ export function RoomLiveTimers({
     Record<string, string>
   >({});
   const [message, setMessage] = useState<string | null>(null);
+  const [bufferStart, setBufferStart] = useState<BufferStartRequest | null>(null);
   const isToday = todayInVenue() === dayIso;
 
   const loadRooms = useCallback(async () => {
@@ -77,6 +80,7 @@ export function RoomLiveTimers({
     resourceCode: string,
     resourceName: string,
     durationMinutes: number,
+    authorization?: { managerCode: string; overrideReason: string; roomReadyConfirmed: boolean },
   ) {
     if (!isToday) {
       setMessage("Switch to today to start a live room");
@@ -88,20 +92,27 @@ export function RoomLiveTimers({
     const res = await fetch("/api/singa/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resourceCode, durationMinutes }),
+      body: JSON.stringify({ resourceCode, durationMinutes, ...authorization }),
     });
     const body = (await res.json()) as {
       error?: string;
+      code?: string;
+      conflicts?: RoomStartBufferConflict[];
       singaError?: string;
       singaSession?: { durationMinutes?: number };
     };
     setBusyKey(null);
     if (!res.ok) {
+      if (body.code === "room_start_buffer_conflict" && body.conflicts?.length) {
+        setBufferStart({ resourceCode, resourceName, durationMinutes, conflicts: body.conflicts });
+        return;
+      }
       setMessage(body.error ?? "Could not start room");
       return;
     }
 
     await loadRooms();
+    setBufferStart(null);
     onUpdated?.();
 
     if (body.singaError) {
@@ -465,6 +476,9 @@ export function RoomLiveTimers({
       </div>
 
       {message && <p className="room-live-message">{message}</p>}
+      {bufferStart && <RoomStartBufferOverrideDialog request={bufferStart} busy={busyKey !== null} error={message}
+        onClose={() => { setBufferStart(null); setMessage(null); }}
+        onConfirm={authorization => startRoom(bufferStart.resourceCode, bufferStart.resourceName, bufferStart.durationMinutes, authorization)} />}
     </section>
   );
 }

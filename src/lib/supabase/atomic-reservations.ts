@@ -55,8 +55,19 @@ export async function insertReservationAtomically(
   supabase: SupabaseClient,
   reservation: ReservationInsert,
   excludeReservationId?: string,
+  bufferOverride?: { employeeName: string; reason: string },
 ): Promise<ReservationRow> {
   await releaseExpiredCheckoutHolds(supabase);
+  if (bufferOverride) {
+    const result = await supabase.rpc("create_staff_buffer_override", {
+      p_reservation: reservation, p_employee_name: bufferOverride.employeeName, p_reason: bufferOverride.reason,
+    });
+    if (result.error) {
+      if (isMissingFunction(result.error)) throw new Error("The room-start buffer override migration must be installed before using this option");
+      throwWriteError(result.error);
+    }
+    return result.data as ReservationRow;
+  }
   const withStaffNotes = Boolean(reservation.staff_notes);
   const rpc = await supabase.rpc(withStaffNotes ? "create_reservation_with_staff_notes" : "create_reservation_if_available", {
     p_reservation: reservation,

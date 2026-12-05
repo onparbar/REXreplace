@@ -325,6 +325,7 @@ async function activateOrSetSingaDevice(
   resourceCode: string,
   durationMinutes: number,
   latestExpiresAt: string,
+  refuseActiveRoom = false,
 ): Promise<SingaTimerSession> {
   const device = await resolveSingaDeviceForRoom(resourceCode);
   const expiresAt = new Date(Math.min(
@@ -334,6 +335,7 @@ async function activateOrSetSingaDevice(
   const active = activeDeviceSession(device);
 
   if (active) {
+    if (refuseActiveRoom) throw new Error("This room is still running in Singa. A buffer override cannot replace an active guest's timer.");
     return updateSingaTimerSession(active.id, expiresAt);
   }
 
@@ -429,7 +431,7 @@ export async function startStaffSingaSession(
   reservation: Reservation,
   demo: boolean,
   durationMinutes: number,
-  options?: { durationAlreadyIncludesBuffer?: boolean },
+  options?: { durationAlreadyIncludesBuffer?: boolean; refuseActiveRoom?: boolean },
 ): Promise<{ session: SingaSession; remainingMinutes: number }> {
   if (reservation.bookingType !== "karaoke") {
     throw new Error("Singa start is only for karaoke rooms");
@@ -469,6 +471,7 @@ export async function startStaffSingaSession(
         reservation.resourceCode,
         singaMinutes,
         closingTime.toISOString(),
+        options?.refuseActiveRoom,
       );
   const expiresAt =
     remoteSession?.expires_at ??
