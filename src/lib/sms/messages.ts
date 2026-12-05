@@ -132,7 +132,7 @@ export function buildPaidBookingSms(
       bookingLine(reservation),
       `Paid: ${formatMoney(reservation.priceCents)}`,
       ...partyRoomAddonLines(reservation.notes),
-      "Walk back to karaoke up to 5 minutes early. Enter your booking phone number on the kiosk and tap Start my room. Your room ends at the scheduled time above.",
+      "Walk back to karaoke up to 5 minutes early. Enter your booking phone number on the kiosk in the public karaoke space (not your room) and tap Start my room. Your room ends at the scheduled time above.",
       "No refunds. Changes close 24 hours before your start time:",
       modifyUrl,
       "Reply STOP to opt out.",
@@ -169,7 +169,7 @@ export function buildModifiedBookingSms(
       ? `Package total: ${formatMoney(reservation.priceCents)}`
       : null,
     reservation.bookingType === "karaoke"
-      ? "Walk back to karaoke up to 5 minutes early. Enter your booking phone number on the kiosk and tap Start my room. Your room ends at the scheduled time above."
+      ? "Walk back to karaoke up to 5 minutes early. Enter your booking phone number on the kiosk in the public karaoke space (not your room) and tap Start my room. Your room ends at the scheduled time above."
       : "Your added VIP items are confirmed. Your food will be ready at the VIP start time.",
     reservation.bookingType === "vip"
       ? "No refunds. More than 24 hours before your start time, you may add more package items only:"

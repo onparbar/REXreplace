@@ -61,7 +61,7 @@ describe("customer messages", () => {
   it("keeps the paid confirmation focused on karaoke check-in and modification", () => {
     const message = buildPaidBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
-    expect(message).toContain("booking phone number on the kiosk");
+    expect(message).toContain("booking phone number on the kiosk in the public karaoke space (not your room)");
     expect(message).toContain("up to 5 minutes early");
     expect(message).toContain("Start my room");
     expect(message).toContain("ends at the scheduled time above");
@@ -86,6 +86,7 @@ describe("customer messages", () => {
   it("makes an updated confirmation replace the previous time", () => {
     const message = buildModifiedBookingSms(reservation(), "https://booking.example");
     expect(message).toContain("Walk back to karaoke");
+    expect(message).toContain("booking phone number on the kiosk in the public karaoke space (not your room)");
     expect(message).toContain("up to 5 minutes early");
     expect(message).toContain("Start my room");
     expect(message).toContain("ends at the scheduled time above");
