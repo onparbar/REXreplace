@@ -29,6 +29,7 @@ import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { isValidManagerOverrideCode, readStaffSession, STAFF_AUTH_COOKIE } from "@/lib/staff-auth";
 import { startStaffReservationEarly } from "@/lib/booking/staff-early-start";
+import { RoomStartBufferConflictError } from "@/lib/booking/room-start-buffer";
 import { requireStaffApi } from "@/lib/staff-request";
 import { readJsonBody } from "@/lib/http-input";
 import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
@@ -178,6 +179,9 @@ export async function POST(
     startReservedRoom?: boolean;
     startEarly?: boolean;
     expectedUpdatedAt?: string;
+    confirmConflictStart?: unknown;
+    reviewedConflictsKey?: unknown;
+    roomReadyConfirmed?: unknown;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
@@ -202,11 +206,23 @@ export async function POST(
     if (body.startReservedRoom || typeof body.expectedUpdatedAt !== "string") {
       return NextResponse.json({ error: "Refresh the booking before starting it early" }, { status: 400 });
     }
+    if (body.confirmConflictStart === true && (body.roomReadyConfirmed !== true || typeof body.reviewedConflictsKey !== "string" || body.reviewedConflictsKey.length > 20_000)) {
+      return NextResponse.json({ error: "Review the early-start warning and confirm the room is ready" }, { status: 400 });
+    }
     try {
-      const reservation = await startStaffReservationEarly(loaded.reservation, body.expectedUpdatedAt, employee.name);
+      const approval = body.confirmConflictStart === true
+        ? { reviewedConflictsKey: body.reviewedConflictsKey as string, roomReadyConfirmed: true as const }
+        : undefined;
+      const reservation = await startStaffReservationEarly(loaded.reservation, body.expectedUpdatedAt, employee.name, approval);
       return NextResponse.json({ reservation, remainingMinutes: reservation.durationMinutes, earlyStart: true, demo: false });
     } catch (error) {
-      return NextResponse.json({ error: error instanceof Error ? error.message : "Could not start early" }, { status: 409 });
+      if (error instanceof RoomStartBufferConflictError) {
+        return NextResponse.json({ error: error.message, code: "room_start_buffer_conflict", conflicts: error.conflicts,
+          startsAt: error.startsAt, endsAt: error.endsAt, expectedUpdatedAt: loaded.reservation.updatedAt }, { status: 409 });
+      }
+      const message = error instanceof Error ? error.message : "Could not start early";
+      const reviewChanged = body.expectedUpdatedAt !== loaded.reservation.updatedAt || /booking changed|schedule changed/i.test(message);
+      return NextResponse.json({ error: message, ...(reviewChanged ? { code: "early_start_review_changed" } : {}) }, { status: 409 });
     }
   }
 

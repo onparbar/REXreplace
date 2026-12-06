@@ -14,9 +14,71 @@ beforeAll(async () => {
   await db.exec("create role anon; create role authenticated; create role service_role;");
   // Freeze the isolated test database's clock, not the application's production SQL.
   await db.exec("create or replace function pg_catalog.now() returns timestamptz language sql stable as $$select '2026-11-16T20:00:00Z'::timestamptz$$;");
-  for (const file of ["001_reservations.sql", "002_gotab.sql", "010_live_room_transfers.sql", "015_staff_early_starts.sql"]) {
+  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "010_live_room_transfers.sql", "015_staff_early_starts.sql", "017_reservation_day_texts.sql", "019_reviewed_staff_early_starts.sql"]) {
     await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8").replace("alter publication supabase_realtime add table public.reservations;", ""));
   }
+});
+
+async function claimReviewed(conflicts: unknown[] = []) {
+  return (await db.query<{ claim: { id: string; reviewed_conflicts: unknown[] } }>(
+    "select to_jsonb(c) as claim from claim_staff_early_start_reviewed($1,$2,'Signed Employee',$3::jsonb) c",
+    [id, version, JSON.stringify(conflicts)])).rows[0].claim;
+}
+async function previousForReview() {
+  return (await db.query<{ conflict: { id: string; startsAt: string; endsAt: string } }>(`insert into reservations(confirmation_code,resource_code,booking_type,guest_name,party_size,starts_at,ends_at,duration_minutes,status,payment_status)
+    values('PREVIOUS-REVIEW','P','karaoke','Previous guest',4,now()-interval '68 minutes',now()-interval '8 minutes',60,'confirmed','paid')
+    returning jsonb_build_object('id',id,'startsAt',starts_at,'endsAt',ends_at) as conflict`)).rows[0].conflict;
+}
+
+it("reproduces Tara's buffer case: accepts the reviewed gap, moves the same booking for its full hour and preserves payment", async () => {
+  await db.exec("update reservations set starts_at=now()+interval '12 minutes',ends_at=now()+interval '72 minutes'");
+  version=(await db.query<{ v: string }>("select updated_at::text v from reservations where id=$1",[id])).rows[0].v;
+  const previous = await previousForReview();
+  await expect(claimReviewed()).rejects.toThrow("schedule changed");
+  const c = await claimReviewed([previous]);
+  expect(c.reviewed_conflicts).toEqual([previous]);
+  await db.query("update staff_early_starts set remote_session_id='remote-tara-qa' where id=$1", [c.id]);
+  const finish = () => db.query<{ r: Record<string, unknown> }>("select to_jsonb(r) as r from finish_staff_early_start($1,'remote-tara-qa','2026-11-16T21:00:02Z') r", [c.id]);
+  expect((await finish()).rows[0].r).toMatchObject({ id, starts_at: "2026-11-16T20:00:02+00:00", ends_at: "2026-11-16T21:00:02+00:00",
+    duration_minutes: 60, price_cents: 6900, gotab_tab_uuid: "paid-tab", guest_phone: "+19375550123", notes: "Keep booking metadata", status: "checked_in" });
+  await finish();
+  expect((await db.query("select id from reservations")).rows).toHaveLength(2);
+  expect((await db.query("select * from singa_sessions where reservation_id=$1", [id])).rows).toHaveLength(1);
+});
+
+it("rechecks reviewed conflicts under the room lock and refuses unknown or changed overlaps", async () => {
+  const previous=await previousForReview();
+  await db.exec("update reservations set ends_at=ends_at+interval '1 minute' where confirmation_code='PREVIOUS-REVIEW'");
+  await expect(claimReviewed([previous])).rejects.toThrow("schedule changed");
+  expect((await db.query("select * from staff_early_starts")).rows).toHaveLength(0);
+});
+
+it("never overrides a cleaning alert or another guest's live timer when a gap was reviewed", async () => {
+  const previous=await previousForReview();
+  await db.exec("insert into gotab_webhook_events(event_type,target_id,payload) values('karaoke_room_cleaning_required','P','{}')");
+  await expect(claimReviewed([previous])).rejects.toThrow("room_needs_cleaning");
+  await db.exec("delete from gotab_webhook_events");
+  await db.query("insert into singa_sessions(reservation_id,session_code,duration_minutes,expires_at) values($1,'STAFF:previous',60,now()+interval '1 minute')",[previous.id]);
+  await expect(claimReviewed([previous])).rejects.toThrow("room_start_in_progress");
+});
+
+it("keeps paid-extension checkout and Room Deck start races blocked", async () => {
+  await db.exec("insert into gotab_webhook_events(event_type,target_id,payload) values('staff_room_start_reviewed','P','{}')");
+  await expect(claimReviewed()).rejects.toThrow("room_start_in_progress");
+  await db.exec("delete from gotab_webhook_events");
+  const child = (await db.query<{ id: string }>(`insert into reservations(confirmation_code,resource_code,booking_type,guest_name,party_size,starts_at,ends_at,duration_minutes)
+    values('DAY-EXTENSION','P','karaoke','Extension',4,now()+interval '3 hours',now()+interval '4 hours',60) returning id`)).rows[0].id;
+  await db.query(`insert into reservation_day_extensions(extension_id,source_id,source_ends_at,source_starts_at,source_price_cents,source_duration_minutes)
+    select $1,id,ends_at,starts_at,price_cents,duration_minutes from reservations where id=$2`,[child,id]);
+  await expect(claimReviewed()).rejects.toThrow("payment_adjustment_in_progress");
+});
+
+it("keeps the reviewed early-start command restricted and concurrent claims idempotent", async () => {
+  const privilege=(await db.query(`select has_function_privilege('anon','claim_staff_early_start_reviewed(uuid,timestamptz,text,jsonb)','execute') as anon,
+    has_function_privilege('authenticated','claim_staff_early_start_reviewed(uuid,timestamptz,text,jsonb)','execute') as authenticated`)).rows[0];
+  expect(privilege).toEqual({ anon:false, authenticated:false });
+  const claims=await Promise.allSettled([claimReviewed(),claimReviewed()]);
+  expect(claims.filter(c=>c.status==='fulfilled')).toHaveLength(1);
 });
 beforeEach(async () => {
   await db.exec("delete from staff_early_starts; delete from live_room_transfers; delete from gotab_webhook_events; delete from singa_sessions; delete from reservations;");

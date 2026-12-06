@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { reservation } from "./support/reservation";
+import { RoomStartBufferConflictError } from "@/lib/booking/room-start-buffer";
 
 const mocks = vi.hoisted(() => ({ booking: null as ReturnType<typeof reservation> | null, early: vi.fn(), start: vi.fn() }));
 vi.mock("@/lib/supabase/env", () => ({ isSupabaseConfigured: () => false }));
@@ -38,7 +39,7 @@ it("accepts the explicit staff override and attributes it to the authenticated e
   const response = await staffPost(await staffRequest({ startEarly: true, expectedUpdatedAt: mocks.booking!.updatedAt, employeeName: "Forged Employee" }), context);
   expect(response.status).toBe(200);
   expect((await response.json()).earlyStart).toBe(true);
-  expect(mocks.early).toHaveBeenCalledWith(mocks.booking, mocks.booking!.updatedAt, "Signed Employee");
+  expect(mocks.early).toHaveBeenCalledWith(mocks.booking, mocks.booking!.updatedAt, "Signed Employee", undefined);
 });
 it("rejects unsigned early starts and ambiguous or unversioned requests", async () => {
   expect((await staffPost(await staffRequest({ startEarly: true }, false), context)).status).toBe(401);
@@ -56,9 +57,26 @@ it("leaves ordinary starts gated by the existing five-minute window", async () =
 it("cannot be invoked by adding override fields to guest self-check-in", async () => {
   const response = await guestPost(new NextRequest("https://onparbookings.com/api/checkin", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "checkin", contact: "+19375550123", reservationId: mocks.booking!.id, startEarly: true, managerCode: "9999", expectedUpdatedAt: mocks.booking!.updatedAt }),
+    body: JSON.stringify({ action: "checkin", contact: "+19375550123", reservationId: mocks.booking!.id, startEarly: true, managerCode: "9999", expectedUpdatedAt: mocks.booking!.updatedAt,
+      confirmConflictStart: true, reviewedConflictsKey: "[]", roomReadyConfirmed: true }),
   }));
   expect(response.status).toBe(400);
   expect((await response.json()).error).toContain("Too early");
   expect(mocks.early).not.toHaveBeenCalled(); expect(mocks.start).not.toHaveBeenCalled();
+});
+it("returns the same reviewable warning as the Room Deck and forwards approval only for a signed employee", async () => {
+  mocks.early.mockRejectedValueOnce(new RoomStartBufferConflictError([{ id: "previous", label: "Previous Prime", startsAt: "2026-11-16T19:00Z", endsAt: "2026-11-16T19:50Z", kind: "buffer" }], "2026-11-16T20:00Z", "2026-11-16T21:00Z"));
+  const warning = await staffPost(await staffRequest({ startEarly: true, expectedUpdatedAt: mocks.booking!.updatedAt }), context);
+  expect(warning.status).toBe(409);
+  expect(await warning.json()).toMatchObject({ code: "room_start_buffer_conflict", conflicts: [{ id: "previous" }], expectedUpdatedAt: mocks.booking!.updatedAt });
+  const response = await staffPost(await staffRequest({ startEarly: true, expectedUpdatedAt: mocks.booking!.updatedAt,
+    confirmConflictStart: true, reviewedConflictsKey: "reviewed-key", roomReadyConfirmed: true }), context);
+  expect(response.status).toBe(200);
+  expect(mocks.early).toHaveBeenLastCalledWith(mocks.booking, mocks.booking!.updatedAt, "Signed Employee", { reviewedConflictsKey: "reviewed-key", roomReadyConfirmed: true });
+});
+it("does not treat an unacknowledged client override as approval", async () => {
+  for (const patch of [{}, { reviewedConflictsKey: "[]" }, { roomReadyConfirmed: true }]) {
+    expect((await staffPost(await staffRequest({ startEarly: true, expectedUpdatedAt: mocks.booking!.updatedAt, confirmConflictStart: true, ...patch }), context)).status).toBe(400);
+  }
+  expect(mocks.early).not.toHaveBeenCalled();
 });

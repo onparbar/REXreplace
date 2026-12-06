@@ -37,6 +37,7 @@ import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
 import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { StaffBookingNotes } from "./StaffBookingNotes";
 import { EventHostStartButton } from "./EventHostStartButton";
+import { RoomStartBufferOverrideDialog, type BufferStartRequest, type RoomStartApproval } from "./RoomStartBufferOverrideDialog";
 
 type Props = {
   reservation: Reservation | null;
@@ -64,6 +65,7 @@ export function ReservationPanel({
   const [editingTime, setEditingTime] = useState<Reservation | null>(null);
   const [savingNotes, setSavingNotes] = useState(false);
   const [earlyConfirmation, setEarlyConfirmation] = useState<string | null>(null);
+  const [earlyWarning, setEarlyWarning] = useState<BufferStartRequest | null>(null);
   const busy = actionBusy || savingNotes;
   const panelRef = useRef<HTMLElement | null>(null);
   const mobileSheet = useStaffDetailSheet(panelRef, Boolean(reservation), onClose, busy || Boolean(editingTime));
@@ -131,7 +133,7 @@ export function ReservationPanel({
   try { earlyPlan = staffEarlyStartPlan(reservation, now); } catch { /* Not an eligible upcoming karaoke booking. */ }
   const confirmingEarlyStart = earlyConfirmation === `${reservation.id}:${reservation.updatedAt}`;
 
-  async function startReservedRoom(early = false) {
+  async function startReservedRoom(early = false, approval?: RoomStartApproval) {
     setBusy(true);
     setMessage(null);
     try {
@@ -139,15 +141,26 @@ export function ReservationPanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(early
-          ? { startEarly: true, expectedUpdatedAt: reservation!.updatedAt }
+          ? { startEarly: true, expectedUpdatedAt: approval ? earlyWarning?.earlyStart?.expectedUpdatedAt : reservation!.updatedAt, ...approval }
           : { startReservedRoom: true }),
       });
       const body = await res.json();
       if (!res.ok) {
+        if (early && body.code === "room_start_buffer_conflict" && body.conflicts?.length) {
+          setEarlyWarning({ resourceCode: reservation!.resourceCode, resourceName: reservation!.resourceName, durationMinutes: reservation!.durationMinutes,
+            conflicts: body.conflicts, proposedStartsAt: body.startsAt, proposedEndsAt: body.endsAt,
+            earlyStart: { reservationId, guestName: reservation!.guestName, originalStartsAt: reservation!.startsAt, originalEndsAt: reservation!.endsAt,
+              expectedUpdatedAt: body.expectedUpdatedAt ?? reservation!.updatedAt } });
+          return;
+        }
+        if (early && body.code === "early_start_review_changed") {
+          setEarlyWarning(null); setEarlyConfirmation(null); onUpdated();
+        }
         setMessage(body.error ?? "Check-in failed");
         return;
       }
       setEarlyConfirmation(null);
+      setEarlyWarning(null);
       await loadSinga();
       onUpdated();
       if (body.reservation) onTimesEdited?.(body.reservation);
@@ -225,6 +238,8 @@ export function ReservationPanel({
 
   return (
     <>
+    {earlyWarning?.earlyStart?.reservationId === reservation.id && <RoomStartBufferOverrideDialog request={earlyWarning} busy={busy} error={message}
+      onClose={() => { setEarlyWarning(null); setMessage(null); }} onConfirm={approval => void startReservedRoom(true, approval)} />}
     <div className="staff-detail-scrim" aria-hidden="true" />
     <aside
       ref={panelRef}
@@ -548,7 +563,7 @@ export function ReservationPanel({
                     <p className="section-note">
                       Move this booking to {formatTimeRange(earlyPlan.startsAt, earlyPlan.endsAt)}.
                       The guest keeps their full booked time and the price stays the same.
-                      The room must be clean and free of booking conflicts.
+                      The room must be empty and cleaned. Any scheduling warnings must be reviewed before starting.
                     </p>
                     <div className="panel-actions">
                       <button type="button" className="btn primary" disabled={busy} onClick={() => void startReservedRoom(true)}>

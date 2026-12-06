@@ -1,6 +1,6 @@
 # Staff Room Deck Buffer Override
 
-Deployment requires migrations 016 and 018 before publishing the application. Migration 018 adds the reviewed overlap-start command without changing the public booking functions.
+Deployment requires migrations 016, 018, and 019 before publishing the application. Migration 018 adds the reviewed Room Deck command; 019 adds the reviewed existing-reservation early-start command. Public booking functions remain unchanged.
 
 ## Flow
 
@@ -10,7 +10,15 @@ Deployment requires migrations 016 and 018 before publishing the application. Mi
 4. Server rechecks fresh EventHost data, local reservations, cleaning status, and venue closing rules. A fingerprint binds confirmation to the displayed booking IDs and times. A changed schedule requires fresh review. The database serializes room starts and rejects newly appearing or changed local conflicts.
 5. A staff calendar block and review audit are saved. Singa starts only if its room is not already running. An uncertain/failed Singa start follows the existing saved-block/timer-failed staff response; staff must verify before trying again.
 
-This staff-only confirmation permits reviewed overlaps as well as reset-gap exceptions. Outstanding cleaning alerts must still be marked cleaned. It does not enable guest overrides, waive customer payment, change other bookings, override venue closing times, or replace active Singa sessions. Existing reservation detail/early-start and timer-extension workflows are unchanged.
+This staff-only confirmation permits reviewed overlaps as well as reset-gap exceptions. Outstanding cleaning alerts must still be marked cleaned. It does not enable guest overrides, waive customer payment, change other bookings, override venue closing times, or replace active Singa sessions. Timer-extension workflows are unchanged.
+
+## Starting an Existing Booking Early
+
+The reservation detail action **Start early - full booked time** uses the same warning and signed-employee review. The dialog shows the original and proposed times. Approval is tied to the displayed conflicts and the booking version; changed times require a new review.
+
+`claim_staff_early_start_reviewed` rechecks local conflicts under the room lock and records the reviewed conflicts on `staff_early_starts`. The original window remains held while Singa is contacted. Only a confirmed timer moves the same calendar block earlier, preserving its full purchased duration, price, and guest details. It does not create another paid reservation. Uncertain provider outcomes stay locked for staff verification rather than allowing a duplicate start.
+
+Uncleaned rooms, active timers, in-flight starts/transfers, pending payment adjustments, and the recent live-transfer reset remain protected. Guest self-check-in still cannot use this override.
 
 ## Starting an EventHost Room Late
 

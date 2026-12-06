@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getImportedSchedule } from "@/lib/entertainment-schedule/client";
-import { overlapsExisting } from "@/lib/reservations/availability";
+import { RoomStartBufferConflictError, roomStartBufferConflicts, roomStartReviewKey } from "./room-start-buffer";
 import { listRoomCleaningAlerts } from "@/lib/room-cleaning";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,6 +16,7 @@ export async function startStaffReservationEarly(
   reservation: Reservation,
   expectedUpdatedAt: string,
   employeeName: string,
+  approval?: { reviewedConflictsKey: string; roomReadyConfirmed: true },
 ): Promise<Reservation> {
   if (!isSupabaseConfigured()) throw new Error("Staff early starts require the connected reservation database");
   if (!expectedUpdatedAt || expectedUpdatedAt !== reservation.updatedAt) throw new Error("This booking changed. Refresh before starting it early.");
@@ -26,14 +27,22 @@ export async function startStaffReservationEarly(
   const local = await fetchReservationsForVenueDay(plan.day);
   const imported = await getImportedSchedule(plan.day, plan.day, { requireFresh: true });
   // Keep the original window reserved until Singa confirms the earlier timer.
-  if (overlapsExisting([...local, ...imported.reservations], reservation.resourceCode, plan.startsAt, reservation.endsAt, reservation.id)) {
-    throw new Error("Starting early conflicts with another reservation or its 20-minute room reset");
+  const conflicts = roomStartBufferConflicts([...local, ...imported.reservations].filter(r => r.id !== reservation.id),
+    reservation.resourceCode, plan.startsAt, reservation.endsAt);
+  if (conflicts.length && (!approval?.roomReadyConfirmed || approval.reviewedConflictsKey !== roomStartReviewKey(conflicts))) {
+    throw new RoomStartBufferConflictError(conflicts, plan.startsAt, plan.endsAt);
   }
   const db = createAdminClient();
-  const claim = await db.rpc("claim_staff_early_start", {
+  const claim = await db.rpc("claim_staff_early_start_reviewed", {
     p_reservation_id: reservation.id, p_expected_updated_at: expectedUpdatedAt, p_employee_name: employeeName,
+    p_reviewed_conflicts: conflicts,
   });
   if (claim.error || !claim.data) {
+    const reason = claim.error?.message ?? "";
+    if (reason.includes("room_needs_cleaning")) throw new Error("Mark this room cleaned on the staff dashboard before starting it early.");
+    if (reason.includes("room_start_in_progress")) throw new Error("This room is already running or a start/transfer needs verification. Refresh the Room Deck before trying again.");
+    if (reason.includes("payment_adjustment_in_progress")) throw new Error("An extension or reservation-change payment is still pending. Resolve that checkout before moving this booking earlier.");
+    if (reason.includes("reservation_changed")) throw new Error("This booking changed. Refresh it and review the new times before starting early.");
     throw new Error(`Could not claim this early start. Refresh and check the room's cleaning, booking, or pending adjustment status. ${claim.error?.message ?? ""}`);
   }
   const id = String(claim.data.id);
