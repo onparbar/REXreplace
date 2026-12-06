@@ -7,8 +7,10 @@ import { formatCountdown } from "@/lib/format";
 import type { RoomLiveSession } from "@/lib/singa/session";
 import { todayInVenue } from "@/lib/venue-time";
 import { cn } from "@/lib/utils";
-import { RoomStartBufferOverrideDialog, type BufferStartRequest } from "./RoomStartBufferOverrideDialog";
+import { RoomStartBufferOverrideDialog, type BufferStartRequest, type RoomStartApproval } from "./RoomStartBufferOverrideDialog";
 import type { RoomStartBufferConflict } from "@/lib/booking/room-start-buffer";
+import type { Reservation } from "@/lib/types/reservation";
+import { EventHostStartButton } from "./EventHostStartButton";
 
 type RoomRow = {
   resourceCode: string;
@@ -20,6 +22,7 @@ type Props = {
   dayIso: string;
   onSelectReservation?: (id: string) => void;
   onUpdated?: () => void;
+  reservations?: Reservation[];
 };
 
 const START_OPTIONS = [
@@ -32,6 +35,7 @@ export function RoomLiveTimers({
   dayIso,
   onSelectReservation,
   onUpdated,
+  reservations = [],
 }: Props) {
   const [showIdleRooms, setShowIdleRooms] = useState(false);
   const [rooms, setRooms] = useState<RoomRow[]>([]);
@@ -80,7 +84,7 @@ export function RoomLiveTimers({
     resourceCode: string,
     resourceName: string,
     durationMinutes: number,
-    authorization?: { managerCode: string; overrideReason: string; roomReadyConfirmed: boolean },
+    authorization?: RoomStartApproval,
   ) {
     if (!isToday) {
       setMessage("Switch to today to start a live room");
@@ -89,6 +93,7 @@ export function RoomLiveTimers({
 
     setBusyKey(`${resourceCode}-start-${durationMinutes}`);
     setMessage(null);
+    try {
     const res = await fetch("/api/singa/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -126,6 +131,9 @@ export function RoomLiveTimers({
       [resourceCode]: "",
     }));
     setMessage(`${resourceName} started for ${startedMinutes} min`);
+    } catch {
+      setMessage("Room start could not be confirmed. Refresh the room deck and verify Singa before trying again.");
+    } finally { setBusyKey(null); }
   }
 
   async function sessionAction(
@@ -411,6 +419,7 @@ export function RoomLiveTimers({
                     {isToday ? "Start room" : "Today only"}
                   </p>
                   <div className="room-live-start-actions">
+                    {isToday && reservations.filter(r => r.id.startsWith("tripleseat-") && r.resourceCode === room.resourceCode && Date.parse(r.startsAt) <= nowMs && Date.parse(r.endsAt) >= nowMs + 5 * 60_000).map(event => <EventHostStartButton key={event.id} reservation={event} disabled={busyKey !== null} onUpdated={() => { void loadRooms(); onUpdated?.(); }} />)}
                     <div className="room-live-start-grid">
                       {START_OPTIONS.map((option) => (
                         <button

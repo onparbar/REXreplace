@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHECKOUT_HOLD_MINUTES } from "@/lib/reservations/availability";
 import type { ReservationRow } from "@/lib/reservations/map";
+import type { RoomStartBufferConflict } from "@/lib/booking/room-start-buffer";
 
 export class ReservationWriteConflictError extends Error {
   constructor() {
@@ -55,15 +56,16 @@ export async function insertReservationAtomically(
   supabase: SupabaseClient,
   reservation: ReservationInsert,
   excludeReservationId?: string,
-  bufferOverride?: { employeeName: string; reason: string },
+  bufferOverride?: { employeeName: string; reason: string; conflicts?: RoomStartBufferConflict[]; eventHostId?: string },
 ): Promise<ReservationRow> {
   await releaseExpiredCheckoutHolds(supabase);
   if (bufferOverride) {
-    const result = await supabase.rpc("create_staff_buffer_override", {
+    const result = await supabase.rpc(bufferOverride.conflicts ? "create_staff_reviewed_room_start" : "create_staff_buffer_override", {
       p_reservation: reservation, p_employee_name: bufferOverride.employeeName, p_reason: bufferOverride.reason,
+      ...(bufferOverride.conflicts ? { p_reviewed_conflicts: bufferOverride.conflicts, p_eventhost_id: bufferOverride.eventHostId ?? null } : {}),
     });
     if (result.error) {
-      if (isMissingFunction(result.error)) throw new Error("The room-start buffer override migration must be installed before using this option");
+      if (isMissingFunction(result.error)) throw new Error("The staff room-start confirmation database update must be installed before using this option");
       throwWriteError(result.error);
     }
     return result.data as ReservationRow;

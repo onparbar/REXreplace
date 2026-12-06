@@ -431,7 +431,7 @@ export async function startStaffSingaSession(
   reservation: Reservation,
   demo: boolean,
   durationMinutes: number,
-  options?: { durationAlreadyIncludesBuffer?: boolean; refuseActiveRoom?: boolean },
+  options?: { durationAlreadyIncludesBuffer?: boolean; refuseActiveRoom?: boolean; exactExpiresAt?: string },
 ): Promise<{ session: SingaSession; remainingMinutes: number }> {
   if (reservation.bookingType !== "karaoke") {
     throw new Error("Singa start is only for karaoke rooms");
@@ -460,6 +460,7 @@ export async function startStaffSingaSession(
   const target = new Date(Math.min(
     addMinutes(new Date(), singaMinutes).getTime(),
     closingTime.getTime(),
+    options?.exactExpiresAt ? new Date(options.exactExpiresAt).getTime() : Infinity,
   ));
   if (target.getTime() - Date.now() < 5 * 60_000) {
     throw new Error(KARAOKE_END_TIME_ERROR);
@@ -470,7 +471,7 @@ export async function startStaffSingaSession(
     : await activateOrSetSingaDevice(
         reservation.resourceCode,
         singaMinutes,
-        closingTime.toISOString(),
+        options?.exactExpiresAt ? target.toISOString() : closingTime.toISOString(),
         options?.refuseActiveRoom,
       );
   const expiresAt =

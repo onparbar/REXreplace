@@ -36,6 +36,7 @@ import { checkoutStateFromSyncStatus } from "@/lib/gotab/checkout-state";
 import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
 import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { StaffBookingNotes } from "./StaffBookingNotes";
+import { EventHostStartButton } from "./EventHostStartButton";
 
 type Props = {
   reservation: Reservation | null;
@@ -68,7 +69,7 @@ export function ReservationPanel({
   const mobileSheet = useStaffDetailSheet(panelRef, Boolean(reservation), onClose, busy || Boolean(editingTime));
 
   const loadSinga = useCallback(async () => {
-    if (!reservation) return;
+    if (!reservation || reservation.id.startsWith("tripleseat-")) return;
     const res = await fetch(`/api/reservations/${reservation.id}/singa`);
     const body = (await res.json()) as { sessions: SingaSession[] };
     setSessions(body.sessions ?? []);
@@ -361,6 +362,7 @@ export function ReservationPanel({
         </p>
       )}
 
+      {reservation.id.startsWith("tripleseat-") ? <section className="singa-section"><h3>EventHost reservation</h3><p className="section-note">This event keeps its scheduled end time. Starting it late gives only the remaining time, with no new payment.</p>{isKaraoke && <EventHostStartButton key={reservation.id} reservation={reservation} disabled={busy} onUpdated={onUpdated} />}</section> : <>
       <section className="singa-section">
         <h3>Calendar block</h3>
         {canStaffDragReservation(reservation, now) && <button type="button" className="btn secondary full staff-edit-time-button"
@@ -567,6 +569,7 @@ export function ReservationPanel({
         </section>
       )}
 
+      </>}
       {message && <p className="panel-message">{message}</p>}
     </aside>
     </>

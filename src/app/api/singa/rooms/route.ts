@@ -48,6 +48,9 @@ export async function POST(req: NextRequest) {
     managerCode?: unknown;
     overrideReason?: unknown;
     roomReadyConfirmed?: unknown;
+    confirmConflictStart?: unknown;
+    reviewedConflictsKey?: unknown;
+    eventHostReservationId?: unknown;
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const resourceCode = body.resourceCode?.trim();
@@ -68,7 +71,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const maxDurationMinutes = resource.maxHours * 60;
+  const eventHostReservationId = typeof body.eventHostReservationId === "string" ? body.eventHostReservationId.trim() : undefined;
+  const maxDurationMinutes = eventHostReservationId ? 360 : resource.maxHours * 60;
   if (durationMinutes < 5 || durationMinutes > maxDurationMinutes) {
     return NextResponse.json(
       { error: `Duration must be between 5 and ${maxDurationMinutes} minutes` },
@@ -77,8 +81,15 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    let bufferOverride: { employeeName: string; reason: string } | undefined;
-    if (body.managerCode !== undefined) {
+    let bufferOverride: { employeeName: string; reason: string; reviewedConflictsKey?: string } | undefined;
+    if (body.confirmConflictStart === true) {
+      const employee = await readStaffSession(req.cookies.get(STAFF_AUTH_COOKIE)?.value);
+      if (!employee) return NextResponse.json({ error: "Sign in with your employee PIN before confirming this start" }, { status: 401 });
+      if (body.roomReadyConfirmed !== true || typeof body.reviewedConflictsKey !== "string" || body.reviewedConflictsKey.length > 20_000) {
+        return NextResponse.json({ error: "Review the conflicts and confirm the room is ready" }, { status: 400 });
+      }
+      bufferOverride = { employeeName: employee.name, reason: "Staff confirmed the displayed reservation/reset warnings and room readiness", reviewedConflictsKey: body.reviewedConflictsKey };
+    } else if (body.managerCode !== undefined) {
       const rate = consumeRateLimit(req, "room-start-manager-pin", 8, 15 * 60_000);
       if (!rate.allowed) return NextResponse.json({ error: "Too many override attempts. Please wait before trying again." }, { status: 429 });
       if (typeof body.managerCode !== "string" || !isValidManagerOverrideCode(body.managerCode)) {
@@ -103,11 +114,13 @@ export async function POST(req: NextRequest) {
       singaMode: "staff_timer",
       bufferOverride,
       enteredByEmployeeName: bufferOverride?.employeeName,
+      eventHostReservationId,
+      refuseActiveRoom: true,
     });
 
     return NextResponse.json(result);
   } catch (e) {
-    if (e instanceof RoomStartBufferConflictError) return NextResponse.json({ error: e.message, code: "room_start_buffer_conflict", conflicts: e.conflicts }, { status: 409 });
+    if (e instanceof RoomStartBufferConflictError) return NextResponse.json({ error: e.message, code: "room_start_buffer_conflict", conflicts: e.conflicts, startsAt: e.startsAt, endsAt: e.endsAt }, { status: 409 });
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Could not start room" },
       { status: 400 },

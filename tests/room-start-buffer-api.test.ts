@@ -44,3 +44,14 @@ it("does not trust a standalone client override boolean", async () => {
   await POST(request({ managerOverride: true, bufferOverride: true }));
   expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ bufferOverride: undefined }));
 });
+it("accepts a signed employee's explicit reviewed warning without a manager PIN", async () => {
+  const response = await POST(request({ confirmConflictStart: true, roomReadyConfirmed: true, reviewedConflictsKey: "[]", eventHostReservationId: "tripleseat-test" }));
+  expect(response.status).toBe(200);
+  expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ bufferOverride: expect.objectContaining({ employeeName: "QA Employee", reviewedConflictsKey: "[]" }), eventHostReservationId: "tripleseat-test", refuseActiveRoom: true }));
+});
+it("requires identity, room-ready confirmation and a review fingerprint for staff confirmation", async () => {
+  expect((await POST(request({ confirmConflictStart: true }))).status).toBe(400);
+  mocks.employee = "";
+  expect((await POST(request({ confirmConflictStart: true, roomReadyConfirmed: true, reviewedConflictsKey: "[]" }))).status).toBe(401);
+  expect(mocks.create).not.toHaveBeenCalled();
+});

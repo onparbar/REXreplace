@@ -32,7 +32,7 @@ import { staffBookingTotalCents } from "@/lib/pricing";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 import { normalizeStaffNotes } from "@/lib/reservations/staff-notes";
-import { assertRoomStartAvailable } from "./room-start-buffer";
+import { assertRoomStartAvailable, type RoomStartBufferConflict } from "./room-start-buffer";
 import { listRoomCleaningAlerts } from "@/lib/room-cleaning";
 
 export type StaffWalkInInput = {
@@ -52,7 +52,10 @@ export type StaffWalkInInput = {
   staffBookingKind?: "paid_block" | "event";
   enteredByEmployeeName?: string;
   staffNotes?: string | null;
-  bufferOverride?: { employeeName: string; reason: string };
+  bufferOverride?: { employeeName: string; reason: string; reviewedConflictsKey?: string };
+  eventHostReservationId?: string;
+  eventHostSource?: Reservation;
+  refuseActiveRoom?: boolean;
 };
 
 export type StaffWalkInResult = {
@@ -128,7 +131,7 @@ export function validateStaffWalkInInput(
   }
   if (
     input.staffBookingKind === "event" &&
-    input.singaMode === "staff_timer"
+    input.singaMode === "staff_timer" && !input.eventHostSource
   ) {
     throw new Error("Event bookings cannot start a karaoke room automatically");
   }
@@ -146,7 +149,7 @@ export function validateStaffWalkInInput(
   const minDurationMinutes = allowShortDuration
     ? 5
     : durationRange.minHours * 60;
-  const maxDurationMinutes = durationRange.maxHours * 60;
+  const maxDurationMinutes = input.eventHostSource ? 360 : durationRange.maxHours * 60;
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes < minDurationMinutes ||
@@ -222,16 +225,19 @@ async function persistWalkInReservation(
   const staffSyncStatus = eventBooking
     ? "staff_event_booking"
     : "staff_payment_confirmed";
+  if (input.eventHostSource) staffNote += `\nEVENTHOST_ROOM_START:${input.eventHostSource.id}`;
   const imported =
     importedReservations ??
     (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
 
+  let reviewedConflicts: RoomStartBufferConflict[] = [];
+  const reviewStart = input.eventHostSource ? new Date().toISOString() : startsAt;
   if (!isSupabaseConfigured()) {
     const existing = mergeImportedReservations(
       demoListReservations(venueDay),
       imported,
     );
-    if (input.singaMode === "staff_timer") assertRoomStartAvailable(existing, input.resourceCode, startsAt, endsAt, Boolean(input.bufferOverride));
+    if (input.singaMode === "staff_timer") assertRoomStartAvailable(existing, input.resourceCode, reviewStart, endsAt, Boolean(input.bufferOverride), input.bufferOverride?.reviewedConflictsKey);
     else if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
       throw new Error(
         "That room is already booked for this time, including the 20-minute room reset",
@@ -279,7 +285,7 @@ async function persistWalkInReservation(
     (existingRows ?? []).map((row) => rowToReservation(row as ReservationRow)),
     imported,
   );
-  if (input.singaMode === "staff_timer") assertRoomStartAvailable(existing, input.resourceCode, startsAt, endsAt, Boolean(input.bufferOverride));
+  if (input.singaMode === "staff_timer") reviewedConflicts = assertRoomStartAvailable(existing, input.resourceCode, reviewStart, endsAt, Boolean(input.bufferOverride), input.bufferOverride?.reviewedConflictsKey);
   else if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
     throw new Error(
       "That room is already booked for this time, including the 20-minute room reset",
@@ -309,7 +315,7 @@ async function persistWalkInReservation(
       gotab_sync_status: staffSyncStatus,
       vip_addon: input.vipAddon ?? null,
       vip_booking_kind: input.vipBookingKind ?? null,
-    }, undefined, input.bufferOverride);
+    }, undefined, input.bufferOverride ? { ...input.bufferOverride, conflicts: reviewedConflicts, eventHostId: input.eventHostSource?.id } : undefined);
   return {
     reservation: rowToReservation(data),
     demo: false,
@@ -346,6 +352,18 @@ async function createStaffWalkInWithSchedule(
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new Error("Unknown room");
 
+  if (input.eventHostReservationId) {
+    if (input.singaMode !== "staff_timer" || resource.bookingType !== "karaoke") throw new Error("Choose a karaoke event to start");
+    const day = operatingDayInVenue(new Date().toISOString());
+    importedReservations = (await getImportedSchedule(day, day, { requireFresh: true })).reservations;
+    const source = importedReservations.find(r => r.id === input.eventHostReservationId && r.resourceCode === input.resourceCode);
+    if (!source || Date.parse(source.startsAt) > Date.now() || Date.parse(source.endsAt) < Date.now() + 5 * 60_000) {
+      throw new Error("This EventHost room is not currently within its reserved time or has less than 5 minutes left");
+    }
+    input = { ...input, eventHostSource: source, guestName: source.guestName, staffBookingKind: "event",
+      startsAt: source.startsAt, durationMinutes: source.durationMinutes };
+  }
+
   const { partySize, durationMinutes } = validateStaffWalkInInput(input);
 
   const { reservation, demo } = await persistWalkInReservation({
@@ -380,10 +398,11 @@ async function createStaffWalkInWithSchedule(
       const { session } = await startStaffSingaSession(
         reservation,
         demo,
-        durationMinutes,
-        input.bufferOverride ? { durationAlreadyIncludesBuffer: true, refuseActiveRoom: true } : undefined,
+        input.eventHostSource ? Math.ceil((Date.parse(input.eventHostSource.endsAt) - Date.now()) / 60_000) : durationMinutes,
+        input.bufferOverride || input.refuseActiveRoom ? { durationAlreadyIncludesBuffer: Boolean(input.bufferOverride), refuseActiveRoom: true, exactExpiresAt: input.eventHostSource?.endsAt } : undefined,
       );
       const updated = await reservationAfterSingaAction(reservation, demo);
+      await finishReviewedStart(reservation.id, demo, "started");
 
       return {
         reservation: updated,
@@ -393,6 +412,7 @@ async function createStaffWalkInWithSchedule(
         demo,
       };
     } catch (e) {
+      await finishReviewedStart(reservation.id, demo, "timer_requires_verification");
       return {
         reservation,
         singaCode: null,
@@ -411,6 +431,16 @@ async function createStaffWalkInWithSchedule(
     singaError: null,
     demo,
   };
+}
+
+async function finishReviewedStart(reservationId: string, demo: boolean, outcome: string) {
+  if (demo) return;
+  try {
+    const { error } = await createAdminClient().from("gotab_webhook_events")
+      .update({ processed_at: new Date().toISOString(), processing_error: outcome === "started" ? null : outcome })
+      .eq("event_type", "staff_room_start_reviewed").eq("reservation_id", reservationId).is("processed_at", null);
+    if (error) console.error("[staff-start] Review completion could not be recorded");
+  } catch { console.error("[staff-start] Review completion could not be recorded"); }
 }
 
 export async function createStaffWalkIn(

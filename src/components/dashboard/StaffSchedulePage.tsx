@@ -595,6 +595,7 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
 
           <RoomLiveTimers
             dayIso={dayIso}
+            reservations={paidScheduleReservations}
             onSelectReservation={(id) => {
               setSelectedId(id);
               setHistorySelection(null);

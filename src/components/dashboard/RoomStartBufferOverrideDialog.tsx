@@ -4,31 +4,32 @@ import { useRef, useState } from "react";
 import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { X } from "lucide-react";
 import { formatTimeRange } from "@/lib/format";
-import type { RoomStartBufferConflict } from "@/lib/booking/room-start-buffer";
+import { roomStartReviewKey, type RoomStartBufferConflict } from "@/lib/booking/room-start-buffer";
 
-export type BufferStartRequest = { resourceCode: string; resourceName: string; durationMinutes: number; conflicts: RoomStartBufferConflict[] };
+export type RoomStartApproval = { confirmConflictStart: true; reviewedConflictsKey: string; roomReadyConfirmed: true };
+export type BufferStartRequest = { resourceCode: string; resourceName: string; durationMinutes: number; conflicts: RoomStartBufferConflict[]; eventHostReservationId?: string; eventEndsAt?: string };
 
 export function RoomStartBufferOverrideDialog({ request, busy, error, onClose, onConfirm }: {
   request: BufferStartRequest; busy: boolean; error?: string | null; onClose: () => void;
-  onConfirm: (authorization: { managerCode: string; overrideReason: string; roomReadyConfirmed: boolean }) => void;
+  onConfirm: (authorization: RoomStartApproval) => void;
 }) {
-  const [pin, setPin] = useState("");
-  const [reason, setReason] = useState("");
-  const [ready, setReady] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
   useStaffDetailSheet(dialogRef, true, onClose, busy);
+  const [start] = useState(() => new Date().toISOString());
+  const end = request.eventEndsAt ?? new Date(Date.parse(start) + request.durationMinutes * 60_000).toISOString();
+  const actualOverlap = request.conflicts.some(c => c.kind === "overlap");
   return <div className="staff-modal-backdrop" onClick={() => !busy && onClose()}>
     <section ref={dialogRef} className="staff-modal buffer-start-dialog" role="dialog" aria-modal="true" aria-labelledby="buffer-start-title" onClick={e => e.stopPropagation()}>
-      <div className="staff-modal-header"><div><h2 id="buffer-start-title">Start during room reset?</h2><p>{request.resourceName} · {request.durationMinutes} minutes</p></div>
+      <div className="staff-modal-header"><div><h2 id="buffer-start-title">Are you sure you want to start this room?</h2><p>{request.resourceName} · {formatTimeRange(start, end)}</p></div>
         <button className="icon-btn" type="button" disabled={busy} onClick={onClose} aria-label="Close override"><X size={20} /></button></div>
-      <p className="buffer-start-warning">The 20-minute gap is for cleaning. This override shortens that gap; it cannot overlap another reservation or replace a running room.</p>
-      <div className="buffer-start-conflicts">{request.conflicts.map(c => <p key={c.id}><strong>{c.label}</strong><span>{formatTimeRange(c.startsAt, c.endsAt)}</span></p>)}</div>
-      <label className="field"><span>Reason for override</span><input value={reason} maxLength={300} onChange={e => setReason(e.target.value)} placeholder="Room cleaned and guests ready" /></label>
-      <label className="field"><span>Manager PIN</span><input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} /></label>
-      <label className="buffer-start-ready"><input type="checkbox" checked={ready} onChange={e => setReady(e.target.checked)} /><span>I have checked the room. It is empty, cleaned, and ready for this guest.</span></label>
-      <p className="section-note">Recorded against the signed-in employee. Availability is checked again before starting.</p>
+      <p className="buffer-start-warning">{request.eventHostReservationId
+        ? "You are starting the existing EventHost reservation late. The timer will end at its scheduled end time; arriving late does not add extra time."
+        : actualOverlap ? "This timer overlaps an existing reservation. Starting it may delay that guest or event and leave less than 20 minutes to clean the room." : "This start leaves less than the normal 20-minute cleaning gap."}</p>
+      <div className="buffer-start-conflicts">{request.conflicts.map(c => <p key={c.id}><strong>{c.label}</strong><span>{c.source ?? "Booking"} · {formatTimeRange(c.startsAt, c.endsAt)}</span><span>{c.kind === "overlap" ? `${c.overlapMinutes} minutes inside the reserved time` : `${c.cleaningGapMinutes ?? 0} minutes for cleaning instead of the usual 20`}</span></p>)}</div>
+      <p className="section-note">{request.eventHostReservationId ? "The EventHost slot stays at its booked times. No new payment is recorded." : "Other reservations will not be moved, cancelled, refunded, or extended automatically."} Only continue if the room is empty, cleaned, and ready. An already-running room cannot be replaced.</p>
+      <p className="section-note">Your confirmation is recorded against the signed-in employee. If the schedule changes, you will be asked to review it again.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="buffer-start-buttons"><button type="button" className="btn" disabled={busy} onClick={onClose}>Keep the buffer</button><button type="button" className="btn primary" disabled={busy || pin.length !== 4 || reason.trim().length < 5 || !ready} onClick={() => onConfirm({managerCode: pin, overrideReason: reason.trim(), roomReadyConfirmed: ready})}>{busy ? "Checking room…" : "Override buffer & start"}</button></div>
+      <div className="buffer-start-buttons"><button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={busy} onClick={() => onConfirm({confirmConflictStart: true, reviewedConflictsKey: roomStartReviewKey(request.conflicts), roomReadyConfirmed: true})}>{busy ? "Checking room…" : request.eventHostReservationId ? "Yes, start remaining event time" : "Yes, start room anyway"}</button></div>
     </section>
   </div>;
 }
