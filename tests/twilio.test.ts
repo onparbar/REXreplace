@@ -62,4 +62,12 @@ describe("Twilio REST delivery", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][1]).not.toMatchObject({ method: "POST" });
   });
+  it("does not retry an ambiguous reservation-day reminder send", async () => {
+    configureTwilio();
+    const fetchMock = vi.fn().mockRejectedValue(new Error("Response lost"));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(sendSms("3305550123", "Reservation-day reminder", { singleAttempt: true })).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

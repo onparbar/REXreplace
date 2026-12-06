@@ -19,6 +19,17 @@ type Props = {
 };
 
 function confirmationCopy(kind: PaymentConfirmationKind) {
+  if (kind === "prepaid-extension") {
+    return {
+      title: "Your extra time is confirmed",
+      intro: "Your reservation has been extended. An updated confirmation text is on the way.",
+      steps: [
+        "If your room is already running, the extra time is added to its timer.",
+        "If you have not arrived yet, your room will not start until you check in.",
+        "Check in up to 5 minutes early at the kiosk in the public karaoke space (not your room), using your booking phone number.",
+      ],
+    };
+  }
   if (kind === "extension") {
     return {
       title: "Your extra time is confirmed",

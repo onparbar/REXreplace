@@ -6,13 +6,16 @@ export type PaymentConfirmationKind =
   | "karaoke"
   | "vip"
   | "extension"
+  | "prepaid-extension"
   | "reservation-change"
   | "vip-addons";
 
 export function paymentConfirmationKind(
   reservation: Reservation,
 ): PaymentConfirmationKind {
-  if (parsePendingKioskExtension(reservation.notes)) return "extension";
+  const extension = parsePendingKioskExtension(reservation.notes);
+  if (extension?.sourceSessionId === "reservation-day" || reservation.gotabSyncStatus === "reservation_day_extension_applied") return "prepaid-extension";
+  if (extension) return "extension";
   const modification = parsePendingModification(reservation.notes);
   if (modification?.modificationKind === "vip_addons") return "vip-addons";
   if (modification) return "reservation-change";
@@ -26,7 +29,13 @@ export function validPaymentConfirmationKind(
     "karaoke",
     "vip",
     "extension",
+    "prepaid-extension",
     "reservation-change",
     "vip-addons",
   ].includes(value ?? "");
+}
+
+export function paymentIsFulfilled(reservation: Reservation): boolean {
+  if (reservation.paymentStatus !== "paid") return false;
+  return parsePendingKioskExtension(reservation.notes)?.sourceSessionId !== "reservation-day";
 }

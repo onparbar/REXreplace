@@ -65,6 +65,7 @@ export type BookCheckoutInput = {
   allowUnalignedStart?: boolean;
   sendPaymentLinkSms?: boolean;
   extensionSource?: Reservation;
+  reservationDayExtension?: boolean;
 };
 
 export class BookingCheckoutInputError extends Error {}
@@ -256,9 +257,7 @@ async function persistReservation(
 
   const confirmationCode = generateConfirmationCode(input.resourceCode);
   const modifyToken = crypto.randomUUID();
-  const data = await insertReservationAtomically(
-    supabase,
-    {
+  const insert = {
       confirmation_code: confirmationCode,
       reservation_token: modifyToken,
       resource_code: input.resourceCode,
@@ -276,7 +275,20 @@ async function persistReservation(
       vip_addon: encodedVipPackage,
       vip_booking_kind: resource.bookingType === "vip" ? "online" : null,
       notes: reservationNotes,
-    },
+  };
+  const data = input.reservationDayExtension && input.extensionSource
+    ? await (async () => {
+        const { data, error } = await supabase.rpc("create_reservation_day_extension", {
+          p_source_id: input.extensionSource!.id,
+          p_expected_updated_at: input.extensionSource!.updatedAt,
+          p_reservation: insert,
+        });
+        if (error) throw new BookingCheckoutConflictError(error.message);
+        return data as ReservationRow;
+      })()
+    : await insertReservationAtomically(
+    supabase,
+    insert,
     input.excludeReservationId,
   );
   return {

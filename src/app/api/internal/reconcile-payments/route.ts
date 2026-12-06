@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { todayInVenue } from "@/lib/venue-time";
 import { expireUnpaidCheckouts } from "@/lib/booking/checkout-expiration";
+import { runReservationDayReminders } from "@/lib/booking/reservation-day-reminders";
+import { retryReservationDayExtensions } from "@/lib/booking/reservation-day-extension";
 import {
   retryPendingOwnerBookingNotifications,
   type OwnerBookingNotificationRetryResult,
@@ -57,6 +59,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let dayReminderFailures = 0;
+  try {
+    await retryReservationDayExtensions();
+    const reminders = await runReservationDayReminders();
+    dayReminderFailures = reminders.failed;
+  } catch {
+    dayReminderFailures = 1;
+    console.error("[day-reminder] Maintenance failed");
+  }
+
   let bookingEmailRetries: OwnerBookingNotificationRetryResult;
   try {
     bookingEmailRetries = await retryPendingOwnerBookingNotifications(
@@ -69,12 +81,13 @@ export async function POST(request: NextRequest) {
     bookingEmailRetries = { attempted: 0, sent: 0, skipped: 0, failed: 1 };
   }
   if (!(await hasPendingCheckout())) {
-    const ok = bookingEmailRetries.failed === 0;
+    const ok = bookingEmailRetries.failed === 0 && dayReminderFailures === 0;
     return NextResponse.json(
       {
         ok,
         skipped: "no_pending_checkouts",
         bookingEmailRetries,
+        dayReminderFailures,
       },
       { status: ok ? 200 : 502 },
     );
@@ -99,7 +112,7 @@ export async function POST(request: NextRequest) {
     result.errors.length === 0 &&
     expiration.notificationFailures === 0 &&
     expiration.gotabVoidFailures === 0 &&
-    bookingEmailRetries.failed === 0;
+    bookingEmailRetries.failed === 0 && dayReminderFailures === 0;
   return NextResponse.json(
     {
       ok,
@@ -114,6 +127,7 @@ export async function POST(request: NextRequest) {
       gotabVoidFailures: expiration.gotabVoidFailures,
       paymentDetectedDuringExpiration: expiration.paymentDetected,
       bookingEmailRetries,
+      dayReminderFailures,
     },
     { status: ok ? 200 : 502 },
   );

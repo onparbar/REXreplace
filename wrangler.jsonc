@@ -18,6 +18,7 @@
     "crons": ["* * * * *"]
   },
   "vars": {
+    "RESERVATION_DAY_TEXTS_ENABLED": "true",
     "NEXT_PUBLIC_APP_URL": "https://onparbookings.com",
     "BOOKING_NOTIFICATION_EMAIL": "info@onparbar.com",
     "VENUE_NAME": "On Par Entertainment",

@@ -7,7 +7,8 @@ import { demoGetReservation } from "@/lib/reservations/demo-store";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { parsePendingModification } from "@/lib/reservations/modification-metadata";
-import { paymentConfirmationKind } from "@/lib/gotab/payment-confirmation";
+import { paymentConfirmationKind, paymentIsFulfilled } from "@/lib/gotab/payment-confirmation";
+import { notifyBookingPaid } from "@/lib/booking/fulfill-paid";
 
 const PAYMENT_SYNC_ATTEMPTS = 2;
 const PAYMENT_SYNC_DELAY_MS = 250;
@@ -60,7 +61,12 @@ export async function GET(request: NextRequest) {
 
     let paymentConfirmed = isVipAddonReturn
       ? !parsePendingModification(reservation.notes)
-      : reservation.paymentStatus === "paid";
+      : paymentIsFulfilled(reservation);
+    if (reservation.paymentStatus === "paid" && !paymentIsFulfilled(reservation)) {
+      await notifyBookingPaid(reservation.id, request.nextUrl.origin);
+      const fulfilled = await loadReservation(id);
+      paymentConfirmed = Boolean(fulfilled && paymentIsFulfilled(fulfilled));
+    }
     for (
       let attempt = 0;
       attempt < PAYMENT_SYNC_ATTEMPTS && !paymentConfirmed;
@@ -83,7 +89,7 @@ export async function GET(request: NextRequest) {
             !parsePendingModification(original.notes) &&
             original.gotabTabUuid === reservation.gotabTabUuid,
         );
-      } else if (latest?.paymentStatus === "paid") {
+      } else if (latest && paymentIsFulfilled(latest)) {
         paymentConfirmed = true;
       }
       if (!paymentConfirmed && attempt < PAYMENT_SYNC_ATTEMPTS - 1) {

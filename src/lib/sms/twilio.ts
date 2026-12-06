@@ -91,7 +91,7 @@ export async function checkTwilioConnection(): Promise<TwilioHealth> {
   }
 }
 
-export async function sendSms(to: string, body: string): Promise<boolean> {
+export async function sendSms(to: string, body: string, options?: { singleAttempt?: boolean }): Promise<boolean> {
   const config = getTwilioConfig();
   if (!config) {
     console.warn("[sms] Twilio is not configured; message not sent");
@@ -104,10 +104,12 @@ export async function sendSms(to: string, body: string): Promise<boolean> {
     Body: body,
   });
 
-  for (let attempt = 1; attempt <= SMS_SEND_ATTEMPTS; attempt += 1) {
+  const attempts = options?.singleAttempt ? 1 : SMS_SEND_ATTEMPTS;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const response = await fetch(messagesUrl(config), {
         method: "POST",
+        ...(options?.singleAttempt ? { signal: AbortSignal.timeout(10_000) } : {}),
         headers: {
           Accept: "application/json",
           Authorization: authorization(config),
@@ -119,14 +121,14 @@ export async function sendSms(to: string, body: string): Promise<boolean> {
       if (response.ok) return true;
 
       const reason = await providerReason(response);
-      if (attempt < SMS_SEND_ATTEMPTS && retryableStatus(response.status)) {
+      if (attempt < attempts && retryableStatus(response.status)) {
         await wait(SMS_RETRY_DELAY_MS);
         continue;
       }
       console.error("[sms] Twilio send failed", { reason });
       return false;
     } catch {
-      if (attempt < SMS_SEND_ATTEMPTS) {
+      if (attempt < attempts) {
         await wait(SMS_RETRY_DELAY_MS);
         continue;
       }

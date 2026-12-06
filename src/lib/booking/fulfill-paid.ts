@@ -23,6 +23,8 @@ import {
 import { sendSms } from "@/lib/sms/twilio";
 import type { Reservation } from "@/lib/types/reservation";
 import { finalizePaidKioskExtension } from "@/lib/booking/kiosk-extension-fulfillment";
+import { finalizeReservationDayExtension, RESERVATION_DAY_SESSION } from "@/lib/booking/reservation-day-extension";
+import { recordPaidConfirmationSent } from "@/lib/booking/reservation-day-reminders";
 import {
   isCompletedKioskExtension,
   parsePendingKioskExtension,
@@ -132,6 +134,10 @@ export async function notifyBookingPaid(
   }
   const kioskExtension = parsePendingKioskExtension(reservation.notes);
   if (kioskExtension) {
+    if (kioskExtension.sourceSessionId === RESERVATION_DAY_SESSION) {
+      await finalizeReservationDayExtension(reservation);
+      return;
+    }
     const result = await finalizePaidKioskExtension(
       { ...reservation, paymentStatus: "paid", status: "confirmed" },
       kioskExtension,
@@ -180,7 +186,13 @@ export async function notifyBookingPaid(
       ? sendSms(
           reservation.guestPhone,
           buildPaidBookingSms(paidReservation, requestOrigin),
-        )
+        ).then(async sent => {
+          if (sent && isSupabaseConfigured()) {
+            try { await recordPaidConfirmationSent(reservation.id); }
+            catch { console.error("[day-reminder] Confirmation receipt could not be recorded"); }
+          }
+          return sent;
+        })
       : Promise.resolve(false),
     notifyOwnerOfPaidBooking({
       reservation: paidReservation,

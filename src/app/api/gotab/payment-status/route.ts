@@ -8,9 +8,11 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { syncGoTabPendingPayments } from "@/lib/gotab/sync";
 import {
   paymentConfirmationKind,
+  paymentIsFulfilled,
   validPaymentConfirmationKind,
 } from "@/lib/gotab/payment-confirmation";
 import { operatingDayInVenue } from "@/lib/venue-time";
+import { notifyBookingPaid } from "@/lib/booking/fulfill-paid";
 
 async function loadReservation(id: string) {
   if (!isSupabaseConfigured()) return demoGetReservation(id);
@@ -50,10 +52,14 @@ export async function GET(request: NextRequest) {
     const kind = validPaymentConfirmationKind(requestedKind)
       ? requestedKind
       : paymentConfirmationKind(reservation);
+    if (reservation.paymentStatus === "paid" && !paymentIsFulfilled(reservation)) {
+      await notifyBookingPaid(reservation.id, request.nextUrl.origin);
+      reservation = (await loadReservation(id)) ?? reservation;
+    }
     let confirmed =
       kind === "vip-addons"
         ? !parsePendingModification(reservation.notes)
-        : reservation.paymentStatus === "paid";
+        : paymentIsFulfilled(reservation);
 
     if (!confirmed) {
       await syncGoTabPendingPayments(
@@ -65,7 +71,7 @@ export async function GET(request: NextRequest) {
         reservation &&
           (kind === "vip-addons"
             ? !parsePendingModification(reservation.notes)
-            : reservation.paymentStatus === "paid"),
+            : paymentIsFulfilled(reservation)),
       );
     }
 
