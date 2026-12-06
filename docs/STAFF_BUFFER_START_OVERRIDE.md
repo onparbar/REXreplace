@@ -1,6 +1,6 @@
 # Staff Room Deck Buffer Override
 
-Deployment requires migrations 016, 018, and 019 before publishing the application. Migration 018 adds the reviewed Room Deck command; 019 adds the reviewed existing-reservation early-start command. Public booking functions remain unchanged.
+Deployment requires migrations 016, 018, 019, and 020 before publishing the application. Migration 018 adds the reviewed Room Deck command; 019 adds the reviewed existing-reservation early-start command. Migration 020 makes that command return HTTP 409 for business-rule rejections instead of the retryable SQLSTATE 40001. Public booking functions remain unchanged.
 
 ## Flow
 

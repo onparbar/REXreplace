@@ -14,7 +14,7 @@ beforeAll(async () => {
   await db.exec("create role anon; create role authenticated; create role service_role;");
   // Freeze the isolated test database's clock, not the application's production SQL.
   await db.exec("create or replace function pg_catalog.now() returns timestamptz language sql stable as $$select '2026-11-16T20:00:00Z'::timestamptz$$;");
-  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "010_live_room_transfers.sql", "015_staff_early_starts.sql", "017_reservation_day_texts.sql", "019_reviewed_staff_early_starts.sql"]) {
+  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "010_live_room_transfers.sql", "015_staff_early_starts.sql", "017_reservation_day_texts.sql", "019_reviewed_staff_early_starts.sql", "020_early_start_conflict_responses.sql"]) {
     await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8").replace("alter publication supabase_realtime add table public.reservations;", ""));
   }
 });
@@ -29,6 +29,13 @@ async function previousForReview() {
     values('PREVIOUS-REVIEW','P','karaoke','Previous guest',4,now()-interval '68 minutes',now()-interval '8 minutes',60,'confirmed','paid')
     returning jsonb_build_object('id',id,'startsAt',starts_at,'endsAt',ends_at) as conflict`)).rows[0].conflict;
 }
+
+it("returns business conflicts without PostgREST serialization retries", async () => {
+  const definition = (await db.query<{ definition: string }>("select pg_get_functiondef('claim_staff_early_start_reviewed(uuid,timestamptz,text,jsonb)'::regprocedure) as definition")).rows[0].definition;
+  expect(definition).not.toContain("'40001'");
+  await expect(db.query("select claim_staff_early_start_reviewed($1,now()-interval '1 day','Signed Employee','[]'::jsonb)", [id])).rejects.toMatchObject({ code: "PT409", message: "reservation_changed" });
+  await expect(db.query("select claim_staff_early_start_reviewed('00000000-0000-4000-8000-000000000000',now(),'Signed Employee','[]'::jsonb)")).rejects.toMatchObject({ code: "PT409", message: "reservation_changed" });
+});
 
 it("reproduces Tara's buffer case: accepts the reviewed gap, moves the same booking for its full hour and preserves payment", async () => {
   await db.exec("update reservations set starts_at=now()+interval '12 minutes',ends_at=now()+interval '72 minutes'");
