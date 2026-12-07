@@ -1,5 +1,15 @@
 import { reservationDayInVenue, venueDateTimeToUtc } from "@/lib/venue-time";
 
+export function staffAllDayEvent(day: string): { startsAt: string; endsAt: string; durationMinutes: number } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(`${day}T12:00:00Z`)) || new Date(`${day}T12:00:00Z`).toISOString().slice(0, 10) !== day) {
+    throw new Error("Choose a valid event date");
+  }
+  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+  const starts = venueDateTimeToUtc(day, 11);
+  const ends = venueDateTimeToUtc(day, weekday === 5 || weekday === 6 ? 25 : 23);
+  return { startsAt: starts.toISOString(), endsAt: ends.toISOString(), durationMinutes: (ends.getTime() - starts.getTime()) / 60_000 };
+}
+
 export function staffEventDurationToEnd(startsAt: string, endTime: string): number {
   if (!Number.isFinite(Date.parse(startsAt)) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) {
     throw new Error("Enter a valid event start and end time");

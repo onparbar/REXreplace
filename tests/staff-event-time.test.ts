@@ -1,8 +1,25 @@
 import { expect, it } from "vitest";
-import { staffEventDurationToEnd, staffEventEndTime } from "@/lib/reservations/staff-event-time";
+import { staffAllDayEvent, staffEventDurationToEnd, staffEventEndTime } from "@/lib/reservations/staff-event-time";
 import { validateStaffWalkInInput } from "@/lib/booking/staff-walkin";
 import { filterRowsByVenueDay } from "@/lib/supabase/reservation-queries";
 import type { ReservationRow } from "@/lib/reservations/map";
+
+it("sets all-day events to venue hours for every weekday, independently of customer booking cutoffs", () => {
+  for (const day of ["2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]) {
+    const event = staffAllDayEvent(day);
+    expect(event).toEqual({ startsAt: `${day}T16:00:00.000Z`, endsAt: new Date(`${day}T23:00:00-05:00`).toISOString(), durationMinutes: 720 });
+  }
+  for (const day of ["2026-12-11", "2026-12-12", "2027-01-01"]) {
+    const event = staffAllDayEvent(day);
+    expect(event.startsAt).toBe(`${day}T16:00:00.000Z`);
+    expect(staffEventEndTime(event.startsAt, event.durationMinutes)).toBe("01:00");
+    expect(event.durationMinutes).toBe(840);
+    expect(Date.parse(event.endsAt)).toBe(Date.parse(event.startsAt) + 14 * 60 * 60_000);
+  }
+  expect(staffAllDayEvent("2026-07-10").startsAt).toBe("2026-07-10T15:00:00.000Z");
+  expect(staffAllDayEvent("2026-03-08").durationMinutes).toBe(720);
+  for (const day of ["invalid", "2026-02-30", "2026-13-01"]) expect(() => staffAllDayEvent(day)).toThrow();
+});
 
 it("interprets 11 AM to midnight as 13 hours in venue time", () => {
   expect(staffEventDurationToEnd("2026-12-07T16:00:00Z", "00:00")).toBe(780);

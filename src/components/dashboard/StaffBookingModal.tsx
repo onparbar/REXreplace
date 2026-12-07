@@ -19,9 +19,9 @@ import {
   type VenuePricingConfig,
 } from "@/lib/pricing-config";
 import type { Reservation } from "@/lib/types/reservation";
-import { operatingDayInVenue } from "@/lib/venue-time";
+import { operatingDayInVenue, reservationDayInVenue } from "@/lib/venue-time";
 import { MAX_STAFF_NOTES_LENGTH } from "@/lib/reservations/staff-notes";
-import { staffEventDurationToEnd, staffEventEndTime } from "@/lib/reservations/staff-event-time";
+import { staffAllDayEvent, staffEventDurationToEnd, staffEventEndTime } from "@/lib/reservations/staff-event-time";
 import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
 
 type Props = {
@@ -87,7 +87,7 @@ export function StaffBookingModal({
     "none" | "staff_timer" | "event_booking"
   >("none");
   const eventBooking = singaAction === "event_booking";
-  const [eventTimeMode, setEventTimeMode] = useState<"duration" | "end">("duration");
+  const [eventTimeMode, setEventTimeMode] = useState<"duration" | "end" | "all_day">("duration");
   const [eventEndTime, setEventEndTime] = useState("00:00");
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [employeePin, setEmployeePin] = useState("");
@@ -223,7 +223,9 @@ export function StaffBookingModal({
     return options;
   }, [durationRange]);
 
-  let blockDurationMinutes = Math.round(durationHours * 60);
+  const allDay = eventBooking && eventTimeMode === "all_day" ? staffAllDayEvent(reservationDayInVenue(startIso)) : null;
+  const blockStartsAt = allDay?.startsAt ?? startIso;
+  let blockDurationMinutes = allDay?.durationMinutes ?? Math.round(durationHours * 60);
   if (eventBooking && eventTimeMode === "end") {
     try { blockDurationMinutes = staffEventDurationToEnd(startIso, eventEndTime); } catch { blockDurationMinutes = NaN; }
   }
@@ -243,7 +245,7 @@ export function StaffBookingModal({
       )
     : null;
 
-  const startLocalValue = format(new Date(startIso), "yyyy-MM-dd'T'HH:mm");
+  const startLocalValue = format(new Date(blockStartsAt), "yyyy-MM-dd'T'HH:mm");
   const startDayValue = startLocalValue.slice(0, 10);
   const startTimeValue = startLocalValue.slice(11, 16);
   const submitLabel =
@@ -324,7 +326,7 @@ export function StaffBookingModal({
           guestPhone: guestPhone.trim() || undefined,
           staffNotes: staffNotes.trim() || undefined,
           partySize,
-          startsAt: startIso,
+          startsAt: blockStartsAt,
           durationMinutes: blockDurationMinutes,
           markPaid: true,
           payAtVenue: false,
@@ -614,12 +616,13 @@ export function StaffBookingModal({
 
             {eventBooking && <div className="staff-modal-grid">
               <label className="field"><span>Event timing</span><select value={eventTimeMode} onChange={e => {
-                setEventTimeMode(e.target.value as "duration" | "end");
+                setEventTimeMode(e.target.value as "duration" | "end" | "all_day");
+                if (e.target.value === "all_day") setStartIso(staffAllDayEvent(reservationDayInVenue(startIso)).startsAt);
                 if (e.target.value === "end") setEventEndTime(staffEventEndTime(startIso, Math.max(5, Math.round(durationHours * 60))));
-              }}><option value="duration">Custom duration</option><option value="end">Start and end time</option></select></label>
+              }}><option value="duration">Custom duration</option><option value="end">Start and end time</option><option value="all_day">All-day</option></select></label>
               {eventTimeMode === "duration" ? <label className="field"><span>Event length (hours)</span><input type="number" min={0.25} max={24} step={0.25} value={durationHours || ""} onChange={e => setDurationHours(Number(e.target.value))} /></label>
-                : <label className="field"><span>End time</span><input type="time" step={60} value={eventEndTime} onChange={e => setEventEndTime(e.target.value)} /></label>}
-              <p className="section-note">{Number.isFinite(blockDurationMinutes) && blockDurationMinutes > 0 && blockDurationMinutes <= 1440 ? `${Math.floor(blockDurationMinutes / 60)} hr ${blockDurationMinutes % 60 ? `${blockDurationMinutes % 60} min` : ""} · Ends ${staffBookingDateTime(new Date(Date.parse(startIso) + blockDurationMinutes * 60_000).toISOString())}` : "Enter a valid event length."}</p>
+                : eventTimeMode === "end" ? <label className="field"><span>End time</span><input type="time" step={60} value={eventEndTime} onChange={e => setEventEndTime(e.target.value)} /></label> : null}
+              <p className="section-note">{allDay && "All-day · Starts at 11:00 AM · "}{Number.isFinite(blockDurationMinutes) && blockDurationMinutes > 0 && blockDurationMinutes <= 1440 ? `${Math.floor(blockDurationMinutes / 60)} hr ${blockDurationMinutes % 60 ? `${blockDurationMinutes % 60} min` : ""} · Ends ${staffBookingDateTime(new Date(Date.parse(blockStartsAt) + blockDurationMinutes * 60_000).toISOString())}` : "Enter a valid event length."}</p>
             </div>}
 
             <fieldset className="staff-modal-payment">
@@ -680,6 +683,7 @@ export function StaffBookingModal({
                 <span>Start time</span>
                 <input
                   type="time"
+                  disabled={Boolean(allDay)}
                   step={600}
                   value={startTimeValue}
                   onChange={(event) => {
