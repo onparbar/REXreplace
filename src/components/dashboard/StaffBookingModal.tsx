@@ -21,6 +21,8 @@ import {
 import type { Reservation } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
 import { MAX_STAFF_NOTES_LENGTH } from "@/lib/reservations/staff-notes";
+import { staffEventDurationToEnd, staffEventEndTime } from "@/lib/reservations/staff-event-time";
+import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
 
 type Props = {
   open: boolean;
@@ -28,6 +30,7 @@ type Props = {
   defaults?: StaffBookingDefaults | null;
   onClose: () => void;
   onCreated: (reservations: Reservation[]) => void;
+  previewOnly?: boolean;
 };
 
 export type StaffBookingDefaults = {
@@ -69,6 +72,7 @@ export function StaffBookingModal({
   defaults,
   onClose,
   onCreated,
+  previewOnly = false,
 }: Props) {
   const [resourceCodes, setResourceCodes] = useState<string[]>([
     RESOURCES[0]?.code ?? "DI",
@@ -82,6 +86,9 @@ export function StaffBookingModal({
   const [singaAction, setSingaAction] = useState<
     "none" | "staff_timer" | "event_booking"
   >("none");
+  const eventBooking = singaAction === "event_booking";
+  const [eventTimeMode, setEventTimeMode] = useState<"duration" | "end">("duration");
+  const [eventEndTime, setEventEndTime] = useState("00:00");
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [employeePin, setEmployeePin] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -159,6 +166,7 @@ export function StaffBookingModal({
       setDurationHours(nextDuration);
       setStartIso(defaults?.startsAt ?? defaultStartForDay(day));
       setSingaAction("none");
+      setEventTimeMode("duration");
       setPaymentConfirmed(false);
       setEmployeePin("");
       setSuccess(null);
@@ -176,7 +184,7 @@ export function StaffBookingModal({
   useEffect(() => {
     if (!durationRange || selectedResources.length === 0) return;
     const timer = window.setTimeout(() => {
-      setDurationHours((current) =>
+      if (!eventBooking) setDurationHours((current) =>
         clampFullHourDuration(
           current,
           durationRange.minHours,
@@ -199,6 +207,7 @@ export function StaffBookingModal({
     durationRange,
     selectedResources.length,
     singleKaraoke,
+    eventBooking,
   ]);
 
   const durationOptions = useMemo(() => {
@@ -214,7 +223,10 @@ export function StaffBookingModal({
     return options;
   }, [durationRange]);
 
-  const eventBooking = singaAction === "event_booking";
+  let blockDurationMinutes = Math.round(durationHours * 60);
+  if (eventBooking && eventTimeMode === "end") {
+    try { blockDurationMinutes = staffEventDurationToEnd(startIso, eventEndTime); } catch { blockDurationMinutes = NaN; }
+  }
   const estimatedTotal = selectedResources.length && !eventBooking
     ? formatMoney(
         selectedResources.reduce(
@@ -223,7 +235,7 @@ export function StaffBookingModal({
             staffBookingTotalCents(
               resource,
               operatingDayInVenue(startIso),
-              durationHours,
+              clampFullHourDuration(durationHours, durationRange?.minHours ?? 1, durationRange?.maxHours ?? 3),
               pricing,
             ),
           0,
@@ -269,6 +281,11 @@ export function StaffBookingModal({
   }
 
   async function submit() {
+    if (previewOnly) { setError("Preview only. No booking was saved."); return; }
+    if (eventBooking && (!Number.isInteger(blockDurationMinutes) || blockDurationMinutes < 5 || blockDurationMinutes > 1440)) {
+      setError("Enter an event length between 5 minutes and 24 hours");
+      return;
+    }
     if (selectedResources.length === 0) {
       setError("Select at least one room or VIP section");
       return;
@@ -308,7 +325,7 @@ export function StaffBookingModal({
           staffNotes: staffNotes.trim() || undefined,
           partySize,
           startsAt: startIso,
-          durationMinutes: Math.round(durationHours * 60),
+          durationMinutes: blockDurationMinutes,
           markPaid: true,
           payAtVenue: false,
           singaMode:
@@ -580,7 +597,7 @@ export function StaffBookingModal({
                   onChange={(e) => setPartySize(Number(e.target.value) || 1)}
                 />
               </label>
-              <label className="field">
+              {!eventBooking && <label className="field">
                 <span>Duration</span>
                 <select
                   value={durationHours}
@@ -592,8 +609,18 @@ export function StaffBookingModal({
                     </option>
                   ))}
                 </select>
-              </label>
+              </label>}
             </div>
+
+            {eventBooking && <div className="staff-modal-grid">
+              <label className="field"><span>Event timing</span><select value={eventTimeMode} onChange={e => {
+                setEventTimeMode(e.target.value as "duration" | "end");
+                if (e.target.value === "end") setEventEndTime(staffEventEndTime(startIso, Math.max(5, Math.round(durationHours * 60))));
+              }}><option value="duration">Custom duration</option><option value="end">Start and end time</option></select></label>
+              {eventTimeMode === "duration" ? <label className="field"><span>Event length (hours)</span><input type="number" min={0.25} max={24} step={0.25} value={durationHours || ""} onChange={e => setDurationHours(Number(e.target.value))} /></label>
+                : <label className="field"><span>End time</span><input type="time" step={60} value={eventEndTime} onChange={e => setEventEndTime(e.target.value)} /></label>}
+              <p className="section-note">{Number.isFinite(blockDurationMinutes) && blockDurationMinutes > 0 && blockDurationMinutes <= 1440 ? `${Math.floor(blockDurationMinutes / 60)} hr ${blockDurationMinutes % 60 ? `${blockDurationMinutes % 60} min` : ""} · Ends ${staffBookingDateTime(new Date(Date.parse(startIso) + blockDurationMinutes * 60_000).toISOString())}` : "Enter a valid event length."}</p>
+            </div>}
 
             <fieldset className="staff-modal-payment">
               <legend>Block type</legend>

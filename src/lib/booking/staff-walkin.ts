@@ -146,19 +146,21 @@ export function validateStaffWalkInInput(
     resource.bookingType === "karaoke" &&
     input.singaMode === "staff_timer";
   const durationRange = staffBookingDurationRange(resource);
-  const minDurationMinutes = allowShortDuration
+  const customEvent = input.staffBookingKind === "event" && input.singaMode !== "staff_timer";
+  const minDurationMinutes = customEvent ? 5 : allowShortDuration
     ? 5
     : durationRange.minHours * 60;
-  const maxDurationMinutes = input.eventHostSource ? 360 : durationRange.maxHours * 60;
+  const maxDurationMinutes = customEvent ? 1440 : input.eventHostSource ? 360 : durationRange.maxHours * 60;
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes < minDurationMinutes ||
     durationMinutes > maxDurationMinutes ||
-    (!allowShortDuration && durationMinutes % 60 !== 0)
+    (!customEvent && !allowShortDuration && durationMinutes % 60 !== 0)
   ) {
     const minLabel = allowShortDuration
       ? "5 minutes"
       : `${durationRange.minHours} hours`;
+    if (customEvent) throw new Error("Event blocks must be between 5 minutes and 24 hours, in whole minutes");
     throw new Error(
       `Duration must be in full hours between ${minLabel} and ${durationRange.maxHours} hours`,
     );
@@ -196,7 +198,7 @@ async function persistWalkInReservation(
 
   const startsAt = input.startsAt ?? new Date().toISOString();
   const endsAt = addMinutes(new Date(startsAt), input.durationMinutes).toISOString();
-  if (resource.bookingType === "karaoke") {
+  if (resource.bookingType === "karaoke" && input.staffBookingKind !== "event") {
     assertKaraokeEndTime(startsAt, endsAt);
   }
   const eventBooking = input.staffBookingKind === "event";
@@ -228,7 +230,7 @@ async function persistWalkInReservation(
   if (input.eventHostSource) staffNote += `\nEVENTHOST_ROOM_START:${input.eventHostSource.id}`;
   const imported =
     importedReservations ??
-    (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
+    (await getImportedSchedule(venueDay, operatingDayInVenue(endsAt), { requireFresh: true })).reservations;
 
   let reviewedConflicts: RoomStartBufferConflict[] = [];
   const reviewStart = input.eventHostSource ? new Date().toISOString() : startsAt;
@@ -252,6 +254,7 @@ async function persistWalkInReservation(
       partySize: input.partySize,
       startsAt,
       durationMinutes: input.durationMinutes,
+      priceCents,
       markPaid: paymentStatus === "paid",
       status,
       paymentStatus,
@@ -505,7 +508,7 @@ export async function createStaffWalkInBatch(
   }
 
   const venueDay = operatingDayInVenue(startsAt);
-  const imported = (await getImportedSchedule(venueDay, venueDay, { requireFresh: true })).reservations;
+  const imported = (await getImportedSchedule(venueDay, operatingDayInVenue(addMinutes(new Date(startsAt), input.durationMinutes).toISOString()), { requireFresh: true })).reservations;
 
   return runCompensatingBatch(
     walkIns,

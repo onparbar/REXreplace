@@ -6,6 +6,7 @@ import {
   venueDateTimeToUtc,
 } from "@/lib/venue-time";
 import { latestPaidBooking } from "@/lib/reservations/history";
+import { staffEventOverlapsVenueRange } from "@/lib/reservations/staff-event-time";
 import { createAdminClient } from "./admin";
 
 function addIsoDays(dayIso: string, days: number): string {
@@ -52,7 +53,7 @@ export function filterRowsByVenueDay(
   rows: ReservationRow[],
   dayIso: string,
 ): ReservationRow[] {
-  return rows.filter((row) => operatingDayInVenue(row.starts_at) === dayIso);
+  return filterRowsByVenueRange(rows, dayIso, dayIso);
 }
 
 export function filterRowsByVenueRange(
@@ -62,7 +63,9 @@ export function filterRowsByVenueRange(
 ): ReservationRow[] {
   return rows.filter((row) => {
     const day = operatingDayInVenue(row.starts_at);
-    return day >= from && day <= to;
+    if (day >= from && day <= to) return true;
+    // Long staff event holds can carry into another operating day.
+    return row.gotab_sync_status === "staff_event_booking" && staffEventOverlapsVenueRange(row.starts_at, row.ends_at, from, to);
   });
 }
 

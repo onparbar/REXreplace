@@ -5,6 +5,7 @@ import { generateConfirmationCode, normalizeSingaCode } from "@/lib/reservations
 import { loadDemoSnapshot, saveDemoSnapshot } from "@/lib/reservations/demo-persist";
 import { operatingDayInVenue, reservationDayInVenue } from "@/lib/venue-time";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
+import { staffEventOverlapsVenueRange } from "./staff-event-time";
 
 /** In-memory store when Supabase is not configured. Persisted to .data/ between restarts. */
 const reservations = new Map<string, Reservation>();
@@ -84,7 +85,7 @@ export function demoListReservationsInRange(
   return [...reservations.values()]
     .filter((r) => {
       const day = reservationDayInVenue(r.startsAt);
-      return day >= from && day <= to;
+      return (day >= from && day <= to) || (r.gotabSyncStatus === "staff_event_booking" && staffEventOverlapsVenueRange(r.startsAt, r.endsAt, from, to));
     })
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
@@ -102,7 +103,7 @@ export function demoListReservations(dayIso?: string): Reservation[] {
   if (!dayIso) return list.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const day = dayIso.slice(0, 10);
   return list
-    .filter((r) => reservationDayInVenue(r.startsAt) === day)
+    .filter((r) => reservationDayInVenue(r.startsAt) === day || (r.gotabSyncStatus === "staff_event_booking" && staffEventOverlapsVenueRange(r.startsAt, r.endsAt, day, day)))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
@@ -119,6 +120,7 @@ export function demoCreateReservation(input: {
   startsAt: string;
   durationMinutes: number;
   markPaid?: boolean;
+  priceCents?: number;
   status?: Reservation["status"];
   paymentStatus?: Reservation["paymentStatus"];
   notes?: string | null;
@@ -132,7 +134,7 @@ export function demoCreateReservation(input: {
 
   const starts = new Date(input.startsAt);
   const ends = addMinutes(starts, input.durationMinutes);
-  const priceCents = displayBookingTotalCents(
+  const priceCents = input.priceCents ?? displayBookingTotalCents(
     resource,
     operatingDayInVenue(starts.toISOString()),
     input.durationMinutes / 60,
