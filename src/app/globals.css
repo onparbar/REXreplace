@@ -9466,6 +9466,159 @@ a.kiosk-room-choice:focus-visible {
   }
 }
 
+/* Wide, horizontal touch kiosks: use the display width instead of the narrow
+   portrait stack. This applies only to phone entry, not the welcome or results. */
+@media (orientation: landscape) and (min-width: 1200px) and (min-height: 700px) {
+  .checkin-page-initial {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "intro phone" "help booking";
+    align-items: center;
+    column-gap: clamp(48px, 6vw, 112px);
+    row-gap: 28px;
+    min-height: 100dvh;
+    padding: 80px max(48px, calc((100vw - 1640px) / 2)) 24px;
+  }
+
+  .checkin-page-initial > *:not(.checkin-back):not(.checkin-refresh) {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .checkin-page-initial .checkin-header {
+    grid-area: intro;
+    text-align: left;
+    padding: 0;
+  }
+
+  .checkin-page-initial .checkin-logo {
+    height: 86px;
+    margin: 0 0 36px;
+  }
+
+  .checkin-page-initial .checkin-header h1 {
+    max-width: 590px;
+    margin: 0 0 24px;
+    font-size: 48px;
+    line-height: 1.12;
+    font-weight: 800;
+    letter-spacing: 0;
+  }
+
+  .checkin-page-initial .checkin-header p {
+    max-width: 510px;
+    color: #c4c4c4;
+    font-size: 25px;
+    line-height: 1.5;
+  }
+
+  .checkin-page-initial .checkin-heading-end { white-space: nowrap; }
+
+  .checkin-page-initial > .checkin-form {
+    grid-area: phone;
+    align-self: center;
+  }
+
+  .checkin-page-initial .checkin-keypad-field {
+    gap: 12px;
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .checkin-page-initial .checkin-keypad-field input {
+    height: clamp(76px, 9.3dvh, 100px);
+    min-height: 76px;
+    font-size: 36px;
+    padding: 12px 20px;
+  }
+
+  .checkin-page-initial .checkin-keypad-grid {
+    gap: 12px;
+    margin: 18px 0 24px;
+  }
+
+  .checkin-page-initial .checkin-keypad-key {
+    min-height: clamp(64px, 9.3dvh, 100px);
+    font-size: 36px;
+  }
+
+  .checkin-page-initial .checkin-keypad-clear { font-size: 20px; }
+  .checkin-page-initial .checkin-keypad-delete svg { width: 34px; height: 34px; }
+
+  .checkin-page-initial .checkin-form .customer-cta {
+    min-height: clamp(64px, 7.5dvh, 82px);
+    font-size: 25px;
+    padding: 16px 24px;
+  }
+
+  .checkin-page-initial .checkin-note {
+    margin: 20px 0 0;
+    color: #b9b9b9;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+
+  .checkin-page-initial .checkin-help {
+    grid-area: help;
+    align-self: end;
+    border: 0;
+    padding: 0;
+  }
+
+  .checkin-page-initial .checkin-help p {
+    margin: 0 0 12px;
+    font-size: 18px;
+  }
+
+  .checkin-page-initial .checkin-extension {
+    grid-area: booking;
+    align-self: end;
+  }
+
+  .checkin-page-initial .checkin-help button,
+  .checkin-page-initial .checkin-extension-trigger {
+    min-height: 68px;
+    padding: 16px 22px;
+    font-size: 20px;
+    line-height: 1.3;
+  }
+
+  .checkin-page-initial:has(.checkin-payment-notice) {
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: "notice notice" "intro phone" "help booking";
+  }
+
+  .checkin-page-initial .checkin-payment-notice {
+    grid-area: notice;
+    position: static;
+    padding: 16px 24px;
+    font-size: 18px;
+    text-align: center;
+  }
+
+  .checkin-page-initial .checkin-payment-notice strong { font-size: 22px; }
+  .checkin-page-initial .checkin-payment-notice span { font-size: 18px; }
+}
+
+@media (orientation: landscape) and (min-width: 1200px) and (min-height: 700px) and (max-height: 850px) {
+  .checkin-page-initial { padding-top: 76px; padding-bottom: 24px; row-gap: 20px; }
+  .checkin-page-initial .checkin-logo { height: 64px; margin-bottom: 24px; }
+  .checkin-page-initial .checkin-header h1 { font-size: 40px; }
+  .checkin-page-initial .checkin-header p { font-size: 22px; }
+  .checkin-page-initial .checkin-note { font-size: 15px; margin-top: 12px; }
+  .checkin-page-initial .checkin-keypad-field { gap: 8px; font-size: 18px; line-height: 1.3; }
+  .checkin-page-initial .checkin-keypad-field input { height: 64px; min-height: 64px; font-size: 30px; }
+  .checkin-page-initial .checkin-keypad-grid { margin: 12px 0 16px; gap: 10px; }
+  .checkin-page-initial .checkin-keypad-key { min-height: 60px; font-size: 30px; }
+  .checkin-page-initial .checkin-keypad-clear { font-size: 18px; }
+  .checkin-page-initial .checkin-form .customer-cta { min-height: 56px; padding: 12px 24px; font-size: 22px; line-height: 1.2; }
+  .checkin-page-initial .checkin-help button,
+  .checkin-page-initial .checkin-extension-trigger { min-height: 58px; font-size: 18px; }
+}
+
 .karaoke-help-banner {
   display: flex;
   align-items: center;

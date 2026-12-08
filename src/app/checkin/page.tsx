@@ -541,7 +541,7 @@ export default function KaraokeCheckInPage() {
             priority
           />
         </a>
-        <h1>Private karaoke check-in</h1>
+        <h1>Private karaoke <span className="checkin-heading-end">check-in</span></h1>
         <p>Enter the phone number used for your booking.</p>
       </header>
 
