@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono, Outfit } from "next/font/google";
+import { KioskControls } from "@/components/checkin/KioskControls";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -42,6 +44,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${outfit.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--text)]">
+        <Suspense fallback={null}><KioskControls /></Suspense>
         {children}
       </body>
     </html>

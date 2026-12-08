@@ -7680,6 +7680,61 @@ body:has(.customer-shell-room-rr) {
   }
 }
 
+.kiosk-mode-bar {
+  position: fixed;
+  z-index: 90;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  width: 420px;
+  max-width: calc(100% - 380px);
+  padding: 5px;
+  border: 1px solid #454b4e;
+  border-radius: 8px;
+  background: #161a1c;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+}
+
+.kiosk-mode-option {
+  display: grid;
+  place-items: center;
+  min-height: 50px;
+  padding: 10px 14px;
+  border-radius: 5px;
+  color: #e5e7e7;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.kiosk-mode-option.buy[aria-current="page"] { background: #67e8f9; color: #06262c; }
+.kiosk-mode-option.checkin[aria-current="page"] { background: #dcf45f; color: #141b05; }
+.kiosk-mode-option:hover:not([aria-current]) { background: #30383b; }
+.kiosk-mode-option:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+body:has(.kiosk-mode-bar) .kiosk-entry-page { padding-top: 100px; }
+body:has(.kiosk-mode-bar) .customer-shell-kiosk-booking { padding-top: 92px; }
+body:has(.kiosk-mode-bar) .customer-shell-kiosk-booking .customer-topbar { position: relative; top: auto; }
+body:has(.kiosk-mode-bar) .checkin-payment-sent-page { padding-top: max(100px, 8vh); }
+
+@media (max-width: 700px) {
+  .kiosk-mode-bar { top: 84px; width: 420px; max-width: calc(100% - 32px); }
+  .kiosk-mode-option { min-height: 46px; font-size: 18px; padding: 10px; }
+  body:has(.kiosk-mode-bar) .kiosk-entry-page,
+  body:has(.kiosk-mode-bar) .kiosk-rooms-page,
+  body:has(.kiosk-mode-bar) .checkin-page,
+  body:has(.kiosk-mode-bar) .checkin-payment-sent-page { padding-top: 168px; }
+  body:has(.kiosk-mode-bar) .checkin-header { padding-top: 0; }
+  body:has(.kiosk-mode-bar) .customer-shell-kiosk-booking { padding-top: 156px; }
+  body:has(.kiosk-mode-bar) .checkin-stage { scroll-margin-top: 168px; }
+}
+
 /* A single, unmistakable action on each dedicated kiosk's welcome screen. */
 .kiosk-entry-page {
   --entry-color: #dcf45f;
