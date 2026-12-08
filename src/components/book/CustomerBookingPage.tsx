@@ -706,7 +706,7 @@ export function CustomerBookingPage() {
                     <p>
                       By continuing to payment, you consent to transactional SMS
                       messages about checkout, booking confirmation, reservation
-                      changes, and check-in for karaoke or VIP bookings. Message
+                      changes, and check-in for karaoke bookings. Message
                       and data rates may apply. Reply STOP to opt out.
                     </p>
                     <p>
@@ -779,18 +779,11 @@ export function CustomerBookingPage() {
               <section>
                 <h3>Refunds and changes</h3>
                 <p>
-                  All karaoke and VIP reservations are non-refundable and
+                  All karaoke reservations are non-refundable and
                   cannot be cancelled. Changes must be made through the link in
                   your confirmation at least 24 hours before the scheduled
                   start time and remain subject to availability. Changes are
                   not available inside 24 hours.
-                </p>
-              </section>
-              <section>
-                <h3>VIP packages</h3>
-                <p>
-                  VIP food, drink, and activity selections and quantities are
-                  final once payment is completed and cannot be changed.
                 </p>
               </section>
               <section>

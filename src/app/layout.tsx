@@ -20,7 +20,7 @@ const outfit = Outfit({
 export const metadata: Metadata = {
   metadataBase: new URL("https://onparbookings.com"),
   title: "Make a Reservation",
-  description: "Book karaoke and VIP rooms at On Par Entertainment",
+  description: "Book private karaoke rooms at On Par Entertainment",
   alternates: {
     canonical: "/",
   },
