@@ -1,0 +1,22 @@
+.prompt {
+  position: fixed;
+  z-index: 200;
+  bottom: 16px;
+  right: 16px;
+  width: min(440px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid #62616d;
+  border-radius: 8px;
+  background: #18171f;
+  color: #fff;
+  box-shadow: 0 8px 32px #0006;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.prompt p { margin: 0; }
+.prompt strong { display: block; margin-bottom: 6px; font-size: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.actions button { flex: 1; min-height: 44px; padding: 8px 12px; border: 1px solid #b9b5c4; border-radius: 4px; background: transparent; color: #fff; cursor: pointer; }
+.actions button:last-child { background: #fff; color: #18171f; }
+.actions button:focus-visible, .preferences:focus-visible { outline: 2px solid #f389cd; outline-offset: 3px; }
+.preferences { align-self: center; margin: 12px; padding: 8px; background: transparent; border: 0; color: inherit; text-decoration: underline; font-size: 12px; cursor: pointer; }

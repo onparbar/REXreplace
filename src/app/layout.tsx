@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono, Outfit } from "next/font/google";
 import { KioskControls } from "@/components/checkin/KioskControls";
+import { AdsConsent } from "@/components/ads/AdsConsent";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -46,6 +47,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--text)]">
         <Suspense fallback={null}><KioskControls /></Suspense>
         {children}
+        <Suspense fallback={null}><AdsConsent /></Suspense>
       </body>
     </html>
   );

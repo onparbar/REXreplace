@@ -10,6 +10,7 @@ import {
   VENUE_NAME,
 } from "@/lib/constants";
 import type { PaymentConfirmationKind } from "@/lib/gotab/payment-confirmation";
+import { RoomBookingConversion } from "@/components/ads/RoomBookingConversion";
 
 type Props = {
   reservationId: string;
@@ -136,6 +137,7 @@ export function PaymentConfirmedClient({
 
   return (
     <main className="payment-confirmed-page">
+      {confirmed && kind === "karaoke" && <RoomBookingConversion reservationId={reservationId} token={token} />}
       <a
         href={VENUE_HOME_URL}
         className="payment-confirmed-logo"
