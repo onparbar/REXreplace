@@ -10,7 +10,7 @@ import {
   operatingDayNowInVenue,
   venueDateTimeToUtc,
 } from "@/lib/venue-time";
-import { bookingClosingTime } from "@/lib/reservations/venue-hours";
+import { bookingClosingTime, bookingOpeningTime } from "@/lib/reservations/venue-hours";
 import { resourceByCode } from "@/lib/constants";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
 
@@ -56,12 +56,12 @@ export function overlapsExisting(
 
 export function timeSlotsForDay(
   dayIso: string,
-  openHour = 11,
+  openHour: number | Date = 11,
   closeHour: number | Date = 23,
   stepMinutes = 10,
 ): Date[] {
   const slots: Date[] = [];
-  const base = venueDateTimeToUtc(dayIso, openHour);
+  const base = openHour instanceof Date ? openHour : venueDateTimeToUtc(dayIso, openHour);
   const end = closeHour instanceof Date
     ? closeHour
     : venueDateTimeToUtc(dayIso, closeHour);
@@ -106,7 +106,10 @@ export function intervalFitsVenueHours(
     return false;
   }
 
-  const openHour = options?.openHour ?? 11;
+  const openingTime = bookingOpeningTime(dayIso, options?.bookingType);
+  const openLimit = options?.openHour === undefined
+    ? openingTime
+    : new Date(Math.max(openingTime.getTime(), venueDateTimeToUtc(dayIso, options.openHour).getTime()));
   const closingTime = bookingClosingTime(dayIso, options?.bookingType);
   const closeLimit = options?.closeHour === undefined
     ? closingTime
@@ -115,7 +118,7 @@ export function intervalFitsVenueHours(
         venueDateTimeToUtc(dayIso, options.closeHour).getTime(),
       ));
   return (
-    start >= venueDateTimeToUtc(dayIso, openHour) &&
+    start >= openLimit &&
     end <= closeLimit &&
     operatingDayInVenue(startsAt) === dayIso
   );
@@ -140,8 +143,11 @@ export function bookingSlotsForResource(
     minimumLeadMinutes?: number;
   },
 ): BookingSlot[] {
-  const openHour = options?.openHour ?? 11;
   const resource = resourceByCode(resourceCode);
+  const openingTime = bookingOpeningTime(dayIso, resource?.bookingType);
+  const openLimit = options?.openHour === undefined
+    ? openingTime
+    : new Date(Math.max(openingTime.getTime(), venueDateTimeToUtc(dayIso, options.openHour).getTime()));
   const closingTime = bookingClosingTime(dayIso, resource?.bookingType);
   const closeLimit = options?.closeHour === undefined
     ? closingTime
@@ -150,7 +156,7 @@ export function bookingSlotsForResource(
         venueDateTimeToUtc(dayIso, options.closeHour).getTime(),
       ));
   const stepMinutes = options?.stepMinutes ?? 10;
-  const slots = timeSlotsForDay(dayIso, openHour, closeLimit, stepMinutes);
+  const slots = timeSlotsForDay(dayIso, openLimit, closeLimit, stepMinutes);
   const now = new Date();
   const isVip = resource?.bookingType === "vip";
   const isToday = operatingDayNowInVenue() === dayIso;
