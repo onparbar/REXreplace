@@ -1,0 +1,32 @@
+.credit {
+  position: fixed;
+  right: 2px;
+  bottom: 2px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: flex-end;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 5px;
+  line-height: 1;
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.credit:hover,
+.credit:focus-visible,
+.credit:active { opacity: 1; }
+
+.credit[aria-disabled="true"] { cursor: default; }
+
+.credit:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .credit { transition: none; }
+}

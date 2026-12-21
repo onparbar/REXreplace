@@ -24,6 +24,7 @@ import {
 import { PUBLIC_BOOKING_RESOURCES as RESOURCES, PUBLIC_VIP_BOOKING_ENABLED } from "@/lib/public-booking";
 import { CustomerRoomDetails } from "@/components/book/CustomerRoomDetails";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
+import { CreatorCredit } from "@/components/book/CreatorCredit";
 import { RoomCelebration } from "@/components/book/RoomCelebration";
 import {
   displayBookingTotalCents,
@@ -724,6 +725,7 @@ export function CustomerBookingPage() {
                   >
                     Refund &amp; reservation policy
                   </button>
+                  <CreatorCredit />
                 </footer>
               </>
           </main>
