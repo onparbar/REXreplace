@@ -90,6 +90,20 @@ export async function insertReservationAtomically(
   return fallback.data as ReservationRow;
 }
 
+export async function insertReviewedStaffBlock(
+  supabase: SupabaseClient, reservation: ReservationInsert, conflicts: RoomStartBufferConflict[],
+): Promise<ReservationRow> {
+  const { data, error } = await supabase.rpc("create_staff_reviewed_block", {
+    p_reservation: reservation,
+    p_reviewed_conflicts: conflicts.map(({ id, startsAt, endsAt, kind, source }) => ({ id, startsAt, endsAt, kind, source })),
+  });
+  if (error) {
+    if (isMissingFunction(error)) throw new Error("Staff conflict approvals require the reviewed block database update.");
+    throwWriteError(error);
+  }
+  return data as ReservationRow;
+}
+
 export async function moveReservationAtomically(
   supabase: SupabaseClient,
   input: {

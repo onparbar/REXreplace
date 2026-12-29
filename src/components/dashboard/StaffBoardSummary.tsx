@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { addMinutes, parseISO } from "date-fns";
-import { CircleCheck, Clock, Timer } from "lucide-react";
+import { CLEANING_BUFFER_MINUTES } from "@/lib/reservations/availability";
 import { RESOURCES } from "@/lib/constants";
 import type { Reservation } from "@/lib/types/reservation";
 import { formatVenueTime, todayInVenue } from "@/lib/venue-time";
@@ -13,7 +13,7 @@ type Props = {
   roomsInUse: {
     count: number;
     codes: string[];
-  };
+  } | null;
 };
 
 export function StaffBoardSummary({
@@ -48,37 +48,13 @@ export function StaffBoardSummary({
   ).length;
 
   return (
-    <section className="staff-board-summary" aria-label="Staff board summary">
-      <article className="staff-summary-tile accent-cyan">
-        <CircleCheck size={18} aria-hidden />
-        <div>
-          <span>Reservations</span>
-          <strong>{reservations.length}</strong>
-          <small>paid blocks</small>
-        </div>
-      </article>
-      <article className="staff-summary-tile accent-coral">
-        <Clock size={18} aria-hidden />
-        <div>
-          <span>Starting next</span>
-          <strong>{isToday ? startingSoon.length : "—"}</strong>
-          <small>
-            {nextReservation
-              ? `${formatVenueTime(nextReservation.startsAt)} ${nextReservation.resourceCode}`
-              : "no more starts"}
-          </small>
-        </div>
-      </article>
-      <article className="staff-summary-tile accent-green">
-        <Timer size={18} aria-hidden />
-        <div>
-          <span>Rooms in use</span>
-          <strong>
-            {roomsInUse.count}/{karaokeRoomCount}
-          </strong>
-          <small>{roomsInUse.codes.join(", ") || "all clear"}</small>
-        </div>
-      </article>
+    <section className="shift-summary" aria-label="Staff board summary">
+      <span><i className="shift-hatch" />{CLEANING_BUFFER_MINUTES} min turnover</span>
+      <span><i className="shift-event-key" />Event</span>
+      <span><b>{reservations.length}</b> reservations</span>
+      {isToday && <span><b>{startingSoon.length}</b> starting within 1h</span>}
+      {nextReservation && <span>Next: {nextReservation.resourceCode} at {formatVenueTime(nextReservation.startsAt)}</span>}
+      {isToday && roomsInUse && <span title={roomsInUse.codes.join(", ")}><b>{roomsInUse.count}/{karaokeRoomCount}</b> rooms in use</span>}
     </section>
   );
 }

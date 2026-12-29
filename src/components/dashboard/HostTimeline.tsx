@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -14,8 +15,10 @@ import {
   format,
   parseISO,
 } from "date-fns";
-import { BellRing, Check, Monitor, Plus, Users } from "lucide-react";
-import { RESOURCES } from "@/lib/constants";
+import { Check, ChevronLeft, ChevronRight, Play, Plus, Users } from "lucide-react";
+import type { RoomRow } from "./RoomLiveTimers";
+import { CLEANING_BUFFER_MINUTES } from "@/lib/reservations/availability";
+import { RESOURCES, type ResourceDef } from "@/lib/constants";
 import { formatCountdown } from "@/lib/format";
 import {
   cleaningCountdownSeconds,
@@ -34,17 +37,33 @@ import { cn } from "@/lib/utils";
 import { isStaffEventReservation, scheduleIssues, timelineLanes } from "@/lib/entertainment-schedule/reconcile";
 import {
   formatVenueTime,
-  reservationDayInVenue,
+  operatingDayInVenue,
   todayInVenue,
   venueDateTimeToUtc,
 } from "@/lib/venue-time";
 
 const DAY_START_HOUR = 11;
 const DEFAULT_END_HOUR = 23;
-const EXPANDED_END_HOUR = 24;
-const EXPANDED_END_MINUTE = 30;
+const LANE_HEIGHT = 68;
+
+function RoomAction({ resource, room, today, onOpenRoom, nowMs }: {
+  resource: ResourceDef; room?: RoomRow; today: boolean; onOpenRoom?: Props["onOpenRoom"]; nowMs: number;
+}) {
+  const live = today && resource.bookingType === "karaoke";
+  const active = live && room?.active;
+  const seconds = active ? Math.max(0, Math.ceil((Date.parse(active.expiresAt) - nowMs) / 1000)) : 0;
+  return <button type="button" className={cn("shift-action", active && "running", active && seconds < 600 && "ending")}
+    aria-label={`Open ${resource.name} controls`} onClick={() => onOpenRoom?.(resource.code)}>
+    {active ? <span><b role="timer">{formatCountdown(seconds)}</b><small>Ends {formatVenueTime(active.expiresAt)}</small></span>
+      : live && room ? <><Play size={14} /> Start room</> : "View room"}
+    {(!room || active || !live) && <ChevronRight size={16} />}
+  </button>;
+}
 
 type Props = {
+  view?: "agenda" | "timeline";
+  rooms?: RoomRow[];
+  onOpenRoom?: (code: string) => void;
   day: Date;
   reservations: Reservation[];
   selectedId: string | null;
@@ -109,6 +128,7 @@ function isInsideBoard(
 }
 
 export function HostTimeline({
+  view = "timeline", rooms, onOpenRoom,
   day,
   reservations,
   selectedId,
@@ -119,7 +139,7 @@ export function HostTimeline({
   cleaningBusyId = null,
   onRoomCleaned,
 }: Props) {
-  const [mobileView, setMobileView] = useState<"agenda" | "calendar">("agenda");
+  const scroller = useRef<HTMLDivElement>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [hoveredResourceCode, setHoveredResourceCode] = useState<string | null>(
@@ -134,13 +154,14 @@ export function HostTimeline({
   const defaultEnd = venueDateTimeToUtc(dayIso, DEFAULT_END_HOUR);
   const expanded = reservations.some(
     (reservation) =>
-      reservationDayInVenue(reservation.startsAt) === dayIso &&
+      operatingDayInVenue(reservation.startsAt) === dayIso &&
       parseISO(reservation.endsAt) > defaultEnd,
   );
-  const endHour = expanded ? EXPANDED_END_HOUR : DEFAULT_END_HOUR;
-  const endMinute = expanded ? EXPANDED_END_MINUTE : 0;
-  const totalMinutes =
-    (endHour - DAY_START_HOUR) * 60 + endMinute;
+  const endHour = expanded || [5, 6].includes(day.getDay()) ? 25 : DEFAULT_END_HOUR;
+  const totalMinutes = (endHour - DAY_START_HOUR) * 60;
+  const today = todayInVenue() === dayIso;
+  const roomByCode = new Map(rooms?.map(room => [room.resourceCode, room]));
+  const hasTimer = rooms?.some(room => room.active);
   const now = new Date(nowMs);
   const showNow =
     todayInVenue() === dayIso && isInsideBoard(now, anchor, totalMinutes);
@@ -151,10 +172,19 @@ export function HostTimeline({
   useEffect(() => {
     const timer = window.setInterval(
       () => setNowMs(Date.now()),
-      cleaningAlerts.length > 0 ? 1_000 : 60_000,
+      cleaningAlerts.length > 0 || hasTimer ? 1_000 : 60_000,
     );
     return () => window.clearInterval(timer);
-  }, [cleaningAlerts.length]);
+  }, [cleaningAlerts.length, hasTimer]);
+
+  // Never fight a drag or manual scroll during a background refresh.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || view !== "timeline") return;
+    const focus = el.querySelector<HTMLElement>(".booking-block.selected") ??
+      el.querySelector<HTMLElement>(".timeline-now-line");
+    el.scrollLeft = focus ? Math.max(0, focus.offsetLeft - el.clientWidth * 0.2) : 0;
+  }, [dayIso, view, selectedId]);
 
   const cleaningByResource = new Map(
     cleaningAlerts.map((alert) => [alert.resourceCode, alert]),
@@ -300,10 +330,9 @@ export function HostTimeline({
   }
 
   const timeLabels: Date[] = [];
-  for (let h = DAY_START_HOUR; h < endHour; h++) {
-    timeLabels.push(venueDateTimeToUtc(dayIso, h));
+  for (let minute = 0; minute <= totalMinutes; minute += 60) {
+    timeLabels.push(addMinutes(anchor, minute));
   }
-  timeLabels.push(venueDateTimeToUtc(dayIso, endHour, endMinute));
 
   function createSlotFromClick(
     event: MouseEvent<HTMLDivElement>,
@@ -332,7 +361,7 @@ export function HostTimeline({
   const conflictIds = new Set(scheduleIssues(reservations).flatMap((issue) => [issue.first.id, issue.second.id]));
   for (const r of RESOURCES) byResource.set(r.code, []);
   for (const res of reservations) {
-    if (reservationDayInVenue(res.startsAt) !== dayIso) continue;
+    if (operatingDayInVenue(res.startsAt) !== dayIso) continue;
     const list = byResource.get(res.resourceCode) ?? [];
     list.push(res);
     byResource.set(res.resourceCode, list);
@@ -349,19 +378,16 @@ export function HostTimeline({
 
   return (
     <>
-    <div className="staff-mobile-schedule-switch" role="group" aria-label="Mobile schedule view">
-      <button type="button" aria-pressed={mobileView === "agenda"} onClick={() => setMobileView("agenda")}>Agenda</button>
-      <button type="button" aria-pressed={mobileView === "calendar"} onClick={() => setMobileView("calendar")}>Calendar</button>
-    </div>
-    <section className={cn("staff-mobile-agenda", mobileView === "calendar" && "hidden-mobile-view")} aria-label="Room agenda">
+    {view === "agenda" ? <section className="staff-mobile-agenda" aria-label="Room agenda">
       {RESOURCES.map((resource) => {
         const events = [...(byResource.get(resource.code) ?? [])].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
         const cleaning = cleaningByResource.get(resource.code);
         const seconds = cleaning ? cleaningCountdownSeconds(cleaning, nowMs) : 0;
         return (
-          <section key={resource.code} className={cn("staff-agenda-room", cleaning && "needs-cleaning")}>
+          <section key={resource.code} data-room={resource.code} className={cn("staff-agenda-room", cleaning && "needs-cleaning")}>
             <header>
-              <div><strong>{resource.name}</strong><span>{events.length ? `${events.length} booked` : "Open"}</span></div>
+              <button type="button" className="shift-label" onClick={() => onOpenRoom?.(resource.code)}><i /><span><b>{resource.name}</b><small>{events.length ? `${events.length} booked` : "Open"}</small></span></button>
+              {!cleaning && <RoomAction resource={resource} room={roomByCode.get(resource.code)} today={today} nowMs={nowMs} onOpenRoom={onOpenRoom} />}
               {onCreateSlot && (
                 <button type="button" className="icon-btn"
                   aria-label={`Create block for ${resource.name}`}
@@ -387,7 +413,7 @@ export function HostTimeline({
               return (
                 <button key={event.id} type="button"
                   className={cn("staff-agenda-booking", `room-${resource.code.toLowerCase()}`, selectedId === event.id && "selected", ended && "ended")}
-                  disabled={external} onClick={() => onSelect(event.id)}>
+                  disabled={external && !onOpenRoom} onClick={() => external ? onOpenRoom?.(resource.code) : onSelect(event.id)}>
                   <span className="staff-agenda-time">
                     {formatVenueTime(event.startsAt)}
                     <small>{formatVenueTime(event.endsAt)}</small>
@@ -405,23 +431,22 @@ export function HostTimeline({
           </section>
         );
       })}
-    </section>
-    <div
-      className={cn("timeline-wrap", mobileView === "calendar" && "mobile-calendar-visible")}
-      style={
-        { "--timeline-columns": totalMinutes / 15 } as CSSProperties
-      }
+    </section> : <div
+      ref={scroller} className="timeline-wrap"
+      style={{ "--shift-hours": totalMinutes / 60, "--lane": `${LANE_HEIGHT}px` } as CSSProperties}
     >
       <div className="timeline-header">
-        <div className="timeline-room-col" />
+        <div className="shift-space">Space
+          <button type="button" title="Earlier hours" aria-label="Earlier hours" onClick={() => scroller.current?.scrollBy({left: -350, behavior:"smooth"})}><ChevronLeft size={16}/></button>
+        </div>
         <div className="timeline-hours">
           {nowLeft !== null && (
             <span
-              className="timeline-now-line timeline-now-line-header"
+              className="timeline-now-line timeline-now-line-header" data-time={formatVenueTime(now)}
               style={{ left: `${nowLeft}%` }}
             />
           )}
-          {timeLabels.map((time, index) => (
+          {timeLabels.map((time, index) => showNow && Math.abs(differenceInMinutes(time, now)) < 34 ? null : (
             <span
               key={time.toISOString()}
               className={cn(
@@ -433,9 +458,13 @@ export function HostTimeline({
                 left: `${offsetPercent(time.toISOString(), anchor, totalMinutes)}%`,
               }}
             >
-              {formatVenueTime(time)}
+              {formatVenueTime(time).replace(":00", "")}
             </span>
           ))}
+        </div>
+        <div className="shift-tools">
+          <button type="button" title="Later hours" aria-label="Later hours" onClick={() => scroller.current?.scrollBy({left: 350, behavior:"smooth"})}><ChevronRight size={16}/></button>
+          Room controls
         </div>
       </div>
 
@@ -448,9 +477,14 @@ export function HostTimeline({
             ? cleaningCountdownSeconds(cleaningAlert, nowMs)
             : 0;
           const cleaningTimer = formatCountdown(Math.abs(cleaningSeconds));
+          const room = roomByCode.get(resource.code);
+          const live = today && room?.active;
+          const status = cleaningAlert ? (cleaningAlert.guestReadyAt ? "Guest waiting" : "Needs cleaning")
+            : live ? (Date.parse(live.expiresAt) - nowMs < 600_000 ? "Ending soon" : "In use")
+            : today && room ? "Standby" : events.length ? `${events.length} booked` : "Open";
           return (
             <div
-              key={resource.code}
+              key={resource.code} data-room={resource.code}
               className={cn(
                 "timeline-row",
                 events.length > 0 && "has-events",
@@ -458,25 +492,9 @@ export function HostTimeline({
                 cleaningAlert?.guestReadyAt && "guest-ready",
               )}
             >
-              <div className="timeline-room-col">
-                <div className="room-title-line">
-                  <span className="room-code">{resource.code}</span>
-                  <span className="room-count">
-                    {cleaningAlert
-                      ? "cleaning"
-                      : events.length > 0
-                        ? events.length
-                        : "open"}
-                  </span>
-                </div>
-                <span className="room-name">{resource.name}</span>
-                <span
-                  className={cn(
-                    "room-dot",
-                    resource.bookingType === "vip" ? "vip" : "karaoke",
-                  )}
-                />
-              </div>
+              <button type="button" className="shift-space shift-label" onClick={() => onOpenRoom?.(resource.code)}>
+                <i /><span><b>{resource.name}</b><small>{status}</small></span>
+              </button>
               <div
                 className={cn(
                   "timeline-track",
@@ -500,7 +518,7 @@ export function HostTimeline({
                     "drop-target",
                 )}
                 data-resource-code={resource.code}
-                style={{ height: `${laneCount * 44 + (cleaningAlert ? 36 : 0)}px` }}
+                style={{ height: `${laneCount * LANE_HEIGHT}px` }}
                 title={
                   cleaningAlert
                     ? `${resource.name} is locked until staff confirms it is clean`
@@ -553,9 +571,15 @@ export function HostTimeline({
                       : minsUntilStart >= 0 && minsUntilStart <= 60
                         ? "Soon"
                         : "Paid";
+                  const laneTop = (lanes.get(ev.id) ?? 0) * LANE_HEIGHT;
+                  const bufferStart = offsetPercent(ev.endsAt, anchor, totalMinutes);
                   return (
+                    <Fragment key={ev.id}>
+                    {!isVip && bufferStart < 100 && <span aria-hidden="true" className="shift-hatch shift-buffer" style={{
+                      left: `${bufferStart}%`, top: laneTop + 10,
+                      width: `${Math.min(100 - bufferStart, CLEANING_BUFFER_MINUTES / totalMinutes * 100)}%`,
+                    }} />}
                     <button
-                      key={ev.id}
                       type="button"
                       className={cn(
                         "booking-block",
@@ -564,6 +588,7 @@ export function HostTimeline({
                         isCurrentlyLive && "live",
                         isExternalLive && "external-live",
                         isExternalSchedule && "external-schedule",
+                        isStaffEvent && "staff-event",
                         status === "Soon" && "soon",
                         status === "Ended" && "ended",
                         selectedId === ev.id && "selected",
@@ -571,15 +596,16 @@ export function HostTimeline({
                         conflictIds.has(ev.id) && "schedule-conflict",
                         draggingId === ev.id && "dragging",
                       )}
-                      style={{ left: `${left}%`, width: `${width}%`, top: `${5 + (lanes.get(ev.id) ?? 0) * 44}px` }}
-                      disabled={isExternalLive || isExternalSchedule}
+                      style={{ left: `${left}%`, width: `${Math.min(100 - left, width)}%`, top: laneTop + 7 }}
+                      disabled={(isExternalLive || isExternalSchedule) && !onOpenRoom}
                       onClick={(event) => {
                         event.stopPropagation();
                         if (suppressClickRef.current === ev.id) {
                           suppressClickRef.current = null;
                           return;
                         }
-                        onSelect(ev.id);
+                        if (isExternalLive || isExternalSchedule) onOpenRoom?.(resource.code);
+                        else onSelect(ev.id);
                       }}
                       onPointerDown={(event) =>
                         beginReservationDrag(event, ev)
@@ -595,7 +621,7 @@ export function HostTimeline({
                         <span className="booking-status">{status}</span>
                       </span>
                       <span className="booking-time">
-                        {formatVenueTime(ev.startsAt)}-{formatVenueTime(ev.endsAt)}
+                        {formatVenueTime(ev.startsAt).replace(/ [AP]M$/, "")} - {formatVenueTime(ev.endsAt).replace(/ [AP]M$/, "")}
                       </span>
                       {isVip && ev.vipAddon && (
                         <span className="booking-addon">
@@ -604,49 +630,13 @@ export function HostTimeline({
                         </span>
                       )}
                       <span className="booking-meta">
-                        {ev.bookingType === "karaoke" && (
-                          <Monitor size={12} aria-hidden />
-                        )}
                         <Users size={12} aria-hidden />
                         {ev.partySize}
                       </span>
                     </button>
+                    </Fragment>
                   );
                 })}
-                {cleaningAlert && (
-                  <div
-                    className="timeline-cleaning-lock"
-                    role="alert"
-                    aria-label={`${resource.name} needs cleaning`}
-                  >
-                    <BellRing size={20} aria-hidden />
-                    <div className="timeline-cleaning-copy">
-                      <strong>
-                        {cleaningAlert.guestReadyAt
-                          ? "Guest waiting - room needs cleaned"
-                          : "Room needs cleaned"}
-                      </strong>
-                      <span>
-                        {cleaningSeconds <= 0
-                          ? `${cleaningTimer} overdue`
-                          : `${cleaningTimer} remaining`}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={cleaningBusyId !== null}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void onRoomCleaned?.(cleaningAlert.id);
-                      }}
-                    >
-                      <Check size={16} aria-hidden />
-                      {cleaningBusyId === cleaningAlert.id
-                        ? "Saving..."
-                        : "Room cleaned"}
-                    </button>
-                  </div>
-                )}
                 {draggingReservation &&
                   dropPreview?.resourceCode === resource.code && (
                     <div
@@ -691,12 +681,20 @@ export function HostTimeline({
                     </div>
                   )}
               </div>
+              <div className="shift-tools">
+                {cleaningAlert ? <>
+                  <small role="timer">{cleaningTimer} {cleaningSeconds <= 0 ? "overdue" : "remaining"}</small>
+                  <button className="shift-clean" type="button" disabled={cleaningBusyId !== null}
+                    onClick={() => void onRoomCleaned?.(cleaningAlert.id)}>
+                    <Check size={15} />{cleaningBusyId === cleaningAlert.id ? "Saving..." : "Room cleaned"}
+                  </button>
+                </> : <RoomAction resource={resource} room={room} today={today} onOpenRoom={onOpenRoom} nowMs={nowMs} />}
+              </div>
             </div>
           );
         })}
       </div>
-
-    </div>
+    </div>}
     </>
   );
 }

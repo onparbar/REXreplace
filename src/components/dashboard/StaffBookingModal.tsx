@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStaffDetailSheet } from "./useStaffDetailSheet";
-import { format, setHours, setMinutes } from "date-fns";
+import { RoomStartBufferOverrideDialog, type BufferStartRequest, type RoomStartApproval } from "./RoomStartBufferOverrideDialog";
+import type { RoomStartBufferConflict } from "@/lib/booking/room-start-buffer";
+import { addMinutes, format, setHours, setMinutes } from "date-fns";
 import { X } from "lucide-react";
 import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
 import {
@@ -28,7 +30,7 @@ type Props = {
   open: boolean;
   day: Date;
   defaults?: StaffBookingDefaults | null;
-  onClose: () => void;
+  onClose: (created?: Reservation) => void;
   onCreated: (reservations: Reservation[]) => void;
   previewOnly?: boolean;
 };
@@ -92,6 +94,8 @@ export function StaffBookingModal({
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [employeePin, setEmployeePin] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [review, setReview] = useState<{ key: string; conflicts: RoomStartBufferConflict[] } | null>(null);
+  const [startReview, setStartReview] = useState<BufferStartRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<{
     reservations: Reservation[];
@@ -224,7 +228,8 @@ export function StaffBookingModal({
   }, [durationRange]);
 
   const allDay = eventBooking && eventTimeMode === "all_day" ? staffAllDayEvent(reservationDayInVenue(startIso)) : null;
-  const blockStartsAt = allDay?.startsAt ?? startIso;
+  const startingNow = singleKaraoke && singaAction === "staff_timer";
+  const blockStartsAt = startingNow ? new Date().toISOString() : allDay?.startsAt ?? startIso;
   let blockDurationMinutes = allDay?.durationMinutes ?? Math.round(durationHours * 60);
   if (eventBooking && eventTimeMode === "end") {
     try { blockDurationMinutes = staffEventDurationToEnd(startIso, eventEndTime); } catch { blockDurationMinutes = NaN; }
@@ -236,7 +241,7 @@ export function StaffBookingModal({
             total +
             staffBookingTotalCents(
               resource,
-              operatingDayInVenue(startIso),
+              operatingDayInVenue(blockStartsAt),
               clampFullHourDuration(durationHours, durationRange?.minHours ?? 1, durationRange?.maxHours ?? 3),
               pricing,
             ),
@@ -260,7 +265,8 @@ export function StaffBookingModal({
       : "Add paid booking";
 
   const modalRef = useRef<HTMLDivElement | null>(null);
-  useStaffDetailSheet(modalRef, open, () => {
+  useStaffDetailSheet(modalRef, open && !startReview, () => {
+    if (review) { setReview(null); return; }
     if (!submitting) closeModal();
   }, submitting);
 
@@ -282,7 +288,8 @@ export function StaffBookingModal({
     );
   }
 
-  async function submit() {
+  async function submit(startApproval?: RoomStartApproval) {
+    if (submitting) return;
     if (previewOnly) { setError("Preview only. No booking was saved."); return; }
     if (eventBooking && (!Number.isInteger(blockDurationMinutes) || blockDurationMinutes < 5 || blockDurationMinutes > 1440)) {
       setError("Enter an event length between 5 minutes and 24 hours");
@@ -320,6 +327,8 @@ export function StaffBookingModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           staffWalkIn: true,
+          reviewedBlockKey: review?.key,
+          ...startApproval,
           resourceCode: selectedResources[0].code,
           resourceCodes: selectedResources.map((resource) => resource.code),
           guestName: guestName.trim(),
@@ -352,6 +361,21 @@ export function StaffBookingModal({
     setSubmitting(false);
 
     if (!res.ok) {
+      if (res.status === 409 && Array.isArray(body.conflicts) && body.conflicts.length) {
+        if (body.code === "staff_block_conflict" && typeof body.reviewKey === "string" && !startingNow) {
+          if (review) setError("The schedule changed. Review the updated conflicts below.");
+          setReview({ key: body.reviewKey, conflicts: body.conflicts });
+          return;
+        }
+        if (body.code === "room_start_buffer_conflict" && startingNow) {
+          const room = selectedResources[0];
+          setStartReview({ resourceCode: room.code, resourceName: room.name, durationMinutes: blockDurationMinutes,
+            proposedStartsAt: String(body.startsAt), proposedEndsAt: String(body.endsAt), conflicts: body.conflicts });
+          return;
+        }
+      }
+      setReview(null);
+      setStartReview(null);
       setError(
         typeof body.error === "string"
           ? body.error
@@ -360,6 +384,8 @@ export function StaffBookingModal({
       return;
     }
 
+    setReview(null);
+    setStartReview(null);
     const reservations: Reservation[] = Array.isArray(body.reservations)
       ? (body.reservations as Reservation[])
       : body.reservation
@@ -400,6 +426,7 @@ export function StaffBookingModal({
 
   function closeModal() {
     if (submitting) return;
+    if (review) { setReview(null); setError(null); return; }
     setGuestName("");
     setGuestPhone("");
     setStaffNotes("");
@@ -408,8 +435,41 @@ export function StaffBookingModal({
     setEmployeePin("");
     setSuccess(null);
     setError(null);
-    onClose();
+    onClose(success?.reservations.at(-1));
   }
+
+  if (startReview) return <RoomStartBufferOverrideDialog request={startReview} busy={submitting} error={error}
+    onClose={() => { setStartReview(null); setError(null); }} onConfirm={approval => void submit(approval)} />;
+
+  if (review) return (
+    <div className="staff-modal-backdrop" onClick={closeModal}>
+      <div className="staff-modal buffer-start-dialog" role="alertdialog" aria-modal="true" ref={modalRef}
+        aria-labelledby="block-review-title" onClick={event => event.stopPropagation()}>
+        <div className="staff-modal-header">
+          <h2 id="block-review-title">Override scheduling conflicts?</h2>
+          <button type="button" className="icon-btn" onClick={closeModal} disabled={submitting} aria-label="Back to block"><X size={20} /></button>
+        </div>
+        <p><strong>{guestName}</strong> · {selectedResources.map(r => r.name).join(", ")}</p>
+        <p>{staffBookingDateTime(blockStartsAt)} to {staffBookingDateTime(addMinutes(new Date(blockStartsAt), blockDurationMinutes).toISOString())}</p>
+        <p className="buffer-start-warning">Saving will double-book a space or shorten the 20-minute cleaning window. Existing reservations stay in place. No timer will start.</p>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="buffer-start-conflicts">
+          {review.conflicts.map(c => <p key={c.id}>
+            <strong>{c.label}</strong>
+            <span>{c.source} · {staffBookingDateTime(c.startsAt)} to {staffBookingDateTime(c.endsAt)}</span>
+            <span>{c.kind === "overlap" ? `${c.overlapMinutes} min overlap` : `${c.cleaningGapMinutes} min for cleaning`}</span>
+          </p>)}
+        </div>
+        <p className="section-note">Your employee PIN identifies who approved this override.</p>
+        <div className="buffer-start-buttons">
+          <button type="button" className="btn secondary" disabled={submitting} onClick={closeModal}>Back to edit</button>
+          <button type="button" className="btn primary" disabled={submitting} onClick={() => void submit()}>
+            {submitting ? "Checking schedule..." : "Override and save"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="staff-modal-backdrop" onClick={closeModal}>
@@ -667,7 +727,7 @@ export function StaffBookingModal({
               </label>
             </fieldset>
 
-            <div className="staff-start-fields">
+            {startingNow ? <p className="section-note">Starts immediately. To schedule a future reservation, choose Save paid block.</p> : <div className="staff-start-fields">
               <BrandedCalendar
                 date={startDayValue}
                 label="Start date"
@@ -694,7 +754,7 @@ export function StaffBookingModal({
                   }}
                 />
               </label>
-            </div>
+            </div>}
 
             {estimatedTotal && (
               <p className="staff-modal-total">Estimated total - {estimatedTotal}</p>
@@ -743,7 +803,7 @@ export function StaffBookingModal({
                 !paymentConfirmed ||
                 employeePin.length !== 4
               }
-              onClick={submit}
+              onClick={() => void submit()}
             >
               {submitting ? "Saving..." : submitLabel}
             </button>

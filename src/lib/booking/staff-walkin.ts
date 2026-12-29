@@ -17,14 +17,14 @@ import {
   demoListReservations,
   demoUpdateReservation,
 } from "@/lib/reservations/demo-store";
-import { overlapsExisting } from "@/lib/reservations/availability";
+import { CLEANING_BUFFER_MINUTES } from "@/lib/reservations/availability";
 import { generateConfirmationCode } from "@/lib/reservations/codes";
 import { rowToReservation, type ReservationRow } from "@/lib/reservations/map";
 import { staffBookingNote } from "@/lib/reservations/staff-attribution";
 import { venueDayQueryBounds } from "@/lib/supabase/reservation-queries";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { insertReservationAtomically } from "@/lib/supabase/atomic-reservations";
+import { insertReservationAtomically, insertReviewedStaffBlock } from "@/lib/supabase/atomic-reservations";
 import { startStaffSingaSession } from "@/lib/singa/session";
 import type { Reservation, SingaSession } from "@/lib/types/reservation";
 import { operatingDayInVenue } from "@/lib/venue-time";
@@ -32,7 +32,7 @@ import { staffBookingTotalCents } from "@/lib/pricing";
 import { getVenuePricingSnapshot } from "@/lib/pricing-config-store";
 import { assertKaraokeEndTime } from "@/lib/reservations/venue-hours";
 import { normalizeStaffNotes } from "@/lib/reservations/staff-notes";
-import { assertRoomStartAvailable, type RoomStartBufferConflict } from "./room-start-buffer";
+import { assertRoomStartAvailable, roomStartBufferConflicts, roomStartReviewKey, type RoomStartBufferConflict } from "./room-start-buffer";
 import { listRoomCleaningAlerts } from "@/lib/room-cleaning";
 
 export type StaffWalkInInput = {
@@ -52,6 +52,7 @@ export type StaffWalkInInput = {
   staffBookingKind?: "paid_block" | "event";
   enteredByEmployeeName?: string;
   staffNotes?: string | null;
+  reviewedBlockKey?: string;
   bufferOverride?: { employeeName: string; reason: string; reviewedConflictsKey?: string };
   eventHostReservationId?: string;
   eventHostSource?: Reservation;
@@ -189,9 +190,60 @@ export function validateStaffWalkInInput(
   return { partySize, durationMinutes };
 }
 
+export class StaffBlockConflictError extends Error {
+  constructor(public conflicts: RoomStartBufferConflict[], public reviewKey: string) {
+    super("One or more spaces are already booked or need a 20-minute reset.");
+  }
+}
+
+// Review all selected spaces before writing the first block. Only the server's
+// freshly loaded conflicts, never client-supplied rows, can reach the override RPC.
+async function reviewScheduledBlocks(
+  inputs: StaffWalkInInput[], startsAt: string, endsAt: string, imported: Reservation[],
+) {
+  const byRoom = new Map<string, RoomStartBufferConflict[]>();
+  const grouped = await Promise.all(inputs.map(async ({ resourceCode }) => {
+    let local: Reservation[];
+    if (isSupabaseConfigured()) {
+      const { data, error } = await createAdminClient().from("reservations").select("*")
+        .eq("resource_code", resourceCode)
+        .gte("ends_at", addMinutes(new Date(startsAt), -CLEANING_BUFFER_MINUTES).toISOString())
+        .lte("starts_at", addMinutes(new Date(endsAt), CLEANING_BUFFER_MINUTES).toISOString());
+      if (error) throw new Error("Could not verify the schedule. Refresh before saving a block.");
+      local = (data ?? []).map(row => rowToReservation(row as ReservationRow));
+    } else {
+      local = demoListReservations();
+    }
+    const existing = mergeImportedReservations(local, imported);
+    const conflicts = roomStartBufferConflicts(existing, resourceCode, startsAt, endsAt);
+    if (local.some(row => row.status === "pending_payment" && conflicts.some(c => c.id === row.id))) {
+      throw new Error("A guest checkout is holding this time. Wait for it to finish or expire before retrying.");
+    }
+    byRoom.set(resourceCode, conflicts);
+    return conflicts;
+  }));
+  const conflicts = grouped.flat();
+  const first = inputs[0];
+  if (!conflicts.length) {
+    if (first.reviewedBlockKey) throw new Error("The schedule changed. Review the block and save again.");
+    return byRoom;
+  }
+  const snapshot = JSON.stringify([
+    inputs.map(i => i.resourceCode), startsAt, endsAt, first.staffBookingKind,
+    first.enteredByEmployeeName, first.guestName, grouped.map(roomStartReviewKey),
+  ]);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(snapshot));
+  const key = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
+  if (!first.enteredByEmployeeName || first.reviewedBlockKey !== key) {
+    throw new StaffBlockConflictError(conflicts, key);
+  }
+  return byRoom;
+}
+
 async function persistWalkInReservation(
   input: StaffWalkInInput,
   importedReservations?: Reservation[],
+  batchReview?: Map<string, RoomStartBufferConflict[]>,
 ): Promise<{ reservation: Reservation; demo: boolean }> {
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new Error("Unknown room");
@@ -234,16 +286,12 @@ async function persistWalkInReservation(
 
   let reviewedConflicts: RoomStartBufferConflict[] = [];
   const reviewStart = input.eventHostSource ? new Date().toISOString() : startsAt;
+  const blockConflicts = input.singaMode === "staff_timer" ? [] :
+    (batchReview ?? await reviewScheduledBlocks([input], startsAt, endsAt, imported)).get(input.resourceCode) ?? [];
   if (!isSupabaseConfigured()) {
-    const existing = mergeImportedReservations(
-      demoListReservations(venueDay),
-      imported,
-    );
-    if (input.singaMode === "staff_timer") assertRoomStartAvailable(existing, input.resourceCode, reviewStart, endsAt, Boolean(input.bufferOverride), input.bufferOverride?.reviewedConflictsKey);
-    else if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
-      throw new Error(
-        "That room is already booked for this time, including the 20-minute room reset",
-      );
+    if (input.singaMode === "staff_timer") {
+      const existing = mergeImportedReservations(demoListReservations(venueDay), imported);
+      assertRoomStartAvailable(existing, input.resourceCode, reviewStart, endsAt, Boolean(input.bufferOverride), input.bufferOverride?.reviewedConflictsKey);
     }
 
     const created = demoCreateReservation({
@@ -276,27 +324,19 @@ async function persistWalkInReservation(
   }
 
   const supabase = createAdminClient();
-  const { start, end } = venueDayQueryBounds(venueDay);
-  const { data: existingRows } = await supabase
-    .from("reservations")
-    .select("*")
-    .eq("resource_code", input.resourceCode)
-    .gte("starts_at", start)
-    .lte("starts_at", end);
-
-  const existing = mergeImportedReservations(
-    (existingRows ?? []).map((row) => rowToReservation(row as ReservationRow)),
-    imported,
-  );
-  if (input.singaMode === "staff_timer") reviewedConflicts = assertRoomStartAvailable(existing, input.resourceCode, reviewStart, endsAt, Boolean(input.bufferOverride), input.bufferOverride?.reviewedConflictsKey);
-  else if (overlapsExisting(existing, input.resourceCode, startsAt, endsAt)) {
-    throw new Error(
-      "That room is already booked for this time, including the 20-minute room reset",
+  if (input.singaMode === "staff_timer") {
+    const { start, end } = venueDayQueryBounds(venueDay);
+    const { data: existingRows, error } = await supabase.from("reservations").select("*")
+      .eq("resource_code", input.resourceCode).gte("starts_at", start).lte("starts_at", end);
+    if (error) throw new Error("Could not verify the schedule. Refresh before starting.");
+    const existing = mergeImportedReservations(
+      (existingRows ?? []).map((row) => rowToReservation(row as ReservationRow)), imported,
     );
+    reviewedConflicts = assertRoomStartAvailable(existing, input.resourceCode, reviewStart, endsAt, Boolean(input.bufferOverride), input.bufferOverride?.reviewedConflictsKey);
   }
 
   const confirmationCode = generateConfirmationCode(input.resourceCode);
-  const data = await insertReservationAtomically(supabase, {
+  const record = {
       confirmation_code: confirmationCode,
       reservation_token: confirmationCode,
       resource_code: input.resourceCode,
@@ -318,7 +358,10 @@ async function persistWalkInReservation(
       gotab_sync_status: staffSyncStatus,
       vip_addon: input.vipAddon ?? null,
       vip_booking_kind: input.vipBookingKind ?? null,
-    }, undefined, input.bufferOverride ? { ...input.bufferOverride, conflicts: reviewedConflicts, eventHostId: input.eventHostSource?.id } : undefined);
+    };
+  const data = blockConflicts.length
+    ? await insertReviewedStaffBlock(supabase, record, blockConflicts)
+    : await insertReservationAtomically(supabase, record, undefined, input.bufferOverride ? { ...input.bufferOverride, conflicts: reviewedConflicts, eventHostId: input.eventHostSource?.id } : undefined);
   return {
     reservation: rowToReservation(data),
     demo: false,
@@ -351,6 +394,7 @@ async function reservationAfterSingaAction(
 async function createStaffWalkInWithSchedule(
   input: StaffWalkInInput,
   importedReservations?: Reservation[],
+  batchReview?: Map<string, RoomStartBufferConflict[]>,
 ): Promise<StaffWalkInResult> {
   const resource = resourceByCode(input.resourceCode);
   if (!resource) throw new Error("Unknown room");
@@ -374,7 +418,7 @@ async function createStaffWalkInWithSchedule(
     guestName: input.guestName.trim(),
     partySize,
     durationMinutes,
-  }, importedReservations);
+  }, importedReservations, batchReview);
 
   if (resource.bookingType === "vip") {
     return {
@@ -509,13 +553,15 @@ export async function createStaffWalkInBatch(
 
   const venueDay = operatingDayInVenue(startsAt);
   const imported = (await getImportedSchedule(venueDay, operatingDayInVenue(addMinutes(new Date(startsAt), input.durationMinutes).toISOString()), { requireFresh: true })).reservations;
+  const endsAt = addMinutes(new Date(startsAt), input.durationMinutes).toISOString();
+  const review = await reviewScheduledBlocks(walkIns, startsAt, endsAt, imported);
 
   return runCompensatingBatch(
     walkIns,
     async (walkIn) => {
       const resource = resourceByCode(walkIn.resourceCode)!;
       try {
-        return await createStaffWalkInWithSchedule(walkIn, imported);
+        return await createStaffWalkInWithSchedule(walkIn, imported, review);
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Could not create block";

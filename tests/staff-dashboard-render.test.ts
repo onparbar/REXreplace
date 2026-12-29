@@ -30,24 +30,31 @@ describe("staff responsive surfaces", () => {
     const cleaning: RoomCleaningAlert = {
       id: "clean-1", resourceCode: "P", resourceName: "The Prime", sourceReservationId: "old-1", endedAt: "2026-10-12T17:50:00Z", deadlineAt: "2026-10-12T18:10:00Z", guestReadyAt: "2026-10-12T17:59:00Z", guestReservationId: "guest-1",
     };
-    const html = renderToStaticMarkup(React.createElement(HostTimeline, {
+    const props = {
       day: new Date("2026-10-12T12:00:00"), reservations: [reservation({resourceCode:"P",guestName:"Upcoming Prime Guest",startsAt:"2026-10-12T19:00:00Z",endsAt:"2026-10-12T20:00:00Z"})], selectedId: null, onSelect: vi.fn(), onCreateSlot: vi.fn(), cleaningAlerts: [cleaning], onRoomCleaned: vi.fn(),
-    }));
+    };
+    const html = renderToStaticMarkup(React.createElement(HostTimeline, { ...props, view: "agenda" }));
     expect(html).toContain('class="staff-agenda-room needs-cleaning"');
     expect(html).toMatch(/aria-label="Create block for The Prime"[^>]*disabled=""/);
     expect(html).toContain("Guest waiting - needs cleaning");
     expect(html).toContain("10:00");
     expect(html).toContain("Room cleaned");
-    expect(html).toContain('aria-pressed="true">Agenda');
-    expect(html).toContain('class="timeline-wrap"');
     expect(html).toContain('class="staff-agenda-booking room-p"');
-    expect(html).toContain('class="booking-block room-p');
-    expect(html).toContain('style="height:80px"');
-    expect(html.match(/Upcoming Prime Guest/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain("Upcoming Prime Guest");
+    const timeline = renderToStaticMarkup(React.createElement(HostTimeline, { ...props, view: "timeline", onMoveReservation: vi.fn() }));
+    expect(timeline).toContain('class="timeline-wrap"');
+    expect(timeline).toContain('class="booking-block room-p');
+    expect(timeline).not.toMatch(/class="booking-block room-p[^"]*movable/);
+    expect(timeline).toContain("Guest waiting");
+    expect(timeline).toContain("Room cleaned");
+    expect(timeline).toContain("Upcoming Prime Guest");
+    expect(timeline).toContain("shift-buffer");
+    expect(timeline).not.toContain("timeline-cleaning-lock");
   });
 
   it("retains external event bookings in the mobile agenda as read-only", () => {
     const html = renderToStaticMarkup(React.createElement(HostTimeline, {
+      view: "agenda",
       day: new Date("2026-10-12T12:00:00"), reservations: [reservation({id:"tripleseat-event-1", guestName:"Event Example", startsAt:"2026-10-12T19:00:00Z", endsAt:"2026-10-12T21:00:00Z"})], selectedId: null, onSelect: vi.fn(),
     }));
     expect(html).toMatch(/class="staff-agenda-booking room-di" disabled=""/);

@@ -1,11 +1,11 @@
 "use client";
 
 import { format, addDays, parseISO, subDays } from "date-fns";
-import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, List, Plus } from "lucide-react";
 import { StaffReservationSearch } from "@/components/dashboard/StaffReservationSearch";
 import { BrandedCalendar } from "@/components/ui/BrandedCalendar";
 import type { Reservation } from "@/lib/types/reservation";
-import { cn } from "@/lib/utils";
+import { todayInVenue } from "@/lib/venue-time";
 
 export type TypeFilter = "all" | "karaoke" | "vip";
 
@@ -16,12 +16,13 @@ type Props = {
   onTypeFilter: (t: TypeFilter) => void;
   search: string;
   onSearch: (s: string) => void;
-  onRefresh: () => void;
+  view: "timeline" | "agenda";
+  onViewChange: (view: "timeline" | "agenda") => void;
+  onNewBlock: () => void;
   searchResults: Reservation[];
   searchLoading: boolean;
   searchError: string | null;
   onSearchResultSelect: (reservation: Reservation) => void;
-  loading?: boolean;
   demoMode?: boolean;
 };
 
@@ -32,18 +33,24 @@ export function DashboardToolbar({
   onTypeFilter,
   search,
   onSearch,
-  onRefresh,
+  view,
+  onViewChange,
+  onNewBlock,
   searchResults,
   searchLoading,
   searchError,
   onSearchResultSelect,
-  loading,
   demoMode,
 }: Props) {
   return (
-    <header className="dashboard-toolbar">
-      <div className="toolbar-row">
-        <div className="date-nav">
+    <header className="shift-toolbar">
+        <div className="shift-date">
+          <BrandedCalendar
+            date={format(day, "yyyy-MM-dd")}
+            onChange={(date) => onDayChange(parseISO(date))}
+            label={format(day, "EEEE")}
+            className="shift-calendar"
+          />
           <button
             type="button"
             className="icon-btn"
@@ -55,7 +62,7 @@ export function DashboardToolbar({
           <button
             type="button"
             className="today-btn"
-            onClick={() => onDayChange(new Date())}
+            onClick={() => onDayChange(parseISO(todayInVenue()))}
           >
             Today
           </button>
@@ -67,41 +74,15 @@ export function DashboardToolbar({
           >
             <ChevronRight size={20} />
           </button>
-          <BrandedCalendar
-            date={format(day, "yyyy-MM-dd")}
-            onChange={(date) => onDayChange(parseISO(date))}
-            label="Jump to date"
-            className="staff-jump-calendar"
-          />
-          <strong className="date-label">{format(day, "EEEE, MMMM d")}</strong>
         </div>
-
-        <div className="toolbar-actions">
-          {demoMode && (
-            <span className="demo-badge">
-              Demo mode — bookings saved locally. Use date arrows to your booking day.
-            </span>
-          )}
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onRefresh}
-            disabled={loading}
-            aria-label="Refresh"
-          >
-            <RefreshCw size={18} className={cn(loading && "spin")} />
-          </button>
-        </div>
-      </div>
-
-      <div className="toolbar-filters">
+      <div className="shift-filter">
         <select
           value={typeFilter}
           onChange={(e) => onTypeFilter(e.target.value as TypeFilter)}
           aria-label="Booking type"
         >
-          <option value="all">All types</option>
-          <option value="karaoke">Karaoke rooms</option>
+          <option value="all">All spaces</option>
+          <option value="karaoke">Karaoke</option>
           <option value="vip">VIP</option>
         </select>
 
@@ -113,11 +94,23 @@ export function DashboardToolbar({
           error={searchError}
           heading="Future reservations"
           emptyMessage="No future paid reservations found."
-          placeholder="Name, phone, email, or code..."
+          placeholder="Find booking"
           resultsId="staff-future-search-results"
           onSelect={onSearchResultSelect}
         />
       </div>
+      <div className="shift-switch" role="group" aria-label="Schedule view">
+        <button type="button" aria-pressed={view === "timeline"} onClick={() => onViewChange("timeline")} aria-label="Timeline" title="Timeline">
+          <CalendarRange size={16} /><span>Timeline</span>
+        </button>
+        <button type="button" aria-pressed={view === "agenda"} onClick={() => onViewChange("agenda")} aria-label="Agenda" title="Agenda">
+          <List size={16} /><span>Agenda</span>
+        </button>
+      </div>
+      <button type="button" className="shift-create" onClick={onNewBlock}>
+        <Plus size={17} /> New block
+      </button>
+      {demoMode && <span className="demo-badge">Demo mode: bookings saved locally.</span>}
     </header>
   );
 }

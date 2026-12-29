@@ -1,10 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { Brush, CalendarDays, History, LogOut, Plus } from "lucide-react";
+import { Brush, CalendarDays, History, LogOut, Plus, RefreshCw } from "lucide-react";
 import { BookingHistory } from "@/components/dashboard/BookingHistory";
 import { RexHistoryPanel } from "@/components/dashboard/RexHistoryPanel";
 import { isRexHistoryReservation, type RexHistoryReservation } from "@/lib/types/booking-history";
@@ -20,7 +19,10 @@ import { KaraokeHelpBanner } from "@/components/dashboard/KaraokeHelpBanner";
 import { ReservationPanel } from "@/components/dashboard/ReservationPanel";
 import { useRoomCleaningAlerts } from "@/components/dashboard/RoomCleaningBanner";
 import { armStaffAlertSound } from "@/components/dashboard/staff-alert-sound";
-import { RoomLiveTimers } from "@/components/dashboard/RoomLiveTimers";
+import type { RoomRow } from "./RoomLiveTimers";
+import { ShiftRoomPanel } from "./ShiftRoomPanel";
+import { useMobileStaffView } from "./useStaffDetailSheet";
+import "./shift-board.css";
 import { StaffBoardSummary } from "@/components/dashboard/StaffBoardSummary";
 import { ScheduleSyncNotice } from "@/components/dashboard/ScheduleSyncNotice";
 import { StaffRescheduleDialog } from "@/components/dashboard/StaffRescheduleDialog";
@@ -66,12 +68,6 @@ function formatDbError(message: string | null): string | null {
   }
   return message;
 }
-
-type RoomTimerRow = {
-  resourceCode: string;
-  resourceName: string;
-  active: RoomLiveSession | null;
-};
 
 type FutureSearchState = {
   query: string;
@@ -151,7 +147,11 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
     }
   }
   const [staffTab, setStaffTab] = useState<"schedule" | "history" | "cleaning">("schedule");
-  const [day, setDay] = useState(() => new Date());
+  const [day, setDay] = useState(() => parseISO(todayInVenue()));
+  const mobile = useMobileStaffView();
+  const [view, setView] = useState<"agenda" | "timeline" | null>(null);
+  const scheduleView = view ?? (mobile ? "agenda" : "timeline");
+  const [roomCode, setRoomCode] = useState<string | null>(null);
   const dayIso = format(day, "yyyy-MM-dd");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [search, setSearch] = useState("");
@@ -180,7 +180,11 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingDefaults, setBookingDefaults] =
     useState<StaffBookingDefaults | null>(null);
-  const [liveRooms, setLiveRooms] = useState<RoomLiveSession[]>([]);
+  const [roomFeed, setRoomFeed] = useState<{ day: string; rows: RoomRow[]; error?: string } | null>(null);
+  const roomRequest = useRef<AbortController | null>(null);
+  const roomRows = roomFeed?.day === dayIso ? roomFeed.rows : undefined;
+  const roomError = roomFeed?.day === dayIso ? roomFeed.error : undefined;
+  const liveRooms = useMemo(() => roomRows?.flatMap(row => row.active ? [row.active] : []) ?? [], [roomRows]);
   const [pendingMove, setPendingMove] = useState<PendingStaffMove | null>(null);
   const [moveBusy, setMoveBusy] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
@@ -189,20 +193,23 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
   const { reservations, loading, error, demoMode, refetch, scheduleHealth, scheduleFetchedAt } =
     useReservations(dayIso);
 
-  const loadLiveRooms = useCallback(async () => {
+  const loadLiveRooms = useCallback(async (background = false) => {
+    if (background && roomRequest.current) return;
+    roomRequest.current?.abort();
+    const request = new AbortController();
+    roomRequest.current = request;
     try {
-      const res = await fetch(`/api/singa/rooms?day=${dayIso}`);
-      const body = (await res.json()) as {
-        rooms?: RoomTimerRow[];
-      };
-      if (!res.ok) return;
-      setLiveRooms(
-        (body.rooms ?? [])
-          .map((room) => room.active)
-          .filter((room): room is RoomLiveSession => Boolean(room)),
-      );
+      const res = await fetch(`/api/singa/rooms?day=${dayIso}`, { cache: "no-store",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]) });
+      const body = await res.json() as { rooms?: RoomRow[] };
+      if (!res.ok || !Array.isArray(body.rooms)) throw new Error();
+      if (request === roomRequest.current) setRoomFeed({ day: dayIso, rows: body.rooms });
     } catch {
-      setLiveRooms([]);
+      if (request === roomRequest.current) setRoomFeed({
+        day: dayIso, rows: [], error: "Room timers unavailable. Refresh to verify room status.",
+      });
+    } finally {
+      if (request === roomRequest.current) roomRequest.current = null;
     }
   }, [dayIso]);
 
@@ -210,12 +217,25 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
     const initial = window.setTimeout(() => {
       void loadLiveRooms();
     }, 0);
-    const refresh = window.setInterval(() => void loadLiveRooms(), 10_000);
+    const refresh = window.setInterval(() => void loadLiveRooms(true), 10_000);
     return () => {
+      roomRequest.current?.abort();
       window.clearTimeout(initial);
       window.clearInterval(refresh);
     };
   }, [loadLiveRooms]);
+
+  async function refreshBoard() {
+    await Promise.all([refetch(), loadLiveRooms()]);
+  }
+
+  function openBooking(defaults: StaffBookingDefaults | null) {
+    setRoomCode(null);
+    setSelectedId(null);
+    setHistorySelection(null);
+    setBookingDefaults(defaults);
+    setBookingOpen(true);
+  }
 
   const normalizedSearch = search.trim();
 
@@ -421,27 +441,13 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
   }
 
   return (
-    <div className="dashboard-page staff-dashboard-page">
-      <nav className="top-nav staff-top-nav">
-        <div className="staff-brand">
-          <div className="staff-brand-logo">
-            <Image
-              src="/images/on-par-tap-logo.png"
-              alt="On Par"
-              width={80}
-              height={40}
-              priority
-            />
-          </div>
-          <div>
-            <p>On Par</p>
-            <strong>Karaoke Studio Board</strong>
-          </div>
-        </div>
-        <div className="staff-nav-tabs" role="tablist" aria-label="Staff views">
+    <div className="dashboard-page staff-dashboard-page shift-board">
+      <nav className="shift-header" aria-label="Staff dashboard">
+        <strong className="shift-wordmark">On Par</strong>
+        <div className="shift-tabs" role="group" aria-label="Staff views">
           <button
             type="button"
-            className={cn("staff-nav-tab", staffTab === "schedule" && "active")}
+            aria-pressed={staffTab === "schedule"}
             onClick={() => setStaffTab("schedule")}
           >
             <CalendarDays size={16} />
@@ -449,30 +455,26 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
           </button>
           <button
             type="button"
-            className={cn("staff-nav-tab", staffTab === "history" && "active")}
+            aria-pressed={staffTab === "history"}
             onClick={() => setStaffTab("history")}
           >
             <History size={16} />
             Bookings
           </button>
-          <button type="button" className={cn("staff-nav-tab", staffTab === "cleaning" && "active")} onClick={() => setStaffTab("cleaning")}>
+          <button type="button" aria-pressed={staffTab === "cleaning"} onClick={() => setStaffTab("cleaning")}>
             <Brush size={16} /> Cleaning
+            {roomCleaning.alerts.length > 0 && <span className="shift-alert-count">{roomCleaning.alerts.length}</span>}
           </button>
         </div>
-        <button
-          type="button"
-          className="create-link staff-create-link"
-          onClick={() => {
-            setBookingDefaults(null);
-            setBookingOpen(true);
-          }}
-        >
-          <Plus size={18} /> Create block
-        </button>
-        <div className="staff-account">
-          <span className="staff-account-name"><small>Signed in as</small><strong>{employeeName}</strong></span>
-          <button type="button" className="btn secondary staff-sign-out" onClick={() => void signOut()} disabled={signingOut}>
-            <LogOut size={16} aria-hidden /> {signingOut ? "Signing out..." : "Sign out"}
+        <div className="shift-account">
+          {staffTab === "schedule" ? (
+            <button type="button" onClick={() => void refreshBoard()} disabled={loading} aria-label="Refresh" title="Refresh schedule and timers">
+              <RefreshCw size={16} className={cn(loading && "spin")} />
+            </button>
+          ) : <button type="button" onClick={() => openBooking(null)}><Plus size={16} /> New block</button>}
+          <strong title={employeeName}>{employeeName}</strong>
+          <button type="button" onClick={() => void signOut()} disabled={signingOut} aria-label="Sign out" title="Sign out">
+            <LogOut size={16} aria-hidden /> <span>{signingOut ? "Signing out..." : "Sign out"}</span>
           </button>
         </div>
       </nav>
@@ -486,16 +488,20 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
         open={bookingOpen}
         day={day}
         defaults={bookingDefaults}
-        onClose={() => {
+        onClose={(created) => {
           setBookingOpen(false);
           setBookingDefaults(null);
+          if (created) {
+            setDay(parseISO(operatingDayInVenue(created.startsAt)));
+            setSelectedId(created.id);
+          }
         }}
-        onCreated={(reservations: Reservation[]) => {
-          void refetch();
+        onCreated={() => {
+          void refreshBoard();
           setStaffTab("schedule");
-          setSelectedId(reservations.at(-1)?.id ?? null);
+          setSearch("");
+          setTypeFilter("all");
           setHistorySelection(null);
-          setBookingDefaults(null);
         }}
       />
 
@@ -524,16 +530,18 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
             onTypeFilter={setTypeFilter}
             search={search}
             onSearch={setSearch}
-            onRefresh={refetch}
+            view={scheduleView}
+            onViewChange={setView}
+            onNewBlock={() => openBooking(null)}
             searchResults={futureSearchResults}
             searchLoading={futureSearchLoading}
             searchError={currentFutureSearch ? futureSearch.error : null}
             onSearchResultSelect={selectSearchResult}
-            loading={loading}
             demoMode={demoMode}
           />
 
           {error && <p className="form-error">{formatDbError(error)}</p>}
+          {roomError && <p className="form-error" role="alert">{roomError}</p>}
 
           <ScheduleSyncNotice
             reservations={paidReservations}
@@ -553,14 +561,11 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
             </p>
           )}
 
-          <StaffBoardSummary
-            dayIso={dayIso}
-            reservations={paidReservations}
-            roomsInUse={roomsInUse}
-          />
-
           <div className="dashboard-main dashboard-main-schedule">
             <HostTimeline
+              view={scheduleView}
+              rooms={roomRows}
+              onOpenRoom={(code) => { setSelectedId(null); setRoomCode(code); }}
               day={day}
               reservations={timelineReservations}
               selectedId={selectedId}
@@ -569,12 +574,7 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
                 setSelectedId(id);
                 setHistorySelection(null);
               }}
-              onCreateSlot={(slot) => {
-                setBookingDefaults(slot);
-                setBookingOpen(true);
-                setSelectedId(null);
-                setHistorySelection(null);
-              }}
+              onCreateSlot={openBooking}
               onMoveReservation={requestReservationMove}
               cleaningAlerts={
                 dayIso === todayInVenue() ? roomCleaning.alerts : []
@@ -588,23 +588,34 @@ export default function StaffSchedulePage({ employeeName }: { employeeName: stri
                 setSelectedId(null);
                 setHistorySelection(null);
               }}
-              onUpdated={refetch}
+              onUpdated={refreshBoard}
               onTimesEdited={showEditedReservation}
             />
           </div>
 
-          <RoomLiveTimers
+          <StaffBoardSummary
             dayIso={dayIso}
-            reservations={paidScheduleReservations}
+            reservations={paidReservations}
+            roomsInUse={roomRows && !roomError ? roomsInUse : null}
+          />
+          {roomCode && <ShiftRoomPanel
+            key={roomCode}
+            dayIso={dayIso}
+            code={roomCode}
+            room={roomRows?.find(row => row.resourceCode === roomCode)}
+            reservations={paidReservations.filter(row => row.resourceCode === roomCode)}
+            cleaning={dayIso === todayInVenue() && roomCleaning.alerts.some(a => a.resourceCode === roomCode)}
+            onClose={() => setRoomCode(null)}
+            onNewBlock={() => openBooking({ resourceCode: roomCode })}
             onSelectReservation={(id) => {
+              setRoomCode(null);
+              setSearch("");
+              setTypeFilter("all");
               setSelectedId(id);
               setHistorySelection(null);
             }}
-            onUpdated={() => {
-              void refetch();
-              void loadLiveRooms();
-            }}
-          />
+            onUpdated={refreshBoard}
+          />}
         </>
       )}
 

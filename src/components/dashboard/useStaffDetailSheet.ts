@@ -9,13 +9,17 @@ function subscribe(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 
+export function useMobileStaffView() {
+  return useSyncExternalStore(subscribe, () => window.matchMedia(mobileQuery).matches, () => false);
+}
+
 export function useStaffDetailSheet(
   panelRef: RefObject<HTMLElement | null>,
   open: boolean,
   onClose: () => void,
   blocked = false,
 ) {
-  const mobile = useSyncExternalStore(subscribe, () => window.matchMedia(mobileQuery).matches, () => false);
+  const mobile = useMobileStaffView();
   const closeRef = useRef(onClose);
   const blockedRef = useRef(blocked);
   useEffect(() => { closeRef.current = onClose; blockedRef.current = blocked; }, [onClose, blocked]);

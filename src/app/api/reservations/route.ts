@@ -10,8 +10,10 @@ import {
 import {
   createStaffWalkIn,
   createStaffWalkInBatch,
+  StaffBlockConflictError,
   type StaffWalkInInput,
 } from "@/lib/booking/staff-walkin";
+import { RoomStartBufferConflictError } from "@/lib/booking/room-start-buffer";
 import { CompensatingBatchRollbackError } from "@/lib/booking/compensating-batch";
 import {
   getImportedSchedule,
@@ -246,6 +248,10 @@ export async function POST(req: NextRequest) {
     markPaid?: boolean;
     checkout?: boolean;
     staffWalkIn?: boolean;
+    reviewedBlockKey?: string;
+    confirmConflictStart?: boolean;
+    roomReadyConfirmed?: boolean;
+    reviewedConflictsKey?: string;
     payAtVenue?: boolean;
     singaMode?: StaffWalkInInput["singaMode"];
     staffBookingKind?: StaffWalkInInput["staffBookingKind"];
@@ -259,6 +265,10 @@ export async function POST(req: NextRequest) {
   }>(req);
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
+  if (body.checkout === true && (body.staffWalkIn === true || body.reviewedBlockKey !== undefined ||
+    body.confirmConflictStart !== undefined || body.reviewedConflictsKey !== undefined)) {
+    return NextResponse.json({ error: "Staff approvals cannot be used at checkout" }, { status: 400 });
+  }
   if (body.checkout !== true) {
     const unauthorized = await requireStaffApi(req);
     if (unauthorized) return unauthorized;
@@ -274,6 +284,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (body.staffWalkIn === true) {
+    if (body.reviewedBlockKey !== undefined &&
+      (typeof body.reviewedBlockKey !== "string" || !/^[a-f0-9]{64}$/.test(body.reviewedBlockKey) || body.singaMode === "staff_timer")) {
+      return NextResponse.json({ error: "Review the block again before confirming" }, { status: 400 });
+    }
     const requestedResourceCodes = Array.isArray(body.resourceCodes)
       ? body.resourceCodes
           .filter((code): code is string => typeof code === "string")
@@ -291,7 +305,12 @@ export async function POST(req: NextRequest) {
     ];
     const resourceCode = resourceCodes[0];
     const guestName = body.guestName?.trim();
-    const startsAt = body.startsAt;
+    const startNow = body.singaMode === "staff_timer" && resourceCodes.length === 1;
+    const startsAt = startNow ? new Date().toISOString() : body.startsAt;
+    if (body.confirmConflictStart === true && (!startNow || body.roomReadyConfirmed !== true ||
+      typeof body.reviewedConflictsKey !== "string" || body.reviewedConflictsKey.length > 20_000)) {
+      return NextResponse.json({ error: "Review the room start again before confirming" }, { status: 400 });
+    }
     const durationMinutes = Number(body.durationMinutes);
     const partySize = Number(body.partySize) || 1;
 
@@ -340,6 +359,7 @@ export async function POST(req: NextRequest) {
     try {
       if (resourceCodes.length > 1) {
         const results = await createStaffWalkInBatch({
+          reviewedBlockKey: body.reviewedBlockKey,
           resourceCodes,
           guestName,
           guestEmail: body.guestEmail?.trim(),
@@ -366,6 +386,13 @@ export async function POST(req: NextRequest) {
       }
 
       const result = await createStaffWalkIn({
+        reviewedBlockKey: body.reviewedBlockKey,
+        refuseActiveRoom: startNow,
+        bufferOverride: body.confirmConflictStart === true ? {
+          employeeName: enteredByEmployeeName,
+          reason: "Staff reviewed the start conflicts and confirmed room readiness",
+          reviewedConflictsKey: body.reviewedConflictsKey,
+        } : undefined,
         resourceCode,
         guestName,
         guestEmail: body.guestEmail?.trim(),
@@ -384,6 +411,13 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json({ ...result, enteredByEmployeeName });
     } catch (e) {
+      if (e instanceof StaffBlockConflictError) {
+        return NextResponse.json({ code: "staff_block_conflict", conflicts: e.conflicts, reviewKey: e.reviewKey }, { status: 409 });
+      }
+      if (e instanceof RoomStartBufferConflictError) {
+        return NextResponse.json({ code: "room_start_buffer_conflict", conflicts: e.conflicts,
+          startsAt: e.startsAt, endsAt: e.endsAt }, { status: 409 });
+      }
       return NextResponse.json(
         { error: e instanceof Error ? e.message : "Walk-in booking failed" },
         {

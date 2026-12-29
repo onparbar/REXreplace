@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, afterAll, expect, it } from "vitest";
 let db: PGlite;
 beforeAll(async () => {
   db = new PGlite(); await db.exec("create role anon; create role authenticated; create role service_role;");
-  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "007_staff_booking_attribution.sql", "018_staff_reviewed_room_start.sql"]) {
+  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "007_staff_booking_attribution.sql", "018_staff_reviewed_room_start.sql", "022_staff_reviewed_blocks.sql"]) {
     await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8").replace("alter publication supabase_realtime add table public.reservations;", ""));
   }
 });
@@ -61,4 +61,33 @@ it("stores an event's original booked window with zero sales and reuses it after
 it("keeps the reviewed-start command private to the backend", async () => {
   const row = (await db.query("select has_function_privilege('anon','create_staff_reviewed_room_start(jsonb,text,text,jsonb,text)','execute') as anon,has_function_privilege('authenticated','create_staff_reviewed_room_start(jsonb,text,text,jsonb,text)','execute') as authenticated")).rows[0];
   expect(row).toEqual({ anon: false, authenticated: false });
+});
+
+it("saves one reviewed block under the room lock, preserves the original, and keeps checkout blocked", async () => {
+  const conflict = await previous();
+  const data = { ...await input(), gotab_sync_status: "staff_payment_confirmed", entered_by_employee_name: "Verified Staff" };
+  const save = (code: string) => db.query("select * from create_staff_reviewed_block($1::jsonb,$2::jsonb)", [
+    JSON.stringify({ ...data, confirmation_code: code }), JSON.stringify([conflict]),
+  ]);
+  const writes = await Promise.allSettled([save("ONE"),save("TWO")]);
+  expect(writes.filter(r => r.status === "fulfilled")).toHaveLength(1);
+  expect((await db.query("select id from reservations")).rows).toHaveLength(2);
+  expect((await db.query("select payload->>'employeeName' as name from gotab_webhook_events where event_type='staff_block_reviewed'")).rows).toEqual([{name:"Verified Staff"}]);
+  await expect(db.query("select create_reservation_if_available($1::jsonb)", [JSON.stringify(data)])).rejects.toThrow("reservation_conflict");
+  const permissions = await db.query("select has_function_privilege('anon','create_staff_reviewed_block(jsonb,jsonb)','execute') as anon,has_function_privilege('authenticated','create_staff_reviewed_block(jsonb,jsonb)','execute') as authenticated");
+  expect(permissions.rows[0]).toEqual({ anon:false, authenticated:false });
+});
+
+it("refuses stale conflicts, checkout holds, and a missing employee on reviewed block writes", async () => {
+  const conflict = await previous();
+  const data = { ...await input(), gotab_sync_status: "staff_event_booking", price_cents: 0 };
+  const save = (employee?: string) => db.query("select * from create_staff_reviewed_block($1::jsonb,$2::jsonb)", [
+    JSON.stringify({ ...data, entered_by_employee_name: employee }), JSON.stringify([conflict]),
+  ]);
+  await expect(save()).rejects.toThrow("Invalid staff block");
+  await db.exec("update reservations set status='pending_payment',payment_status='pending'");
+  await expect(save("Staff")).rejects.toThrow("schedule changed");
+  await db.exec("update reservations set status='confirmed',payment_status='paid',ends_at=ends_at+interval '2 minutes'");
+  await expect(save("Staff")).rejects.toThrow("schedule changed");
+  expect((await db.query("select id from reservations")).rows).toHaveLength(1);
 });
