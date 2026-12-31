@@ -20,6 +20,7 @@ import type { RoomRow } from "./RoomLiveTimers";
 import { CLEANING_BUFFER_MINUTES } from "@/lib/reservations/availability";
 import { RESOURCES, type ResourceDef } from "@/lib/constants";
 import { formatCountdown } from "@/lib/format";
+import { parsePartyRoomPackage } from "@/lib/party-room-package";
 import {
   cleaningCountdownSeconds,
   type RoomCleaningAlert,
@@ -45,6 +46,22 @@ import {
 const DAY_START_HOUR = 11;
 const DEFAULT_END_HOUR = 23;
 const LANE_HEIGHT = 68;
+
+function PurchasedBowlingPin({ reservation }: { reservation: Reservation }) {
+  if (reservation.bookingType !== "karaoke" || reservation.paymentStatus !== "paid" ||
+    !parsePartyRoomPackage(reservation.notes)?.items.some(item => item.code === "bowling-pin")) {
+    return null;
+  }
+  return (
+    <svg className="booking-pin" viewBox="0 0 14 24" width="12" height="18"
+      role="img" aria-label="Signable bowling pin purchased">
+      <title>Signable bowling pin purchased</title>
+      <path d="M7 1C4.5 1 3.5 3.4 4.5 6C6.8 12 2 13 2 18Q2 21 4 23H10Q12 21 12 18C12 13 7.2 12 9.5 6C10.5 3.4 9.5 1 7 1Z"
+        fill="white" stroke="#16202b" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M4.7 7.2H9.3M4.9 10H9.1" stroke="#d51d35" strokeWidth="1.9" />
+    </svg>
+  );
+}
 
 function RoomAction({ resource, room, today, onOpenRoom, nowMs }: {
   resource: ResourceDef; room?: RoomRow; today: boolean; onOpenRoom?: Props["onOpenRoom"]; nowMs: number;
@@ -419,7 +436,7 @@ export function HostTimeline({
                     <small>{formatVenueTime(event.endsAt)}</small>
                   </span>
                   <span className="staff-agenda-person">
-                    <strong>{event.guestName}</strong>
+                    <strong><PurchasedBowlingPin reservation={event} />{event.guestName}</strong>
                     <small>
                       {status}
                       {event.vipAddon ? ` · ${legacyRexVipSelectionLabel(event) ?? vipAddonShortLabel(event.vipAddon)}` : ""}
@@ -617,7 +634,7 @@ export function HostTimeline({
                       title={`${ev.guestName} - ${formatVenueTime(ev.startsAt)}-${formatVenueTime(ev.endsAt)}${isExternalSchedule ? " - Tripleseat / Event Host" : ` - ${ev.confirmationCode}`}${canDrag ? " - drag to reschedule" : ""}`}
                     >
                       <span className="booking-main-line">
-                        <span className="booking-name">{ev.guestName}</span>
+                        <span className="booking-name"><PurchasedBowlingPin reservation={ev} />{ev.guestName}</span>
                         <span className="booking-status">{status}</span>
                       </span>
                       <span className="booking-time">
@@ -665,6 +682,7 @@ export function HostTimeline({
                     >
                       <span className="booking-main-line">
                         <span className="booking-name">
+                          <PurchasedBowlingPin reservation={draggingReservation} />
                           {draggingReservation.guestName}
                         </span>
                         <span className="booking-status">Move</span>

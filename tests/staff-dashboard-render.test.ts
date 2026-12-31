@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostTimeline } from "@/components/dashboard/HostTimeline";
 import { StaffReservationSearch } from "@/components/dashboard/StaffReservationSearch";
+import { quotePartyRoomAddons, withPartyRoomPackage } from "@/lib/party-room-package";
+import { PARTY_ROOM_PREVIEW_PRICING } from "@/lib/pricing-config";
 import { reservation } from "./support/reservation";
 import type { RoomCleaningAlert } from "@/lib/room-cleaning-shared";
 
@@ -15,6 +17,21 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("staff responsive surfaces", () => {
+  it.each(["timeline", "agenda"] as const)("marks only purchased karaoke pins in the %s", (view) => {
+    const notes = withPartyRoomPackage(null, quotePartyRoomAddons({ bowlingPin: true }, PARTY_ROOM_PREVIEW_PRICING));
+    const render = (booking: ReturnType<typeof reservation>) => renderToStaticMarkup(
+      React.createElement(HostTimeline, {
+        view, day: new Date("2026-08-15T12:00:00"), reservations: [booking], selectedId: null, onSelect: vi.fn(),
+      }),
+    );
+    const icon = 'aria-label="Signable bowling pin purchased"';
+    expect(render(reservation({ notes }))).toContain(icon);
+    expect(render(reservation({ notes: "CUSTOMER_MODIFICATION:" + JSON.stringify({ previousNotes: notes }) }))).toContain(icon);
+    expect(render(reservation({ notes: "Guest asked about a bowling-pin" }))).not.toContain(icon);
+    expect(render(reservation({ notes, paymentStatus: "pending" }))).not.toContain(icon);
+    expect(render(reservation({ notes, bookingType: "vip", resourceCode: "VIPL" }))).not.toContain(icon);
+  });
+
   it("includes both booking creation and reservation dates in historical search", () => {
     const html = renderToStaticMarkup(React.createElement(StaffReservationSearch, {
       query: "Test", onQueryChange: vi.fn(), results: [reservation({ createdAt: "2025-12-31T23:30:00Z" })],
