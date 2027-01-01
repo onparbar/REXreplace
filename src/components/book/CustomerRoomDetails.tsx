@@ -19,6 +19,7 @@ import {
 import Image from "next/image";
 import { customerImageLoader } from "@/lib/customer-image-loader";
 import { CustomerDatePicker } from "@/components/book/CustomerDatePicker";
+import { KioskContactFields } from "@/components/checkin/KioskContactFields";
 import type { ResourceDef } from "@/lib/constants";
 import { KARAOKE_DEFAULT_BOOKING_HOURS, resourcePublicName } from "@/lib/constants";
 import { quotePartyRoomAddons, type PartyRoomAddons } from "@/lib/party-room-package";
@@ -52,6 +53,7 @@ type Props = {
   guestName: string;
   guestEmail: string;
   guestPhone: string;
+  isKioskBooking: boolean;
   initialStartsAt?: string | null;
   onGuestNameChange: (v: string) => void;
   onGuestEmailChange: (v: string) => void;
@@ -85,6 +87,7 @@ export function CustomerRoomDetails({
   guestName,
   guestEmail,
   guestPhone,
+  isKioskBooking,
   initialStartsAt = null,
   onGuestNameChange,
   onGuestEmailChange,
@@ -839,33 +842,43 @@ export function CustomerRoomDetails({
               </strong>
             </p>
           )}
-          <label>
-            Name
-            <input
-              value={guestName}
-              onChange={(e) => onGuestNameChange(e.target.value)}
-              autoComplete="name"
+          {isKioskBooking ? (
+            <KioskContactFields
+              values={{ name: guestName, email: guestEmail, phone: guestPhone }}
+              onChange={{ name: onGuestNameChange, email: onGuestEmailChange, phone: onGuestPhoneChange }}
+              disabled={submitting}
             />
-          </label>
-          <label>
-            Email
-            <input
-              type="email"
-              value={guestEmail}
-              onChange={(e) => onGuestEmailChange(e.target.value)}
-              autoComplete="email"
-            />
-          </label>
-          <label>
-            Phone
-            <input
-              type="tel"
-              value={guestPhone}
-              onChange={(e) => onGuestPhoneChange(e.target.value)}
-              placeholder="+1..."
-              autoComplete="tel"
-            />
-          </label>
+          ) : (
+            <>
+              <label>
+                Name
+                <input
+                  value={guestName}
+                  onChange={(e) => onGuestNameChange(e.target.value)}
+                  autoComplete="name"
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  type="email"
+                  value={guestEmail}
+                  onChange={(e) => onGuestEmailChange(e.target.value)}
+                  autoComplete="email"
+                />
+              </label>
+              <label>
+                Phone
+                <input
+                  type="tel"
+                  value={guestPhone}
+                  onChange={(e) => onGuestPhoneChange(e.target.value)}
+                  placeholder="+1..."
+                  autoComplete="tel"
+                />
+              </label>
+            </>
+          )}
           {resource.bookingType === "karaoke" && (
             <p className="customer-checkin-phone-reminder">
               <strong>Remember this phone number.</strong> Enter it on the

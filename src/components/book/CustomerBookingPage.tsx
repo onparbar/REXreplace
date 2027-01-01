@@ -748,6 +748,7 @@ export function CustomerBookingPage() {
             guestName={guestName}
             guestEmail={guestEmail}
             guestPhone={guestPhone}
+            isKioskBooking={isKioskBooking}
             initialStartsAt={isBuyKioskBooking && searchParams.get("quick") === "1" ? searchParams.get("startsAt") : null}
             onGuestNameChange={setGuestName}
             onGuestEmailChange={setGuestEmail}
