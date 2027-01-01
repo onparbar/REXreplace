@@ -1,3 +1,4 @@
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import "server-only";
 
 import {
@@ -176,7 +177,7 @@ export async function rescheduleStaffReservation(
     )
   ) {
     throw new StaffRescheduleRequestError(
-      "That move conflicts with another reservation or its 20-minute room reset",
+      `That move conflicts with another reservation or its ${ROOM_CLEANING_MINUTES}-minute room reset`,
       409,
     );
   }
@@ -241,7 +242,7 @@ export async function rescheduleStaffReservation(
       throw new StaffRescheduleRequestError(error.message, 409);
     if (error instanceof ReservationWriteConflictError) {
       throw new StaffRescheduleRequestError(
-        "That move conflicts with another reservation or its 20-minute room reset",
+        `That move conflicts with another reservation or its ${ROOM_CLEANING_MINUTES}-minute room reset`,
         409,
       );
     }

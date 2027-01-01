@@ -1,3 +1,4 @@
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { addMinutes } from "date-fns";
 import { resourceByCode } from "@/lib/constants";
 import { isPubliclyBookable } from "@/lib/public-booking";
@@ -203,7 +204,7 @@ async function persistReservation(
       )
     ) {
       throw new BookingCheckoutConflictError(
-        "That time is no longer available, including the 20-minute room reset",
+        `That time is no longer available, including the ${ROOM_CLEANING_MINUTES}-minute room reset`,
       );
     }
     assertBookableSlot(dayReservations);
@@ -250,7 +251,7 @@ async function persistReservation(
     )
   ) {
     throw new BookingCheckoutConflictError(
-      "That time is no longer available, including the 20-minute room reset",
+      `That time is no longer available, including the ${ROOM_CLEANING_MINUTES}-minute room reset`,
     );
   }
   assertBookableSlot(existing);

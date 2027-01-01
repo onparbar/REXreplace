@@ -14,6 +14,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/001_reservations.sql", "utf8").replace("alter publication supabase_realtime add table public.reservations;", ""));
   await db.exec(readFileSync("supabase/migrations/002_gotab.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/010_live_room_transfers.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/023_room_cleaning_buffer.sql", "utf8"));
 });
 beforeEach(async () => {
   await db.exec("delete from live_room_transfers; delete from gotab_webhook_events; delete from singa_sessions; delete from reservations;");
@@ -54,11 +55,11 @@ describe("durable live room transfer migration", () => {
     await expect(insert()).resolves.toBeDefined();
   });
 
-  it("rejects destination reservations inside the 20-minute reset and accepts exact boundaries", async () => {
+  it("rejects destination reservations inside the 15-minute reset and accepts exact boundaries", async () => {
     await db.exec(`insert into reservations(confirmation_code,resource_code,booking_type,guest_name,party_size,starts_at,ends_at,duration_minutes,status,payment_status)
-      values('NEXT','GR','karaoke','Next QA',4,now()+interval '64 minutes',now()+interval '124 minutes',60,'confirmed','paid')`);
+      values('NEXT','GR','karaoke','Next QA',4,now()+interval '59 minutes',now()+interval '119 minutes',60,'confirmed','paid')`);
     await expect(claim()).rejects.toThrow("reservation_conflict");
-    await db.exec("update reservations set starts_at=now()+interval '66 minutes',ends_at=now()+interval '126 minutes' where confirmation_code='NEXT'");
+    await db.exec("update reservations set starts_at=now()+interval '60 minutes',ends_at=now()+interval '120 minutes' where confirmation_code='NEXT'");
     await expect(claim()).resolves.toBeDefined();
   });
 

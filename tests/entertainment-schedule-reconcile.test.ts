@@ -74,8 +74,8 @@ describe("schedule conflict visibility", () => {
   it("distinguishes an actual paid-customer overlap from a cleaning gap", () => {
     const customer = reservation({ id: "customer", startsAt: "2026-09-17T23:30:00Z", endsAt: "2026-09-18T02:30:00Z", gotabSyncStatus: "rex_imported" });
     expect(scheduleIssues([external(), customer])[0].kind).toBe("overlap");
-    expect(scheduleIssues([external(), { ...customer, startsAt: "2026-09-18T00:19:00Z" }])[0].kind).toBe("cleaning_buffer");
-    expect(scheduleIssues([external(), { ...customer, startsAt: "2026-09-18T00:20:00Z" }])).toEqual([]);
+    expect(scheduleIssues([external(), { ...customer, startsAt: "2026-09-18T00:14:00Z" }])[0].kind).toBe("cleaning_buffer");
+    expect(scheduleIssues([external(), { ...customer, startsAt: "2026-09-18T00:15:00Z" }])).toEqual([]);
   });
 
   it("ignores inactive, unpaid, other-room, and live overlay rows", () => {

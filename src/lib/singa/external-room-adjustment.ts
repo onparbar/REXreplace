@@ -1,3 +1,4 @@
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import "server-only";
 
 import { addMinutes } from "date-fns";
@@ -43,7 +44,7 @@ export async function adjustExternalRoomTimer(input: {
     const local = isSupabaseConfigured() ? await fetchReservationsForVenueDay(day) : demoListReservations(day);
     const imported = await getImportedSchedule(day, day, { requireFresh: true });
     if (overlapsExisting([...local, ...imported.reservations], input.resourceCode, now.toISOString(), end.toISOString())) {
-      throw new Error("Cannot add time because it would overlap another booking or its 20-minute reset");
+      throw new Error(`Cannot add time because it would overlap another booking or its ${ROOM_CLEANING_MINUTES}-minute reset`);
     }
   }
 

@@ -1,4 +1,5 @@
 import { VENUE_TIMEZONE } from "@/lib/venue-time";
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 
 export type CleaningLogEntry = {
   id: string;
@@ -24,7 +25,7 @@ export function cleaningSummary(entries: CleaningLogEntry[]) {
     averageCleaningSeconds: entries.length ? entries.reduce((total, entry) => total + cleaningElapsedSeconds(entry), 0) / entries.length : null,
     averageResponseSeconds: responses.length ? responses.reduce((total, value) => total + value, 0) / responses.length : null,
     guestResponseCount: responses.length,
-    withinTwentyMinutes: entries.filter((entry) => cleaningElapsedSeconds(entry) <= 1200).length,
+    withinBuffer: entries.filter((entry) => cleaningElapsedSeconds(entry) <= ROOM_CLEANING_MINUTES * 60).length,
   };
 }
 

@@ -13,8 +13,9 @@ import {
 import { bookingClosingTime, bookingOpeningTime } from "@/lib/reservations/venue-hours";
 import { resourceByCode } from "@/lib/constants";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 
-export const CLEANING_BUFFER_MINUTES = 20;
+export const CLEANING_BUFFER_MINUTES = ROOM_CLEANING_MINUTES;
 export const CHECKOUT_HOLD_MINUTES = 10;
 
 export function reservationBlocksAvailability(
@@ -166,6 +167,25 @@ export function bookingSlotsForResource(
       reservationBlocksAvailability(r, now) &&
       operatingDayInVenue(r.startsAt) === dayIso,
   );
+
+  // Keep the normal ten-minute grid, but also offer the first and last
+  // bookable five-minute marks bordering a turnover (e.g. 7:15 after 7:00).
+  if (stepMinutes === 10 && dayReservations.length) {
+    const times = new Set(slots.map(slot => slot.getTime()));
+    const stepMs = 5 * 60_000;
+    for (const reservation of dayReservations) {
+      if (reservation.id === options?.excludeReservationId) continue;
+      const before = Date.parse(reservation.startsAt) - (durationMinutes + CLEANING_BUFFER_MINUTES) * 60_000;
+      const after = Date.parse(reservation.endsAt) + CLEANING_BUFFER_MINUTES * 60_000;
+      for (const time of [Math.floor(before / stepMs) * stepMs, Math.ceil(after / stepMs) * stepMs]) {
+        if (time >= openLimit.getTime() && time < closeLimit.getTime() && !times.has(time)) {
+          times.add(time);
+          slots.push(new Date(time));
+        }
+      }
+    }
+    slots.sort((a, b) => a.getTime() - b.getTime());
+  }
 
   return slots.flatMap((slot) => {
     if (isToday && slot <= now) return [];

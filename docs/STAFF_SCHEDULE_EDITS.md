@@ -7,7 +7,7 @@ the reservation date, start and end. VIP bookings can also select the other VIP
 section. Review the old and proposed windows, then confirm. Drag-and-drop remains
 available and preserves the existing duration; the detail editor can change it.
 Staff may schedule up to six hours. Venue hours, VIP kitchen cutoff, capacity and
-the 20-minute cleaning gap still apply.
+the 15-minute cleaning gap still apply.
 
 This is a staff schedule adjustment, not a new checkout or refund. Booking ID,
 guest contact, modification token, amount already paid, GoTab linkage, employee
@@ -27,7 +27,7 @@ early and retains its scheduled end time.
 Apply `015_staff_early_starts.sql` after migrations 001-014 before deploying this
 control. It records the signed-in employee and claims the room before contacting
 Singa. Cleaning, venue hours, existing timers, local bookings, pending customer
-adjustments, fresh EventHost blocks and the 20-minute cleaning gap still apply.
+adjustments, fresh EventHost blocks and the 15-minute cleaning gap still apply.
 The original booking remains reserved until the confirmed timer is committed.
 
 An ambiguous Singa response or failed finalization keeps a durable

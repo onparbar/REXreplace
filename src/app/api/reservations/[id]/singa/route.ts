@@ -1,3 +1,4 @@
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { NextRequest, NextResponse } from "next/server";
 import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -100,7 +101,7 @@ async function ensureReservationCanEndAt(
     )
   ) {
     throw new Error(
-      "Cannot add time because it would overlap another booking or its 20-minute reset",
+      `Cannot add time because it would overlap another booking or its ${ROOM_CLEANING_MINUTES}-minute reset`,
     );
   }
 }

@@ -17,16 +17,16 @@ describe("one-hour Royal replacement", () => {
     pricing.karaoke.P.weekdayTotalsCents[0] = 6899;
     expect(codes("2030-08-15")).toContain("P");
   });
-  it("keeps 20 minutes on both sides of an event and respects closing", () => {
+  it("keeps 15 minutes on both sides of an event and respects closing", () => {
     const day = "2030-08-15";
     const at = (hour: number, minute = 0) => venueDateTimeToUtc(day, hour, minute).toISOString();
     const event = { id: "tripleseat-event", resourceCode: "RR", status: "confirmed",
       startsAt: at(18), endsAt: at(20) } as Reservation;
     const slots = royalRebookingOptions(day, pricing, [event])[0].slots.map(s => s.startsAt);
-    expect(slots).toContain(at(16, 40));
+    expect(slots).toContain(at(16, 45));
     expect(slots).not.toContain(at(16, 50));
     expect(slots).not.toContain(at(20, 10));
-    expect(slots).toContain(at(20, 20));
+    expect(slots).toContain(at(20, 15));
     expect(slots.at(-1)).toBe(at(21, 30));
     expect(validRebookingDay("2030-02-30")).toBe(false);
     expect(validRebookingDay("2026-05-02")).toBe(false);

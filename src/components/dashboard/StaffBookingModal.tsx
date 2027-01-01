@@ -1,5 +1,6 @@
 "use client";
 
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStaffDetailSheet } from "./useStaffDetailSheet";
 import { RoomStartBufferOverrideDialog, type BufferStartRequest, type RoomStartApproval } from "./RoomStartBufferOverrideDialog";
@@ -25,6 +26,7 @@ import { operatingDayInVenue, reservationDayInVenue } from "@/lib/venue-time";
 import { MAX_STAFF_NOTES_LENGTH } from "@/lib/reservations/staff-notes";
 import { staffAllDayEvent, staffEventDurationToEnd, staffEventEndTime } from "@/lib/reservations/staff-event-time";
 import { staffBookingDateTime } from "@/lib/reservations/staff-booking-dates";
+import { STAFF_RESCHEDULE_STEP_MINUTES } from "@/lib/reservations/staff-reschedule";
 
 type Props = {
   open: boolean;
@@ -41,10 +43,10 @@ export type StaffBookingDefaults = {
   durationHours?: number;
 };
 
-function roundToTenMinutes(date: Date): Date {
+function roundToBookingStep(date: Date): Date {
   const rounded = new Date(date);
   const mins = rounded.getMinutes();
-  const snapped = Math.floor(mins / 10) * 10;
+  const snapped = Math.floor(mins / STAFF_RESCHEDULE_STEP_MINUTES) * STAFF_RESCHEDULE_STEP_MINUTES;
   rounded.setMinutes(snapped, 0, 0);
   return rounded;
 }
@@ -55,7 +57,7 @@ function defaultStartForDay(day: Date): string {
   if (
     format(now, "yyyy-MM-dd") === format(day, "yyyy-MM-dd")
   ) {
-    return roundToTenMinutes(now).toISOString();
+    return roundToBookingStep(now).toISOString();
   }
   return setMinutes(setHours(base, 19), 0).toISOString();
 }
@@ -451,7 +453,7 @@ export function StaffBookingModal({
         </div>
         <p><strong>{guestName}</strong> · {selectedResources.map(r => r.name).join(", ")}</p>
         <p>{staffBookingDateTime(blockStartsAt)} to {staffBookingDateTime(addMinutes(new Date(blockStartsAt), blockDurationMinutes).toISOString())}</p>
-        <p className="buffer-start-warning">Saving will double-book a space or shorten the 20-minute cleaning window. Existing reservations stay in place. No timer will start.</p>
+        <p className="buffer-start-warning">Saving will double-book a space or shorten the {ROOM_CLEANING_MINUTES}-minute cleaning window. Existing reservations stay in place. No timer will start.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="buffer-start-conflicts">
           {review.conflicts.map(c => <p key={c.id}>
@@ -744,7 +746,7 @@ export function StaffBookingModal({
                 <input
                   type="time"
                   disabled={Boolean(allDay)}
-                  step={600}
+                  step={STAFF_RESCHEDULE_STEP_MINUTES * 60}
                   value={startTimeValue}
                   onChange={(event) => {
                     const [hours, minutes] = event.target.value.split(":").map(Number);

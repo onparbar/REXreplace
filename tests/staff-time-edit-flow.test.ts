@@ -82,13 +82,13 @@ describe("staff detail time-edit interconnections", () => {
     );
   });
 
-  it("checks customer bookings and accepts only the full 20-minute cleaning gap", async () => {
+  it("checks customer bookings and accepts only the full 15-minute cleaning gap", async () => {
     state.rows.set(
       "following",
       reservation({
         id: "following",
-        startsAt: "2026-08-16T00:49:00Z",
-        endsAt: "2026-08-16T01:49:00Z",
+        startsAt: "2026-08-16T00:44:00Z",
+        endsAt: "2026-08-16T01:44:00Z",
       }),
     );
     await expect(
@@ -98,8 +98,8 @@ describe("staff detail time-edit interconnections", () => {
       "following",
       reservation({
         id: "following",
-        startsAt: "2026-08-16T00:50:00Z",
-        endsAt: "2026-08-16T01:50:00Z",
+        startsAt: "2026-08-16T00:45:00Z",
+        endsAt: "2026-08-16T01:45:00Z",
       }),
     );
     await expect(

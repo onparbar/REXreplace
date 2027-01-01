@@ -1,4 +1,5 @@
 import { reservationDayInVenue, venueDateTimeToUtc } from "@/lib/venue-time";
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 
 export function staffAllDayEvent(day: string): { startsAt: string; endsAt: string; durationMinutes: number } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(`${day}T12:00:00Z`)) || new Date(`${day}T12:00:00Z`).toISOString().slice(0, 10) !== day) {
@@ -30,5 +31,5 @@ export function staffEventOverlapsVenueRange(start: string, end: string, from: s
   const next = new Date(`${to}T12:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
   return Date.parse(start) < venueDateTimeToUtc(next.toISOString().slice(0, 10), 2).getTime() &&
-    Date.parse(end) + 20 * 60_000 > venueDateTimeToUtc(from, 2).getTime();
+    Date.parse(end) + ROOM_CLEANING_MINUTES * 60_000 > venueDateTimeToUtc(from, 2).getTime();
 }

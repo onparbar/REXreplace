@@ -1,5 +1,6 @@
 "use client";
 
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO, subDays } from "date-fns";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
@@ -73,7 +74,7 @@ export function CleaningHistory() {
           <div><dt>Recorded cleanings</dt><dd>{summary.count}</dd></div>
           <div><dt>Average end-to-cleaned</dt><dd>{elapsed(summary.averageCleaningSeconds)}</dd></div>
           <div><dt>Average guest-alert response</dt><dd>{elapsed(summary.averageResponseSeconds)}</dd><small>{summary.guestResponseCount} guest alerts</small></div>
-          <div><dt>Cleaned within 20 minutes</dt><dd>{summary.count ? `${Math.round(summary.withinTwentyMinutes / summary.count * 100)}%` : "—"}</dd></div>
+          <div><dt>Cleaned within {ROOM_CLEANING_MINUTES} minutes</dt><dd>{summary.count ? `${Math.round(summary.withinBuffer / summary.count * 100)}%` : "—"}</dd></div>
         </dl>
         <h3>Cleaning by weekday</h3>
         <div className="cleaning-table-scroll"><table className="cleaning-table">
@@ -87,8 +88,8 @@ export function CleaningHistory() {
         </table></div>
         <h3>Employee averages</h3>
         <div className="cleaning-table-scroll"><table className="cleaning-table">
-          <thead><tr><th>Employee</th><th>Cleanings</th><th>End → cleaned</th><th>Guest alert → cleaned</th><th>Guest alerts</th><th>Within 20 min</th></tr></thead>
-          <tbody>{employees.map((row) => <tr key={row.name}><th scope="row">{row.name}</th><td>{row.count}</td><td>{elapsed(row.averageCleaningSeconds)}</td><td>{elapsed(row.averageResponseSeconds)}</td><td>{row.guestResponseCount}</td><td>{row.withinTwentyMinutes} / {row.count}</td></tr>)}</tbody>
+          <thead><tr><th>Employee</th><th>Cleanings</th><th>End → cleaned</th><th>Guest alert → cleaned</th><th>Guest alerts</th><th>Within {ROOM_CLEANING_MINUTES} min</th></tr></thead>
+          <tbody>{employees.map((row) => <tr key={row.name}><th scope="row">{row.name}</th><td>{row.count}</td><td>{elapsed(row.averageCleaningSeconds)}</td><td>{elapsed(row.averageResponseSeconds)}</td><td>{row.guestResponseCount}</td><td>{row.withinBuffer} / {row.count}</td></tr>)}</tbody>
         </table></div>
         <h3>Completion log</h3>
         {!selected.length ? <p>No recorded cleanings in this date range.</p> : <div className="cleaning-table-scroll"><table className="cleaning-table">

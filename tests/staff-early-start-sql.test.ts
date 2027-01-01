@@ -14,7 +14,7 @@ beforeAll(async () => {
   await db.exec("create role anon; create role authenticated; create role service_role;");
   // Freeze the isolated test database's clock, not the application's production SQL.
   await db.exec("create or replace function pg_catalog.now() returns timestamptz language sql stable as $$select '2026-11-16T20:00:00Z'::timestamptz$$;");
-  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "010_live_room_transfers.sql", "015_staff_early_starts.sql", "017_reservation_day_texts.sql", "019_reviewed_staff_early_starts.sql", "020_early_start_conflict_responses.sql"]) {
+  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "010_live_room_transfers.sql", "015_staff_early_starts.sql", "017_reservation_day_texts.sql", "019_reviewed_staff_early_starts.sql", "020_early_start_conflict_responses.sql", "023_room_cleaning_buffer.sql"]) {
     await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8").replace("alter publication supabase_realtime add table public.reservations;", ""));
   }
 });
@@ -128,11 +128,11 @@ it("keeps the new window blocked after an uncertain provider response, rather th
   await expect(claim()).resolves.toBeDefined();
 });
 
-it("enforces the prior booking's cleaning buffer and accepts the exact 20-minute boundary", async () => {
+it("enforces the prior booking's cleaning buffer and accepts the exact 15-minute boundary", async () => {
   await db.exec(`insert into reservations(confirmation_code,resource_code,booking_type,guest_name,party_size,starts_at,ends_at,duration_minutes,status,payment_status)
-    values('PREVIOUS','P','karaoke','Previous guest',4,now()-interval '79 minutes',now()-interval '19 minutes',60,'confirmed','paid')`);
+    values('PREVIOUS','P','karaoke','Previous guest',4,now()-interval '74 minutes',now()-interval '14 minutes',60,'confirmed','paid')`);
   await expect(claim()).rejects.toThrow("reservation_conflict");
-  await db.exec("update reservations set ends_at=now()-interval '20 minutes' where confirmation_code='PREVIOUS'");
+  await db.exec("update reservations set ends_at=now()-interval '15 minutes' where confirmation_code='PREVIOUS'");
   await expect(claim()).resolves.toBeDefined();
 });
 

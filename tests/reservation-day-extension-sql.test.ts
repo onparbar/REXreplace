@@ -8,7 +8,7 @@ beforeAll(async () => {
   db = new PGlite();
   await db.exec("create role anon; create role authenticated; create role service_role;");
   await db.exec(sql("001_reservations.sql").replace("alter publication supabase_realtime add table public.reservations;", ""));
-  for (const file of ["002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "017_reservation_day_texts.sql"]) await db.exec(sql(file));
+  for (const file of ["002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "017_reservation_day_texts.sql", "023_room_cleaning_buffer.sql"]) await db.exec(sql(file));
 });
 beforeEach(async () => { await db.exec("delete from reservation_day_extensions; delete from reservations;"); });
 afterAll(async () => { await db?.close(); });

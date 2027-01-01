@@ -1,5 +1,6 @@
 "use client";
 
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { useMemo } from "react";
 import { isEventHostReservation, isStaffEventReservation, scheduleIssues } from "@/lib/entertainment-schedule/reconcile";
 import type { Reservation } from "@/lib/types/reservation";
@@ -35,7 +36,7 @@ export function ScheduleSyncNotice({ reservations, health, fetchedAt, onSelect }
           const local = isEventHostReservation(first) ? second : first;
           return <li key={`${first.id}|${second.id}`}>
             <span><strong>{first.resourceName}</strong> - {kind === "timing_difference" ? "Time difference" :
-              kind === "overlap" ? "Overlap" : "Less than 20 minutes for cleaning"}: {sourceLabel(first)} {formatVenueTime(first.startsAt)}-{formatVenueTime(first.endsAt)} / {sourceLabel(second)} {formatVenueTime(second.startsAt)}-{formatVenueTime(second.endsAt)}</span>
+              kind === "overlap" ? "Overlap" : `Less than ${ROOM_CLEANING_MINUTES} minutes for cleaning`}: {sourceLabel(first)} {formatVenueTime(first.startsAt)}-{formatVenueTime(first.endsAt)} / {sourceLabel(second)} {formatVenueTime(second.startsAt)}-{formatVenueTime(second.endsAt)}</span>
             {!isEventHostReservation(local) && <button type="button" onClick={() => onSelect(local.id)}>Review</button>}
           </li>;
         })}</ul>

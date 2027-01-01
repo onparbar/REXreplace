@@ -1,5 +1,6 @@
 "use client";
 
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { useEffect, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import Image from "next/image";
@@ -967,7 +968,7 @@ export default function KaraokeCheckInPage() {
                   ) : extensionAvailabilityChecked && !extensionBusy ? (
                     <p className="checkin-extension-empty">
                       Your current room cannot fit that full extension before
-                      the next booking and 20-minute reset.
+                      the next booking and {ROOM_CLEANING_MINUTES}-minute reset.
                     </p>
                   ) : null}
                 </>

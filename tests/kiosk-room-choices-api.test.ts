@@ -25,13 +25,13 @@ it("reads the shared schedule and prices once for all rooms and never exposes gu
   expect(mocks.schedule).toHaveBeenCalledExactlyOnceWith("2026-11-25", "2026-12-01", { requireFresh: true });
   expect(mocks.pricing).toHaveBeenCalledTimes(1); expect(body.rooms).toHaveLength(5);
   expect(JSON.stringify(body)).not.toContain("Private Guest"); expect(JSON.stringify(body)).not.toContain("+19375550123");
-  expect(body.rooms.find((row: { resourceCode: string }) => row.resourceCode === "DI").nextAvailable.startsAt).toBe("2026-11-25T21:20:00.000Z");
+  expect(body.rooms.find((row: { resourceCode: string }) => row.resourceCode === "DI").nextAvailable.startsAt).toBe("2026-11-25T21:15:00.000Z");
 });
 
 it("honors all five karaoke blocks supplied by EventHost for a Big Show", async () => {
   mocks.schedule.mockResolvedValue({ health: "fresh", reservations: RESOURCES.filter(r => r.bookingType === "karaoke").map(r => reservation({ id: `tripleseat-${r.code}`, resourceCode: r.code, startsAt: "2026-11-25T20:00:00Z", endsAt: "2026-11-25T23:00:00Z" })) });
   const body = await (await GET()).json();
-  expect(body.rooms.every((row: { nextAvailable: { startsAt: string } }) => row.nextAvailable.startsAt === "2026-11-25T23:20:00.000Z")).toBe(true);
+  expect(body.rooms.every((row: { nextAvailable: { startsAt: string } }) => row.nextAvailable.startsAt === "2026-11-25T23:15:00.000Z")).toBe(true);
 });
 
 it("fails closed for stale or unavailable upstream schedules and pricing failures", async () => {

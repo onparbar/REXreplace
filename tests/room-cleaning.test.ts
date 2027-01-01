@@ -18,7 +18,7 @@ function alert(
     resourceCode: "DI",
     resourceName: "Disco Inferno",
     endedAt: "2026-08-15T21:40:00.000Z",
-    deadlineAt: "2026-08-15T22:00:00.000Z",
+    deadlineAt: "2026-08-15T21:55:00.000Z",
     guestReadyAt: null,
     guestReservationId: null,
     ...patch,
@@ -26,18 +26,18 @@ function alert(
 }
 
 describe("room cleaning turnover", () => {
-  it("counts down the complete 20-minute cleaning window", () => {
+  it("counts down the complete 15-minute cleaning window", () => {
     const cleaning = alert();
     expect(
       cleaningCountdownSeconds(
         cleaning,
         Date.parse("2026-08-15T21:40:00.000Z"),
       ),
-    ).toBe(20 * 60);
+    ).toBe(15 * 60);
     expect(
       cleaningCountdownSeconds(
         cleaning,
-        Date.parse("2026-08-15T22:00:01.000Z"),
+        Date.parse("2026-08-15T21:55:01.000Z"),
       ),
     ).toBe(-1);
   });
@@ -47,7 +47,7 @@ describe("room cleaning turnover", () => {
       id: "alert-2",
       sourceReservationId: "later-reservation",
       endedAt: "2026-08-15T23:40:00.000Z",
-      deadlineAt: "2026-08-16T00:00:00.000Z",
+      deadlineAt: "2026-08-15T23:55:00.000Z",
     });
     expect(latestCleaningAlertsByRoom([newest, alert()]).get("DI")).toEqual(
       newest,

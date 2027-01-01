@@ -18,7 +18,7 @@ The pure preview policy reuses package-difference pricing and the existing avail
 
 1. Send once to verified, active GoTab-paid karaoke bookings after their original paid confirmation. Exclude cancelled, voided, unpaid, staff/event, missing-phone, and already-3-hour bookings. Skip when no extra hour fits; don't promise inventory in the text.
 2. A booking-specific link opens an add-only page. The room, date, start time, and existing extras cannot be changed here. The existing 24-hour modification restriction remains in place for moving/rescheduling bookings; this is a separate day-of extension operation.
-3. Select whole extra hours, subject to the combined three-hour maximum, room closing time, customer bookings, EventHost blocks, and the 20-minute cleaning buffer.
+3. Select whole extra hours, subject to the combined three-hour maximum, room closing time, customer bookings, EventHost blocks, and the 15-minute cleaning buffer.
 4. The guest clicks **Continue to payment** to open the custom, incremental GoTab checkout directly. Do not send a separate payment-link SMS in this phone-based flow; the existing kiosk flow is unchanged. Keep the original paid booking intact until payment is verified. Use the existing ten-minute hold, unpaid-tab voiding, payment amount reconciliation, and idempotent fulfillment processes.
 5. On verified payment, extend the same staff-calendar block and send an updated confirmation. Before arrival, no Singa room is started. For a live room, use Singa's add-time feature and do not require another check-in.
 

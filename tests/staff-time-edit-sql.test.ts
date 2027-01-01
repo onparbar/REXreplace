@@ -66,6 +66,7 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  await db.exec(readFileSync("supabase/migrations/023_room_cleaning_buffer.sql", "utf8"));
 });
 
 beforeEach(async () => {
@@ -106,13 +107,13 @@ describe("versioned schedule migration in isolated PostgreSQL", () => {
     await expect(move()).rejects.toThrow("reservation_changed");
   });
 
-  it("requires the full 20-minute gap against other bookings at write time", async () => {
+  it("requires the full 15-minute gap against other bookings at write time", async () => {
     await db.exec(`insert into reservations (confirmation_code,resource_code,booking_type,guest_name,party_size,
       starts_at,ends_at,duration_minutes,payment_status,status) values ('TEST-2','DI','karaoke','Following QA',2,
-        '2030-08-16T00:49:00Z','2030-08-16T01:49:00Z',60,'paid','confirmed')`);
+        '2030-08-16T00:44:00Z','2030-08-16T01:44:00Z',60,'paid','confirmed')`);
     await expect(move()).rejects.toThrow("reservation_conflict");
     await db.exec(
-      "update reservations set starts_at='2030-08-16T00:50:00Z',ends_at='2030-08-16T01:50:00Z' where confirmation_code='TEST-2'",
+      "update reservations set starts_at='2030-08-16T00:45:00Z',ends_at='2030-08-16T01:45:00Z' where confirmation_code='TEST-2'",
     );
     await expect(move()).resolves.toMatchObject({ duration_minutes: 90 });
   });

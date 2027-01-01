@@ -29,7 +29,7 @@ The ignored `.env.development.local` enables `NEXT_PUBLIC_PARTY_ROOM_PRICING_PRE
 
 Duration totals feed customer quotes, staff paid-block quotes, modification differences, kiosk room suggestions, and add-time checkout amounts. Existing paid reservations are not repriced. Positive modification differences are charged; cheaper changes do not refund previous payments.
 
-For the new tiered pricing, guest extensions charge the updated whole-booking rental total minus the rental amount already paid (excluding separately purchased extras). The combined booking cannot exceed 3 hours. Venue closing times, EventHost conflicts, customer reservations, and the 20-minute cleaning buffer remain enforced by existing availability checks. Manager adjustments to an existing external Singa timer retain their previous limits; these are not new guest bookings.
+For the new tiered pricing, guest extensions charge the updated whole-booking rental total minus the rental amount already paid (excluding separately purchased extras). The combined booking cannot exceed 3 hours. Venue closing times, EventHost conflicts, customer reservations, and the 15-minute cleaning buffer remain enforced by existing availability checks. Manager adjustments to an existing external Singa timer retain their previous limits; these are not new guest bookings.
 
 Legacy pricing records without duration tiers continue to load. Previously issued extension metadata remains readable for reconciliation, including historical longer bookings.
 

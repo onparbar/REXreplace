@@ -39,7 +39,7 @@ it("starts only the reserved device for exactly the paid duration with no early,
   expect(mocks.rpc).toHaveBeenCalledWith("claim_staff_early_start_reviewed", { p_reservation_id: booking.id, p_expected_updated_at: booking.updatedAt, p_employee_name: "Signed Employee", p_reviewed_conflicts: [] });
 });
 it("rejects another room's booking, a pending hold, and EventHost conflicts before touching Singa", async () => {
-  const conflict = reservation({ id: "other", resourceCode: "P", startsAt: "2026-11-16T19:00Z", endsAt: "2026-11-16T19:45Z" });
+  const conflict = reservation({ id: "other", resourceCode: "P", startsAt: "2026-11-16T19:00Z", endsAt: "2026-11-16T19:46Z" });
   for (const external of [false, true]) {
     mocks.local.mockResolvedValue(external ? [booking] : [booking, conflict]);
     mocks.imported.mockResolvedValue({ reservations: external ? [conflict] : [] });

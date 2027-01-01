@@ -88,7 +88,7 @@ it("derives an immediate cleaning reset from manual session end without changing
   state.imported = [reservation({ id: "tripleseat-other-room", resourceCode: "GR", startsAt: "2026-10-30T20:00:00.000Z", endsAt: "2026-10-30T23:00:00.000Z" })];
   const alerts = await listRoomCleaningAlerts(now);
   expect(alerts).toHaveLength(1);
-  expect(alerts[0]).toMatchObject({ sourceReservationId: bookingId, endedAt: actualEnd, deadlineAt: "2026-10-30T20:35:00.000Z" });
+  expect(alerts[0]).toMatchObject({ sourceReservationId: bookingId, endedAt: actualEnd, deadlineAt: "2026-10-30T20:30:00.000Z" });
   expect(state.rows[0]).toEqual(original);
   expect(fetch).not.toHaveBeenCalled();
   await listRoomCleaningAlerts(new Date("2026-10-30T22:00:01.000Z"));

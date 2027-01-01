@@ -1,3 +1,4 @@
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import "server-only";
 
 import { addMinutes } from "date-fns";
@@ -268,7 +269,7 @@ export async function createKioskExtensionCheckout(input: {
   );
   if (!selected) {
     throw new Error(
-      "That room no longer has enough time before its next booking and 20-minute reset",
+      `That room no longer has enough time before its next booking and ${ROOM_CLEANING_MINUTES}-minute reset`,
     );
   }
 

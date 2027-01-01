@@ -60,11 +60,11 @@ describe("add-only extension preview", () => {
     const choices = reservationDayExtensionChoices(active, [], PARTY_ROOM_PREVIEW_PRICING, new Date("2026-12-06T00:15Z"), "2026-12-06T01:01:00Z");
     expect(choices[0]).toMatchObject({ startsAt:"2026-12-06T01:01:00.000Z", endsAt:"2026-12-06T02:01:00.000Z", priceCents:4700 });
   });
-  it("blocks local bookings and EventHost bookings with the same 20-minute cleaning gap", () => {
+  it("blocks local bookings and EventHost bookings with the same 15-minute cleaning gap", () => {
     for (const id of ["next-booking", "tripleseat-next-booking"]) {
       const conflict = { ...source, id, startsAt:"2026-12-06T02:10:00Z", endsAt:"2026-12-06T03:10:00Z" };
-      expect(reservationDayExtensionChoices(source, [source, conflict], PARTY_ROOM_PREVIEW_PRICING, now)[0]).toMatchObject({ available:false, reason:"Next booking needs its 20-minute reset" });
-      expect(reservationDayExtensionChoices(source, [{ ...conflict, startsAt:"2026-12-06T02:20:00Z" }], PARTY_ROOM_PREVIEW_PRICING, now)[0].available).toBe(true);
+      expect(reservationDayExtensionChoices(source, [source, conflict], PARTY_ROOM_PREVIEW_PRICING, now)[0]).toMatchObject({ available:false, reason:"Next booking needs its 15-minute reset" });
+      expect(reservationDayExtensionChoices(source, [{ ...conflict, startsAt:"2026-12-06T02:15:00Z" }], PARTY_ROOM_PREVIEW_PRICING, now)[0].available).toBe(true);
     }
   });
   it("rejects extensions past closing, after expiry, on another day, or for an unpaid/cancelled room", () => {

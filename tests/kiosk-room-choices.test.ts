@@ -18,7 +18,7 @@ it("offers only karaoke rooms with one next future slot each, breaking equal-tim
 it("uses earliest availability to order equal-priced rooms without dropping the cleaning buffer", () => {
   const rows = nextKioskRoomChoices("2026-11-25", [reservation({ startsAt: "2026-11-25T20:00:00Z", endsAt: "2026-11-25T22:00:00Z" })], pricing());
   expect(rows.map(row => row.resourceCode)).toEqual(["GR", "OR", "P", "RR", "DI"]);
-  expect(rows.find(row => row.resourceCode === "DI")?.nextAvailable?.startsAt).toBe("2026-11-25T22:20:00.000Z");
+  expect(rows.find(row => row.resourceCode === "DI")?.nextAvailable?.startsAt).toBe("2026-11-25T22:15:00.000Z");
 });
 
 it("sorts by the earliest start without mutating its input", () => {
@@ -45,7 +45,7 @@ it("applies admin prices and Friday/Saturday rates for the actual next available
 it("protects active unpaid holds but ignores expired and cancelled attempts", () => {
   const hold = reservation({ status: "pending_payment", paymentStatus: "pending", createdAt: "2026-11-25T19:51:00Z", startsAt: "2026-11-25T20:10:00Z", endsAt: "2026-11-25T21:10:00Z" });
   const next = (r = hold) => nextKioskRoomChoices("2026-11-25", [r], pricing()).find(row => row.resourceCode === "DI")?.nextAvailable?.startsAt;
-  expect(next()).toBe("2026-11-25T21:30:00.000Z");
+  expect(next()).toBe("2026-11-25T21:25:00.000Z");
   expect(next({ ...hold, createdAt: "2026-11-25T19:49:00Z" })).toBe("2026-11-25T20:10:00.000Z");
   expect(next({ ...hold, status: "cancelled" })).toBe("2026-11-25T20:10:00.000Z");
 });

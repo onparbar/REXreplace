@@ -38,12 +38,12 @@ describe.each([
     }
   });
 
-  it("retains room conflicts and the twenty-minute reset buffer", () => {
+  it("retains room conflicts and the 15-minute reset buffer", () => {
     const existing = reservation({ startsAt: venueDateTimeToUtc(day, opens + 1).toISOString(), endsAt: venueDateTimeToUtc(day, opens + 2).toISOString() });
     const slots = bookingSlotsForResource(day, "DI", 60, [existing]);
     expect(slots.find(slot => slot.startsAt === venueDateTimeToUtc(day, opens).toISOString())?.available).toBe(false);
     expect(slots.find(slot => slot.startsAt === venueDateTimeToUtc(day, opens + 2, 10).toISOString())?.available).toBe(false);
-    expect(slots.find(slot => slot.startsAt === venueDateTimeToUtc(day, opens + 2, 20).toISOString())?.available).toBe(true);
+    expect(slots.find(slot => slot.startsAt === venueDateTimeToUtc(day, opens + 2, 15).toISOString())?.available).toBe(true);
   });
 
   it("offers the exact opening and closing edges with closure holds offset by their existing reset buffers", () => {

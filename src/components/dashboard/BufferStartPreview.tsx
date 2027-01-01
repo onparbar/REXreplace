@@ -1,5 +1,6 @@
 "use client";
 
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { useState } from "react";
 import { RoomStartBufferOverrideDialog } from "./RoomStartBufferOverrideDialog";
 
@@ -21,7 +22,7 @@ export function BufferStartPreview() {
       conflicts: open === "early"
         ? [{ id: "previous-example", label: "The Prime - Previous guest", startsAt: new Date(now - 68 * 60_000).toISOString(), endsAt: new Date(now - 8 * 60_000).toISOString(), source: "Booking", kind: "buffer", cleaningGapMinutes: 8 }]
         : [{id: "local-example", label: "The Prime - Example holiday event", startsAt: new Date(now).toISOString(), endsAt: new Date(now + 30 * 60_000).toISOString(), source: "EventHost", kind: "overlap", overlapMinutes: 30}] }}
-      busy={false} error={error} onClose={() => { setOpen(null); setMessage("Start cancelled. The 20-minute buffer stays in place."); }}
+      busy={false} error={error} onClose={() => { setOpen(null); setMessage(`Start cancelled. The ${ROOM_CLEANING_MINUTES}-minute buffer stays in place.`); }}
       onConfirm={() => {
         setOpen(null); setMessage("Preview complete: staff accepted the displayed warning. The start would be rechecked and recorded against the signed-in employee. No actual room was started.");
       }} />}

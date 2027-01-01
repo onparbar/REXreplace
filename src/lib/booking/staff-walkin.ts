@@ -192,7 +192,7 @@ export function validateStaffWalkInInput(
 
 export class StaffBlockConflictError extends Error {
   constructor(public conflicts: RoomStartBufferConflict[], public reviewKey: string) {
-    super("One or more spaces are already booked or need a 20-minute reset.");
+    super(`One or more spaces are already booked or need a ${CLEANING_BUFFER_MINUTES}-minute reset.`);
   }
 }
 

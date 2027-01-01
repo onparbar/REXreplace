@@ -10,21 +10,21 @@ import { reservation } from "./support/reservation";
 const NOW = new Date("2026-08-15T16:00:00.000Z");
 
 describe("staff calendar rescheduling", () => {
-  it("moves an upcoming karaoke booking in 10-minute increments without changing its length", () => {
+  it("moves an upcoming karaoke booking in 5-minute increments without changing its length", () => {
     const booking = reservation();
     const plan = buildStaffReschedulePlan(
       booking,
       {
         resourceCode: "DI",
-        startsAt: "2026-08-15T23:10:00.000Z",
+        startsAt: "2026-08-15T23:15:00.000Z",
       },
       NOW,
     );
 
     expect(plan).toMatchObject({
       resourceCode: "DI",
-      startsAt: "2026-08-15T23:10:00.000Z",
-      endsAt: "2026-08-16T00:10:00.000Z",
+      startsAt: "2026-08-15T23:15:00.000Z",
+      endsAt: "2026-08-16T00:15:00.000Z",
       durationMinutes: 60,
       operatingDay: "2026-08-15",
     });
@@ -126,11 +126,11 @@ describe("staff calendar rescheduling", () => {
         karaoke,
         {
           resourceCode: "DI",
-          startsAt: "2026-08-15T23:05:00.000Z",
+          startsAt: "2026-08-15T23:04:00.000Z",
         },
         NOW,
       ),
-    ).toThrow("10-minute increments");
+    ).toThrow("5-minute increments");
     expect(() =>
       buildStaffReschedulePlan(
         karaoke,
@@ -172,7 +172,7 @@ describe("staff calendar rescheduling", () => {
     ).toThrow("before the kitchen closes");
   });
 
-  it("detects the 20-minute reset conflict for a proposed move", () => {
+  it("detects the 15-minute reset conflict for a proposed move", () => {
     const booking = reservation();
     const plan = buildStaffReschedulePlan(
       booking,
@@ -184,8 +184,8 @@ describe("staff calendar rescheduling", () => {
     );
     const following = reservation({
       id: "reservation-2",
-      startsAt: "2026-08-16T00:10:00.000Z",
-      endsAt: "2026-08-16T01:10:00.000Z",
+      startsAt: "2026-08-16T00:14:00.000Z",
+      endsAt: "2026-08-16T01:14:00.000Z",
     });
 
     expect(

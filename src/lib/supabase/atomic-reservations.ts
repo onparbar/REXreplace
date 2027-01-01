@@ -1,3 +1,4 @@
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -7,7 +8,7 @@ import type { RoomStartBufferConflict } from "@/lib/booking/room-start-buffer";
 
 export class ReservationWriteConflictError extends Error {
   constructor() {
-    super("That time was just booked by someone else, including the 20-minute room reset");
+    super(`That time was just booked by someone else, including the ${ROOM_CLEANING_MINUTES}-minute room reset`);
   }
 }
 

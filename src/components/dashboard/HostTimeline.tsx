@@ -387,7 +387,7 @@ export function HostTimeline({
   function createAgendaSlot(resourceCode: string) {
     if (!onCreateSlot || cleaningResourceCodes.has(resourceCode)) return;
     const startsAt = todayInVenue() === dayIso && now > anchor
-      ? addMinutes(now, 10 - (now.getMinutes() % 10))
+      ? addMinutes(now, STAFF_RESCHEDULE_STEP_MINUTES - (now.getMinutes() % STAFF_RESCHEDULE_STEP_MINUTES))
       : new Date(anchor);
     startsAt.setSeconds(0, 0);
     onCreateSlot({ resourceCode, startsAt: startsAt.toISOString(), durationHours: 1 });

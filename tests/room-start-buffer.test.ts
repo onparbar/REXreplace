@@ -23,8 +23,8 @@ it("requires a new confirmation if the schedule changed and shows the actual ove
   expect(roomStartBufferConflicts([event], "P", start, end)[0]).toMatchObject({ source: "EventHost", kind: "overlap", overlapMinutes: 30 });
   expect(() => assertRoomStartAvailable([{ ...event, endsAt: end }], "P", start, end, true, approve([event]))).toThrow(RoomStartBufferConflictError);
 });
-it("leaves unrelated rooms, cancellations, and the full 20-minute gap alone", () => {
-  for (const r of [{ ...previous, resourceCode: "DI" }, { ...previous, status: "cancelled" as const }, { ...previous, endsAt: "2026-12-05T22:48:00Z" }]) {
+it("leaves unrelated rooms, cancellations, and the full 15-minute gap alone", () => {
+  for (const r of [{ ...previous, resourceCode: "DI" }, { ...previous, status: "cancelled" as const }, { ...previous, endsAt: "2026-12-05T22:53:00Z" }]) {
     expect(() => assertRoomStartAvailable([r], "P", start, end)).not.toThrow();
   }
 });

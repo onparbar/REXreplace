@@ -1,3 +1,4 @@
+import { ROOM_CLEANING_MINUTES } from "@/lib/room-cleaning-shared";
 import { KARAOKE_MAX_BOOKING_HOURS } from "@/lib/constants";
 import { intervalFitsVenueHours, overlapsExisting } from "@/lib/reservations/availability";
 import { formatVenueTime, operatingDayInVenue, reservationDayInVenue, venueDateTimeToUtc, VENUE_TIMEZONE } from "@/lib/venue-time";
@@ -59,7 +60,7 @@ export function reservationDayExtensionChoices(source: Reservation, existing: Re
     let priceCents = 0;
     if (source.durationMinutes + hours * 60 > KARAOKE_MAX_BOOKING_HOURS * 60) reason = "3-hour booking maximum";
     else if (!intervalFitsVenueHours(operatingDayInVenue(source.startsAt), startsAt, endsAt)) reason = "Past the last room end time";
-    else if (overlapsExisting(existing, source.resourceCode, startsAt, endsAt, source.id)) reason = "Next booking needs its 20-minute reset";
+    else if (overlapsExisting(existing, source.resourceCode, startsAt, endsAt, source.id)) reason = `Next booking needs its ${ROOM_CLEANING_MINUTES}-minute reset`;
     else {
       try { priceCents = partyRoomExtensionPrice(source, hours * 60, pricing); }
       catch (error) { reason = error instanceof Error ? error.message : "Please ask staff for help"; }

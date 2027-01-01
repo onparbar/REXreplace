@@ -6,7 +6,7 @@ import { operatingDayInVenue } from "@/lib/venue-time";
 import { vipStartPolicyError } from "@/lib/vip-booking-policy";
 import { singaEarliestCheckInAt } from "@/lib/reservations/codes";
 
-export const STAFF_RESCHEDULE_STEP_MINUTES = 10;
+export const STAFF_RESCHEDULE_STEP_MINUTES = 5;
 
 const NON_LOCAL_ID_PREFIXES = ["live-singa-", "tripleseat-"];
 
@@ -137,7 +137,7 @@ export function buildStaffReschedulePlan(
     (input.endsAt === undefined && starts.getUTCMinutes() % STAFF_RESCHEDULE_STEP_MINUTES !== 0)
   ) {
     throw new StaffRescheduleValidationError(
-      "Choose a valid time in 10-minute increments",
+      `Choose a valid time in ${STAFF_RESCHEDULE_STEP_MINUTES}-minute increments`,
     );
   }
   if (starts <= now || (reservation.bookingType === "karaoke" && singaEarliestCheckInAt(starts.toISOString()) <= now)) {

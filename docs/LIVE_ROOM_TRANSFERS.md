@@ -10,7 +10,7 @@ rules. Imported EventHost and standalone Singa blocks cannot be transferred here
 
 1. Authenticate staff; verify the optimistic booking version and party capacity.
 2. Refresh EventHost and local conflicts for the remaining window, including the
-   20-minute reset. Reject unclean destinations and pending payment adjustments.
+   15-minute reset. Reject unclean destinations and pending payment adjustments.
 3. Atomically claim both rooms in `live_room_transfers`; block competing booking
    and session writes. Claims do not automatically expire during uncertain outcomes.
 4. Verify the original remote session ID and that the destination device is empty.
@@ -18,7 +18,7 @@ rules. Imported EventHost and standalone Singa blocks cannot be transferred here
    Persist its remote ID before stopping the source.
 6. Recheck the original remote session, stop it, and atomically update the booking
    and existing session linkage. Create a source-room cleaning alert and retain a
-   20-minute source reset. Refresh the calendar and room deck immediately.
+   15-minute source reset. Refresh the calendar and room deck immediately.
 
 No guest charge/refund or new booking is created. A guest looking up the same
 phone number after the transfer sees the new assigned room.

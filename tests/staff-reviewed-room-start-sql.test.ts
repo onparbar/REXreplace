@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, afterAll, expect, it } from "vitest";
 let db: PGlite;
 beforeAll(async () => {
   db = new PGlite(); await db.exec("create role anon; create role authenticated; create role service_role;");
-  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "007_staff_booking_attribution.sql", "018_staff_reviewed_room_start.sql", "022_staff_reviewed_blocks.sql"]) {
+  for (const file of ["001_reservations.sql", "002_gotab.sql", "002_vip_addons.sql", "005_atomic_reservations.sql", "007_staff_booking_attribution.sql", "018_staff_reviewed_room_start.sql", "022_staff_reviewed_blocks.sql", "023_room_cleaning_buffer.sql"]) {
     await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8").replace("alter publication supabase_realtime add table public.reservations;", ""));
   }
 });

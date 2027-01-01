@@ -24,9 +24,9 @@ it("adds exact minutes to the existing portal timer without creating a session o
   expect(mocks.imported).toHaveBeenCalledWith("2026-11-14", "2026-11-14", { requireFresh: true });
 });
 it.each(["local", "imported"] as const)("protects the cleaning buffer against %s bookings", async source => {
-  const next = reservation({ resourceCode: "OR", startsAt: "2026-11-15T01:45:00Z", endsAt: "2026-11-15T02:45:00Z" });
+  const next = reservation({ resourceCode: "OR", startsAt: "2026-11-15T01:44:00Z", endsAt: "2026-11-15T02:44:00Z" });
   if (source === "local") mocks.local.mockResolvedValue([next]); else mocks.imported.mockResolvedValue({ reservations: [next] });
-  await expect(adjustExternalRoomTimer(input)).rejects.toThrow("20-minute reset");
+  await expect(adjustExternalRoomTimer(input)).rejects.toThrow("15-minute reset");
   expect(mocks.update).not.toHaveBeenCalled();
 });
 it("allows the explicit manager override without depending on schedule availability", async () => {

@@ -1,4 +1,5 @@
-export const ROOM_CLEANING_MINUTES = 20;
+// Keep in sync with public.room_cleaning_buffer() in Supabase.
+export const ROOM_CLEANING_MINUTES = 15;
 
 export type RoomCleaningAlert = {
   id: string;

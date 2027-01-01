@@ -10,7 +10,7 @@ import { reservation } from "./support/reservation";
 afterEach(() => vi.useRealTimers());
 
 describe("reservation availability", () => {
-  it("allows exactly 20 minutes of cleaning time and rejects 19 minutes", () => {
+  it("allows exactly 15 minutes of cleaning time and rejects 14 minutes", () => {
     const existing = reservation({
       startsAt: "2026-08-15T18:00:00.000Z",
       endsAt: "2026-08-15T19:00:00.000Z",
@@ -19,26 +19,45 @@ describe("reservation availability", () => {
       overlapsExisting(
         [existing],
         "DI",
-        "2026-08-15T16:40:00.000Z",
-        "2026-08-15T17:40:00.000Z",
+        "2026-08-15T16:45:00.000Z",
+        "2026-08-15T17:45:00.000Z",
       ),
     ).toBe(false);
     expect(
       overlapsExisting(
         [existing],
         "DI",
-        "2026-08-15T16:41:00.000Z",
-        "2026-08-15T17:41:00.000Z",
+        "2026-08-15T16:46:00.000Z",
+        "2026-08-15T17:46:00.000Z",
       ),
     ).toBe(true);
     expect(
       overlapsExisting(
         [existing],
         "DI",
-        "2026-08-15T19:20:00.000Z",
-        "2026-08-15T20:20:00.000Z",
+        "2026-08-15T19:15:00.000Z",
+        "2026-08-15T20:15:00.000Z",
       ),
     ).toBe(false);
+  });
+
+  it("offers exact turnover boundaries around an EventHost block without changing the normal grid", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-10T15:00:00Z"));
+    const event = reservation({
+      id: "tripleseat-test",
+      startsAt: "2026-08-15T18:00:00.000Z",
+      endsAt: "2026-08-15T19:00:00.000Z",
+    });
+    const slots = bookingSlotsForResource("2026-08-15", "DI", 60, [event, event])
+      .filter(slot => slot.available).map(slot => slot.startsAt);
+    expect(slots).toEqual([...new Set(slots)].sort());
+    const starts = slots.map(start => start.slice(11, 16));
+    expect(starts).toEqual(expect.arrayContaining(["16:40", "16:45", "19:15", "19:20"]));
+    expect(starts).not.toContain("16:50");
+    expect(starts).not.toContain("19:10");
+    expect(starts).not.toContain("19:25");
+    expect(overlapsExisting([event], "DI", "2026-08-15T19:14:59Z", "2026-08-15T20:14:59Z")).toBe(true);
   });
 
   it("ignores completed and cancelled reservations", () => {

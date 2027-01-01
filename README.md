@@ -60,12 +60,14 @@ to an old application deployment: that would reintroduce a second writer.
 
 Set the Supabase URL, public key, and service-role key, then run every SQL file
 in `supabase/migrations` in filename order. New installs may start from
-`supabase/setup-all.sql` and then apply migrations `004` and `005`.
+`supabase/setup-all.sql` and then apply the remaining migrations in order.
+Apply `023_room_cleaning_buffer.sql` before deploying the 15-minute availability
+rules so booking locks and the checkout page agree.
 
 - Public Supabase clients can read room metadata only.
 - Guest PII, reservations, Singa sessions, and webhook events are server-only.
 - Reservation writes are serialized per room to prevent simultaneous checkout
-  collisions while preserving the 20-minute cleaning buffer.
+  collisions while preserving the 15-minute cleaning buffer.
 
 ## Production flows
 
